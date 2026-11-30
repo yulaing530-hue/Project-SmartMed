@@ -1,102 +1,201 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:gravity="center"
-    android:padding="24dp"
-    android:background="#F5F5F5">
+    android:fillViewport="true"
+    android:background="@color/bg_surface">
 
-    <!-- 頂部標題 -->
-    <TextView
-        android:id="@+id/tv_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="智慧用藥小幫手"
-        android:textSize="36sp"
-        android:textStyle="bold"
-        android:textColor="#333333"
-        android:layout_marginBottom="48dp" />
-
-    <!-- 狀態一：首頁按鈕群組 -->
     <LinearLayout
-        android:id="@+id/layout_home_buttons"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
-
-        <Button
-            android:id="@+id/btn_scan_prescription"
-            android:layout_width="match_parent"
-            android:layout_height="120dp"
-            android:text="掃描處方箋\n(建立用藥資料)"
-            android:textSize="28sp"
-            android:textStyle="bold"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#2196F3"
-            android:layout_marginBottom="24dp"
-            android:elevation="8dp" />
-
-        <Button
-            android:id="@+id/btn_check_pills"
-            android:layout_width="match_parent"
-            android:layout_height="120dp"
-            android:text="吃藥前檢查\n(拍下桌上藥丸)"
-            android:textSize="28sp"
-            android:textStyle="bold"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#FF9800"
-            android:elevation="8dp" />
-    </LinearLayout>
-
-    <!-- 狀態二：照片預覽群組 (預設隱藏) -->
-    <LinearLayout
-        android:id="@+id/layout_preview"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:visibility="gone">
+        android:padding="20dp">
 
-        <!-- 顯示拍下來的照片 -->
-        <ImageView
-            android:id="@+id/iv_preview"
+        <!-- 頂部列：標題 + 設定按鈕 -->
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="300dp"
-            android:scaleType="fitCenter"
-            android:layout_marginBottom="24dp"
-            android:background="#E0E0E0"/>
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="8dp">
 
-        <Button
-            android:id="@+id/btn_confirm"
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tv_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="智慧用藥小幫手"
+                    android:textSize="30sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary" />
+
+                <TextView
+                    android:id="@+id/tv_elder_greeting"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="大字體安心用藥助手"
+                    android:textSize="18sp"
+                    android:textColor="@color/text_secondary"
+                    android:layout_marginTop="4dp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btn_settings"
+                android:layout_width="wrap_content"
+                android:layout_height="56dp"
+                android:text="⚙️ 設定"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary"
+                android:backgroundTint="#E2E8F0"
+                android:paddingHorizontal="16dp" />
+        </LinearLayout>
+
+        <!-- 狀態一：首頁三大功能按鈕 -->
+        <LinearLayout
+            android:id="@+id/layout_home_buttons"
             android:layout_width="match_parent"
-            android:layout_height="80dp"
-            android:text="確認送出"
-            android:textSize="28sp"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center_vertical"
+            android:paddingVertical="16dp">
+
+            <Button
+                android:id="@+id/btn_scan_prescription"
+                android:layout_width="match_parent"
+                android:layout_height="112dp"
+                android:text="📷  掃描藥單\n拍照或從相簿選擇處方箋"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:textColor="@color/white"
+                android:backgroundTint="@color/primary_blue"
+                android:lineSpacingExtra="4dp"
+                android:layout_marginBottom="20dp"
+                android:elevation="6dp" />
+
+            <Button
+                android:id="@+id/btn_history"
+                android:layout_width="match_parent"
+                android:layout_height="104dp"
+                android:text="💊  我的用藥紀錄\n查看已確認的藥單與提醒時間"
+                android:textSize="23sp"
+                android:textStyle="bold"
+                android:textColor="@color/white"
+                android:backgroundTint="@color/success_green"
+                android:lineSpacingExtra="4dp"
+                android:layout_marginBottom="20dp"
+                android:elevation="6dp" />
+
+            <Button
+                android:id="@+id/btn_check_pills"
+                android:layout_width="match_parent"
+                android:layout_height="104dp"
+                android:text="🔍  吃藥前檢查\n拍下藥丸核對（預留功能）"
+                android:textSize="23sp"
+                android:textStyle="bold"
+                android:textColor="@color/white"
+                android:backgroundTint="@color/warn_orange"
+                android:lineSpacingExtra="4dp"
+                android:elevation="6dp" />
+        </LinearLayout>
+
+        <!-- 狀態二：照片預覽與品質把關 (預設隱藏) -->
+        <LinearLayout
+            android:id="@+id/layout_preview"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:visibility="gone"
+            android:paddingTop="8dp">
+
+            <TextView
+                android:id="@+id/tv_blur_warning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="⚠️ 這張照片可能有點模糊，建議重拍讓文字更清楚；若要直接試試也可以點送出。"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="@color/warn_orange"
+                android:background="@color/warn_amber_bg"
+                android:padding="14dp"
+                android:layout_marginBottom="12dp"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/iv_preview"
+                android:layout_width="match_parent"
+                android:layout_height="280dp"
+                android:scaleType="fitCenter"
+                android:contentDescription="藥單照片預覽"
+                android:background="#E2E8F0"
+                android:layout_marginBottom="16dp" />
+
+            <LinearLayout
+                android:id="@+id/layout_uploading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:padding="12dp"
+                android:layout_marginBottom="12dp"
+                android:background="@color/primary_blue_light"
+                android:visibility="gone">
+
+                <ProgressBar
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="12dp" />
+
+                <TextView
+                    android:id="@+id/tv_uploading_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="正在辨識藥單中，請稍候..."
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/primary_blue" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btn_confirm"
+                android:layout_width="match_parent"
+                android:layout_height="76dp"
+                android:text="✅ 確認送出辨識"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:textColor="@color/white"
+                android:backgroundTint="@color/success_green"
+                android:layout_marginBottom="14dp" />
+
+            <Button
+                android:id="@+id/btn_retake"
+                android:layout_width="match_parent"
+                android:layout_height="68dp"
+                android:text="🔄 重拍 / 重選照片"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:textColor="@color/white"
+                android:backgroundTint="@color/neutral_gray" />
+        </LinearLayout>
+
+        <!-- 底部免責聲明 -->
+        <TextView
+            android:id="@+id/tv_disclaimer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="本系統僅供輔助，用藥請以醫師或藥師指示為準。"
+            android:textSize="17sp"
+            android:textColor="@color/danger_red"
             android:textStyle="bold"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#4CAF50"
-            android:layout_marginBottom="16dp" />
+            android:gravity="center"
+            android:paddingTop="16dp" />
 
-        <Button
-            android:id="@+id/btn_retake"
-            android:layout_width="match_parent"
-            android:layout_height="80dp"
-            android:text="重新拍照"
-            android:textSize="28sp"
-            android:textStyle="bold"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#9E9E9E" />
     </LinearLayout>
-
-    <!-- 落實 API 建議的免責聲明 -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="本系統僅供輔助，用藥請以醫師或藥師指示為準。"
-        android:textSize="18sp"
-        android:textColor="#F44336"
-        android:textStyle="bold"
-        android:layout_marginTop="24dp"
-        android:gravity="center" />
-
-</LinearLayout>
+</ScrollView>

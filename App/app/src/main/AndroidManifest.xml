@@ -11,7 +11,8 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.SmartMed">
+        android:theme="@style/Theme.SmartMed"
+        android:usesCleartextTraffic="true">
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -31,6 +32,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".AddPatientActivity"
+            android:exported="false"
+            android:label="長輩基本資料"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ScanResultActivity"
+            android:exported="false"
+            android:label="辨識結果確認"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".HistoryActivity"
+            android:exported="false"
+            android:label="我的用藥紀錄"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="後端伺服器網址"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:layout_marginBottom="6dp" />
+
+        <EditText
+            android:id="@+id/et_server_url"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="textUri"
+            android:hint="http://10.0.2.2:8000"
+            android:textSize="17sp"
+            android:padding="12dp"
+            android:background="@android:drawable/editbox_background"
+            android:layout_marginBottom="10dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="12dp">
+
+            <Button
+                android:id="@+id/btn_preset_emulator"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:text="模擬器"
+                android:textSize="15sp"
+                android:layout_marginEnd="6dp" />
+
+            <Button
+                android:id="@+id/btn_preset_ngrok"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:text="ngrok"
+                android:textSize="15sp"
+                android:layout_marginEnd="6dp" />
+
+            <Button
+                android:id="@+id/btn_test_connection"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1.2"
+                android:text="測試連線"
+                android:textSize="15sp"
+                android:backgroundTint="@color/primary_blue" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_connection_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text=""
+            android:textSize="16sp"
+            android:textColor="@color/text_secondary"
+            android:layout_marginBottom="14dp"
+            android:visibility="gone" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switch_compress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="上傳前智慧壓縮（長邊 2400px，關閉則原圖直傳）"
+            android:textSize="17sp"
+            android:textColor="@color/text_primary"
+            android:paddingVertical="8dp"
+            android:layout_marginBottom="16dp" />
+
+        <Button
+            android:id="@+id/btn_open_patient_profile"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:text="👤 編輯長輩個人資料與過敏備註"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:backgroundTint="@color/neutral_gray" />
+
+    </LinearLayout>
+</ScrollView>

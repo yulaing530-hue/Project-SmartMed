@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="14dp"
+    app:cardBackgroundColor="@color/card_white"
+    app:cardCornerRadius="12dp"
+    app:cardElevation="3dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- 藥名列 + 單卡語音按鈕 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="8dp">
+
+            <TextView
+                android:id="@+id/tv_med_name"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="AMOXICILLIN 500"
+                android:textSize="23sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary" />
+
+            <Button
+                android:id="@+id/btn_speak_med"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="🔊 念給我聽"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="@color/primary_blue"
+                android:backgroundTint="@color/primary_blue_light"
+                android:layout_marginStart="8dp" />
+        </LinearLayout>
+
+        <!-- 用法用量 -->
+        <TextView
+            android:id="@+id/tv_med_dosage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="每次 1 粒・一天 3 次・共 3 天（共 9 粒）"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:textColor="@color/primary_blue"
+            android:layout_marginBottom="8dp" />
+
+        <!-- 主成分資訊 -->
+        <TextView
+            android:id="@+id/tv_med_ingredients"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="主成分：AMOXICILLIN"
+            android:textSize="18sp"
+            android:textColor="@color/text_secondary"
+            android:layout_marginBottom="6dp" />
+
+        <!-- 低信心 / 未比對到警示標籤 -->
+        <TextView
+            android:id="@+id/tv_low_confidence"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="⚠️ 成分不確定，請詢問藥師"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:textColor="@color/warn_orange"
+            android:background="@color/warn_amber_bg"
+            android:padding="10dp"
+            android:layout_marginBottom="10dp"
+            android:visibility="gone" />
+
+        <!-- 預留給組員 D 的服用時機選擇 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="服用時機（供提醒使用）："
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/chip_group_timing"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:singleSelection="true"
+            app:selectionRequired="true">
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_before_meal"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="飯前"
+                android:textSize="17sp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_after_meal"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="飯後"
+                android:textSize="17sp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_bedtime"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="睡前"
+                android:textSize="17sp" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_anytime"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="不限"
+                android:textSize="17sp" />
+        </com.google.android.material.chip.ChipGroup>
+
+        <TextView
+            android:id="@+id/tv_suggested_times"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="預估提醒時間：08:00、12:30、18:00"
+            android:textSize="16sp"
+            android:textColor="@color/success_green"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="12dp" />
+
+        <!-- 修改 / 刪除大按鈕 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_edit_med"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:text="✏️ 修改"
+                android:textSize="19sp"
+                android:textStyle="bold"
+                android:textColor="@color/white"
+                android:backgroundTint="@color/primary_blue"
+                android:layout_marginEnd="8dp" />
+
+            <Button
+                android:id="@+id/btn_delete_med"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:text="🗑️ 刪除"
+                android:textSize="19sp"
+                android:textStyle="bold"
+                android:textColor="@color/white"
+                android:backgroundTint="@color/danger_red" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.cardview.widget.CardView>

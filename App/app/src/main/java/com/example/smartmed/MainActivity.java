@@ -1,13 +1,14 @@
-package com.example.smartmed; // ⚠️ 記得對照你自己的 package 名稱
+package com.example.smartmed;
 
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -15,50 +16,62 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.FileProvider;
+
+import com.example.smartmed.config.AppPrefs;
+import com.example.smartmed.model.ScanResponse;
+import com.example.smartmed.network.SmartMedApiClient;
+import com.example.smartmed.util.ImagePreprocessor;
+import com.google.gson.Gson;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
 
-    // 用來儲存拍照產生的暫存檔路徑
-    private Uri photoUri;
-    private String currentPhotoPath;
+    private static final int MODE_PRESCRIPTION = 1;
+    private static final int MODE_PILL_CHECK = 2;
 
-    // 畫面上會用到的所有元件
-    private Button btnScanPrescription, btnCheckPills, btnConfirm, btnRetake;
-    private LinearLayout layoutHomeButtons, layoutPreview;
+    private int currentMode = MODE_PRESCRIPTION;
+    private File rawPhotoFile;
+    private File readyUploadFile;
+    private boolean readyUploadIsTemp = false;
+
+    private AppPrefs appPrefs;
+    private SmartMedApiClient apiClient;
+    private final Gson gson = new Gson();
+    private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
+
+    private TextView tvTitle, tvElderGreeting, tvBlurWarning, tvUploadingStatus;
+    private LinearLayout layoutHomeButtons, layoutPreview, layoutUploading;
     private ImageView ivPreview;
-    private TextView tvTitle;
+    private Button btnScanPrescription, btnHistory, btnCheckPills, btnConfirm, btnRetake, btnSettings;
 
-    // 處理相機拍照結果的快遞員 (使用高畫質檔案模式)
     private final ActivityResultLauncher<Intent> cameraLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
-                if (result.getResultCode() == RESULT_OK) {
-                    try {
-                        // 為了避免原圖太大導致預覽時 Canvas 記憶體爆掉閃退，
-                        // 我們在這裡使用安全縮放來載入預覽圖，但檔案本身保持 100% 原畫質上傳！
-                        Bitmap previewBitmap = decodeSampledBitmapFromFile(currentPhotoPath, 1024, 1024);
-
-                        if (previewBitmap != null) {
-                            ivPreview.setImageBitmap(previewBitmap);
-
-                            // 切換畫面：隱藏首頁，顯示預覽與確認按鈕
-                            layoutHomeButtons.setVisibility(View.GONE);
-                            layoutPreview.setVisibility(View.VISIBLE);
-                            tvTitle.setText("請確認照片是否清晰");
-                        } else {
-                            Toast.makeText(this, "讀取照片失敗", Toast.LENGTH_SHORT).show();
-                        }
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        Toast.makeText(this, "相片載入錯誤: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                    }
+                if (result.getResultCode() == RESULT_OK && rawPhotoFile != null && rawPhotoFile.exists()) {
+                    processSelectedImage(rawPhotoFile);
                 } else {
+                    ImagePreprocessor.safeDelete(rawPhotoFile);
+                    rawPhotoFile = null;
                     Toast.makeText(this, "取消拍照", Toast.LENGTH_SHORT).show();
+                }
+            }
+    );
+
+    private final ActivityResultLauncher<String> galleryLauncher = registerForActivityResult(
+            new ActivityResultContracts.GetContent(),
+            uri -> {
+                if (uri != null) {
+                    copyGalleryAndProcess(uri);
+                } else {
+                    Toast.makeText(this, "未選取照片", Toast.LENGTH_SHORT).show();
                 }
             }
     );
@@ -68,210 +81,300 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // 綁定 XML 裡的 ID
+        appPrefs = new AppPrefs(this);
+        apiClient = new SmartMedApiClient();
+
         tvTitle = findViewById(R.id.tv_title);
-        btnScanPrescription = findViewById(R.id.btn_scan_prescription);
-        btnCheckPills = findViewById(R.id.btn_check_pills);
+        tvElderGreeting = findViewById(R.id.tv_elder_greeting);
+        tvBlurWarning = findViewById(R.id.tv_blur_warning);
+        tvUploadingStatus = findViewById(R.id.tv_uploading_status);
         layoutHomeButtons = findViewById(R.id.layout_home_buttons);
         layoutPreview = findViewById(R.id.layout_preview);
+        layoutUploading = findViewById(R.id.layout_uploading);
         ivPreview = findViewById(R.id.iv_preview);
+        btnScanPrescription = findViewById(R.id.btn_scan_prescription);
+        btnHistory = findViewById(R.id.btn_history);
+        btnCheckPills = findViewById(R.id.btn_check_pills);
         btnConfirm = findViewById(R.id.btn_confirm);
         btnRetake = findViewById(R.id.btn_retake);
+        btnSettings = findViewById(R.id.btn_settings);
 
-        // 設定兩個大按鈕都去呼叫高畫質相機
-        View.OnClickListener takePhotoListener = view -> openHighQualityCamera();
-        btnCheckPills.setOnClickListener(takePhotoListener);
-        btnScanPrescription.setOnClickListener(takePhotoListener);
+        btnScanPrescription.setOnClickListener(v -> {
+            currentMode = MODE_PRESCRIPTION;
+            showPhotoSourceChooser();
+        });
 
-        // 點擊「重新拍照」
-        btnRetake.setOnClickListener(view -> openHighQualityCamera());
+        btnHistory.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, HistoryActivity.class);
+            startActivity(intent);
+        });
 
-        // 點擊「確認送出」：將完整的 100% 高畫質原圖檔案上傳給伺服器
-        btnConfirm.setOnClickListener(view -> {
-            if (currentPhotoPath != null) {
-                btnConfirm.setText("高畫質辨識中...");
-                btnConfirm.setEnabled(false); // 防呆
+        btnCheckPills.setOnClickListener(v -> {
+            currentMode = MODE_PILL_CHECK;
+            showPhotoSourceChooser();
+        });
 
-                Toast.makeText(this, "正在上傳高畫質原圖，請稍候...", Toast.LENGTH_SHORT).show();
-                uploadImageFileToServer(currentPhotoPath);
+        btnSettings.setOnClickListener(v -> showSettingsDialog());
+
+        btnRetake.setOnClickListener(v -> {
+            cleanupTempFiles();
+            showPhotoSourceChooser();
+        });
+
+        btnConfirm.setOnClickListener(v -> {
+            if (currentMode == MODE_PILL_CHECK) {
+                showPillCheckReservedDialog();
+                return;
+            }
+            if (readyUploadFile != null && readyUploadFile.exists()) {
+                startPrescriptionUpload(readyUploadFile);
+            } else {
+                Toast.makeText(this, "找不到照片，請重新拍攝", Toast.LENGTH_SHORT).show();
+                resetToHome();
+            }
+        });
+
+        refreshGreeting();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshGreeting();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        cleanupTempFiles();
+        imageExecutor.shutdownNow();
+    }
+
+    private void refreshGreeting() {
+        String elderName = appPrefs.getElderName();
+        if (elderName != null && !elderName.isEmpty()) {
+            tvElderGreeting.setText(elderName + " 您好，祝您用藥平安");
+        } else {
+            tvElderGreeting.setText("大字體安心用藥助手");
+        }
+    }
+
+    private void showPhotoSourceChooser() {
+        String title = currentMode == MODE_PILL_CHECK ? "吃藥前檢查：選擇照片來源" : "掃描藥單：選擇照片來源";
+        String[] options = {"📷  立即拍照", "🖼️  從手機相簿選取"};
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) {
+                        openCamera();
+                    } else {
+                        galleryLauncher.launch("image/*");
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void openCamera() {
+        Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        try {
+            cleanupTempFiles();
+            rawPhotoFile = File.createTempFile("smartmed_cam_", ".jpg", getCacheDir());
+            Uri photoUri = FileProvider.getUriForFile(
+                    this,
+                    getPackageName() + ".fileprovider",
+                    rawPhotoFile);
+            takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, photoUri);
+            cameraLauncher.launch(takePictureIntent);
+        } catch (IOException e) {
+            Toast.makeText(this, "建立暫存檔失敗", Toast.LENGTH_SHORT).show();
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, "找不到相機應用程式", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void copyGalleryAndProcess(Uri uri) {
+        setPreviewLoadingState(true, "正在讀取相片並檢查清晰度...");
+        imageExecutor.execute(() -> {
+            try {
+                cleanupTempFiles();
+                rawPhotoFile = ImagePreprocessor.copyUriToCache(this, uri);
+                runOnUiThread(() -> processSelectedImage(rawPhotoFile));
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    Toast.makeText(this, "讀取相片失敗：" + e.getMessage(), Toast.LENGTH_LONG).show();
+                    resetToHome();
+                });
             }
         });
     }
 
-    /**
-     * 建立暫存檔並開啟高畫質相機
-     */
-    private void openHighQualityCamera() {
-        Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-        if (takePictureIntent.resolveActivity(getPackageManager()) != null) {
-            File photoFile = null;
+    private void processSelectedImage(File sourceFile) {
+        setPreviewLoadingState(true, "正在檢查照片方向與清晰度...");
+        boolean compressEnabled = appPrefs.isCompressEnabled();
+        imageExecutor.execute(() -> {
             try {
-                File storageDir = getCacheDir();
-                photoFile = File.createTempFile("药丸原圖_", ".jpg", storageDir);
-                currentPhotoPath = photoFile.getAbsolutePath();
-            } catch (IOException ex) {
-                Toast.makeText(this, "建立暫存檔失敗", Toast.LENGTH_SHORT).show();
-                return;
-            }
+                ImagePreprocessor.ProcessedImage processed =
+                        ImagePreprocessor.prepareForUpload(this, sourceFile, compressEnabled);
+                Bitmap previewBmp = ImagePreprocessor.decodeSampledBitmap(
+                        processed.file.getAbsolutePath(), 1200, 1200);
 
-            if (photoFile != null) {
-                photoUri = FileProvider.getUriForFile(this,
-                        getPackageName() + ".fileprovider",
-                        photoFile);
-
-                takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, photoUri);
-                cameraLauncher.launch(takePictureIntent);
-            }
-        }
-    }
-
-    /**
-     * 安全載入預覽圖的方法：透過計算比例縮小，防止 Canvas 記憶體溢位閃退
-     */
-    private Bitmap decodeSampledBitmapFromFile(String filePath, int reqWidth, int reqHeight) {
-        final BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(filePath, options);
-
-        options.inSampleSize = calculateInSampleSize(options, reqWidth, reqHeight);
-        options.inJustDecodeBounds = false;
-        return BitmapFactory.decodeFile(filePath, options);
-    }
-
-    private int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
-        final int height = options.outHeight;
-        final int width = options.outWidth;
-        int inSampleSize = 1;
-
-        if (height > reqHeight || width > reqWidth) {
-            final int halfHeight = height / 2;
-            final int halfWidth = width / 2;
-            while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
-                inSampleSize *= 2;
-            }
-        }
-        return inSampleSize;
-    }
-
-    /**
-     * 直接讀取高畫質檔案原封不動上傳給伺服器
-     */
-    private void uploadImageFileToServer(String filePath) {
-        String SERVER_URL = "https://situated-plaster-copartner.ngrok-free.dev/upload";
-        String boundary = "----WebKitFormBoundary" + System.currentTimeMillis();
-
-        new Thread(() -> {
-            try {
-                File imageFile = new File(filePath);
-                if (!imageFile.exists()) {
-                    runOnUiThread(() -> {
-                        Toast.makeText(this, "找不到相片檔案", Toast.LENGTH_SHORT).show();
-                        resetToHome();
-                    });
-                    return;
-                }
-
-                java.net.URL url = new java.net.URL(SERVER_URL);
-                java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("POST");
-                conn.setDoOutput(true);
-                conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
-                conn.setRequestProperty("ngrok-skip-browser-warning", "true");
-
-                java.io.OutputStream os = conn.getOutputStream();
-                java.io.DataOutputStream dos = new java.io.DataOutputStream(os);
-
-                dos.writeBytes("--" + boundary + "\r\n");
-                dos.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"pill_original.jpg\"\r\n");
-                dos.writeBytes("Content-Type: image/jpeg\r\n\r\n");
-
-                java.io.FileInputStream fileInputStream = new java.io.FileInputStream(imageFile);
-                byte[] buffer = new byte[4096];
-                int bytesRead;
-                while ((bytesRead = fileInputStream.read(buffer)) != -1) {
-                    dos.write(buffer, 0, bytesRead);
-                }
-                fileInputStream.close();
-
-                dos.writeBytes("\r\n");
-                dos.writeBytes("--" + boundary + "--\r\n");
-                dos.flush();
-                dos.close();
-
-                int responseCode = conn.getResponseCode();
-                if (responseCode == 200) {
-                    java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream(), "UTF-8"));
-                    StringBuilder responseStr = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        responseStr.append(line);
-                    }
-                    br.close();
-
-                    org.json.JSONObject jsonResponse = new org.json.JSONObject(responseStr.toString());
-                    org.json.JSONArray medsArray = jsonResponse.optJSONArray("meds");
-                    String warning = jsonResponse.optString("warning", "");
-
-                    StringBuilder resultMsg = new StringBuilder();
-                    if (medsArray != null && medsArray.length() > 0) {
-                        resultMsg.append("高畫質辨識出 ").append(medsArray.length()).append(" 種藥物：\n\n");
-                        for (int i = 0; i < medsArray.length(); i++) {
-                            org.json.JSONObject med = medsArray.getJSONObject(i);
-                            String name = med.optString("name", "未知藥物");
-                            double total = med.optDouble("total", 0);
-                            String unit = med.optString("unit", "顆");
-                            resultMsg.append("📍 ").append(name).append("\n(共 ").append(total).append(" ").append(unit).append(")\n\n");
-                        }
-                    } else {
-                        resultMsg.append("照片中沒有辨識到任何藥物，請重新確認。\n");
-                    }
-
-                    if (!warning.isEmpty() && !warning.equals("null")) {
-                        resultMsg.append("\n⚠️ 注意：").append(warning);
-                    }
-
-                    runOnUiThread(() -> {
-                        new androidx.appcompat.app.AlertDialog.Builder(MainActivity.this)
-                                .setTitle("辨識結果 (高畫質原圖)")
-                                .setMessage(resultMsg.toString())
-                                .setPositiveButton("我知道了", (dialog, which) -> resetToHome())
-                                .setCancelable(false)
-                                .show();
-                    });
-
-                } else {
-                    runOnUiThread(() -> {
-                        Toast.makeText(MainActivity.this, "伺服器錯誤代碼: " + responseCode, Toast.LENGTH_LONG).show();
-                        resetToHome();
-                    });
-                }
-
-            } catch (Exception e) {
-                e.printStackTrace();
                 runOnUiThread(() -> {
-                    Toast.makeText(MainActivity.this, "上傳失敗: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    readyUploadFile = processed.file;
+                    readyUploadIsTemp = processed.isGeneratedTempFile;
+
+                    setPreviewLoadingState(false, "");
+                    if (previewBmp != null) {
+                        ivPreview.setImageBitmap(previewBmp);
+                    }
+                    tvBlurWarning.setVisibility(processed.isBlurry ? View.VISIBLE : View.GONE);
+                    layoutHomeButtons.setVisibility(View.GONE);
+                    layoutPreview.setVisibility(View.VISIBLE);
+
+                    if (currentMode == MODE_PILL_CHECK) {
+                        tvTitle.setText("確認藥丸照片");
+                        btnConfirm.setText("✅ 檢查藥丸（預留）");
+                    } else {
+                        tvTitle.setText("請確認藥單是否清楚");
+                        btnConfirm.setText("✅ 確認送出辨識");
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    Toast.makeText(this, "影像處理失敗：" + e.getMessage(), Toast.LENGTH_LONG).show();
                     resetToHome();
                 });
             }
-        }).start();
+        });
     }
 
-    /**
-     * 重置畫面並清除暫存檔與個資
-     */
+    private void setPreviewLoadingState(boolean loading, String statusText) {
+        layoutHomeButtons.setVisibility(View.GONE);
+        layoutPreview.setVisibility(View.VISIBLE);
+        layoutUploading.setVisibility(loading ? View.VISIBLE : View.GONE);
+        tvUploadingStatus.setText(statusText);
+        btnConfirm.setEnabled(!loading);
+        btnRetake.setEnabled(!loading);
+        btnConfirm.setText(loading ? "處理中，請稍候..." : "✅ 確認送出辨識");
+    }
+
+    private void startPrescriptionUpload(File uploadFile) {
+        setPreviewLoadingState(true, "正在上傳並辨識藥單，請稍候...");
+        String serverUrl = appPrefs.getServerUrl();
+        apiClient.uploadPrescription(serverUrl, uploadFile, new SmartMedApiClient.UploadCallback() {
+            @Override
+            public void onSuccess(ScanResponse response) {
+                cleanupTempFiles();
+                resetToHome();
+
+                Intent intent = new Intent(MainActivity.this, ScanResultActivity.class);
+                intent.putExtra(ScanResultActivity.EXTRA_SCAN_RESPONSE_JSON, gson.toJson(response));
+                startActivity(intent);
+            }
+
+            @Override
+            public void onError(String error) {
+                setPreviewLoadingState(false, "");
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("辨識失敗")
+                        .setMessage(error + "\n\n提示：可點右上角「⚙️ 設定」檢查伺服器網址與測試連線。")
+                        .setPositiveButton("再試一次", null)
+                        .setNegativeButton("回首頁", (d, w) -> {
+                            cleanupTempFiles();
+                            resetToHome();
+                        })
+                        .show();
+            }
+        });
+    }
+
+    private void showPillCheckReservedDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("吃藥前檢查（預留功能）")
+                .setMessage("目前已成功拍攝並檢查藥丸照片。\n\n此功能待後端藥丸辨識模型 API 整合後，即可比對桌上藥丸與您儲存的藥單是否一致；為避免誤送到處方箋文字辨識，暫不送出上傳。")
+                .setPositiveButton("回到首頁", (d, w) -> {
+                    cleanupTempFiles();
+                    resetToHome();
+                })
+                .setCancelable(false)
+                .show();
+    }
+
+    private void showSettingsDialog() {
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null);
+        EditText etUrl = view.findViewById(R.id.et_server_url);
+        Button btnEmulator = view.findViewById(R.id.btn_preset_emulator);
+        Button btnNgrok = view.findViewById(R.id.btn_preset_ngrok);
+        Button btnTest = view.findViewById(R.id.btn_test_connection);
+        TextView tvStatus = view.findViewById(R.id.tv_connection_status);
+        SwitchCompat switchCompress = view.findViewById(R.id.switch_compress);
+        Button btnProfile = view.findViewById(R.id.btn_open_patient_profile);
+
+        etUrl.setText(appPrefs.getServerUrl());
+        switchCompress.setChecked(appPrefs.isCompressEnabled());
+
+        btnEmulator.setOnClickListener(v -> etUrl.setText(AppPrefs.EMULATOR_SERVER_URL));
+        btnNgrok.setOnClickListener(v -> etUrl.setText(AppPrefs.DEFAULT_SERVER_URL));
+
+        btnTest.setOnClickListener(v -> {
+            tvStatus.setVisibility(View.VISIBLE);
+            tvStatus.setText("連線測試中...");
+            apiClient.testConnection(etUrl.getText().toString(), new SmartMedApiClient.SimpleCallback() {
+                @Override
+                public void onSuccess(String message) {
+                    tvStatus.setText("✅ " + message);
+                    tvStatus.setTextColor(getColor(R.color.success_green));
+                }
+
+                @Override
+                public void onError(String error) {
+                    tvStatus.setText("❌ " + error);
+                    tvStatus.setTextColor(getColor(R.color.danger_red));
+                }
+            });
+        });
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("系統設定")
+                .setView(view)
+                .setPositiveButton("儲存設定", (d, w) -> {
+                    appPrefs.setServerUrl(etUrl.getText().toString());
+                    appPrefs.setCompressEnabled(switchCompress.isChecked());
+                    Toast.makeText(this, "設定已儲存", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("取消", null)
+                .create();
+
+        btnProfile.setOnClickListener(v -> {
+            dialog.dismiss();
+            startActivity(new Intent(MainActivity.this, AddPatientActivity.class));
+        });
+
+        dialog.show();
+    }
+
     private void resetToHome() {
-        btnConfirm.setText("確認送出");
-        btnConfirm.setEnabled(true);
         layoutPreview.setVisibility(View.GONE);
+        layoutUploading.setVisibility(View.GONE);
+        tvBlurWarning.setVisibility(View.GONE);
         layoutHomeButtons.setVisibility(View.VISIBLE);
         tvTitle.setText("智慧用藥小幫手");
-
+        btnConfirm.setEnabled(true);
+        btnRetake.setEnabled(true);
+        btnConfirm.setText("✅ 確認送出辨識");
         ivPreview.setImageDrawable(null);
+    }
 
-        if (currentPhotoPath != null) {
-            File f = new File(currentPhotoPath);
-            if (f.exists()) f.delete();
-            currentPhotoPath = null;
+    private void cleanupTempFiles() {
+        if (readyUploadIsTemp && readyUploadFile != null && !readyUploadFile.equals(rawPhotoFile)) {
+            ImagePreprocessor.safeDelete(readyUploadFile);
         }
+        ImagePreprocessor.safeDelete(rawPhotoFile);
+        readyUploadFile = null;
+        readyUploadIsTemp = false;
+        rawPhotoFile = null;
     }
 }
