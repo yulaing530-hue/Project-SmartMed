@@ -1,10 +1,14 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Keep high-contrast light theme for elderly readability. -->
+    <!-- Keep high-contrast light theme for elderly readability (Stitch Design System). -->
     <style name="Base.Theme.SmartMed" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">@color/primary_blue</item>
+        <item name="colorPrimary">@color/primary_teal</item>
         <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/success_green</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="colorError">@color/danger_red</item>
+        <item name="colorSurface">@color/card_white</item>
         <item name="android:colorBackground">@color/bg_surface</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
-        <item name="android:statusBarColor">@color/primary_blue</item>
+        <item name="android:statusBarColor">@color/primary_teal</item>
     </style>
 </resources>

@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="14dp"
     app:cardBackgroundColor="@color/card_white"
     app:cardCornerRadius="12dp"
-    app:cardElevation="3dp">
+    app:cardElevation="0dp"
+    app:strokeWidth="2dp"
+    app:strokeColor="@color/card_stroke">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -28,19 +30,22 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="AMOXICILLIN 500"
-                android:textSize="23sp"
+                android:textSize="24sp"
                 android:textStyle="bold"
                 android:textColor="@color/text_primary" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_speak_med"
                 android:layout_width="wrap_content"
-                android:layout_height="48dp"
+                android:layout_height="52dp"
                 android:text="🔊 念給我聽"
                 android:textSize="16sp"
                 android:textStyle="bold"
-                android:textColor="@color/primary_blue"
-                android:backgroundTint="@color/primary_blue_light"
+                android:textColor="@color/primary_teal"
+                app:backgroundTint="@color/primary_teal_light"
+                app:cornerRadius="12dp"
+                app:strokeWidth="1.5dp"
+                app:strokeColor="@color/primary_teal"
                 android:layout_marginStart="8dp" />
         </LinearLayout>
 
@@ -52,7 +57,7 @@
             android:text="每次 1 粒・一天 3 次・共 3 天（共 9 粒）"
             android:textSize="20sp"
             android:textStyle="bold"
-            android:textColor="@color/primary_blue"
+            android:textColor="@color/primary_teal"
             android:layout_marginBottom="8dp" />
 
         <!-- 主成分資訊 -->
@@ -63,7 +68,7 @@
             android:text="主成分：AMOXICILLIN"
             android:textSize="18sp"
             android:textColor="@color/text_secondary"
-            android:layout_marginBottom="6dp" />
+            android:layout_marginBottom="8dp" />
 
         <!-- 低信心 / 未比對到警示標籤 -->
         <TextView
@@ -71,11 +76,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="⚠️ 成分不確定，請詢問藥師"
-            android:textSize="17sp"
+            android:textSize="18sp"
             android:textStyle="bold"
             android:textColor="@color/warn_orange"
-            android:background="@color/warn_amber_bg"
-            android:padding="10dp"
+            android:background="@drawable/bg_banner_warn"
+            android:padding="12dp"
             android:layout_marginBottom="10dp"
             android:visibility="gone" />
 
@@ -84,7 +89,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="服用時機（供提醒使用）："
-            android:textSize="17sp"
+            android:textSize="18sp"
             android:textStyle="bold"
             android:textColor="@color/text_primary"
             android:layout_marginTop="4dp"
@@ -135,10 +140,26 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="預估提醒時間：08:00、12:30、18:00"
-            android:textSize="16sp"
+            android:textSize="17sp"
+            android:textStyle="bold"
             android:textColor="@color/success_green"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:layout_marginBottom="12dp" />
+
+        <!-- 查看詳情與交互作用警示 -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_detail_med"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:text="🔍 查看詳情與交互作用警示"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="@color/primary_teal"
+            app:backgroundTint="@color/primary_teal_light"
+            app:cornerRadius="12dp"
+            app:strokeWidth="1.5dp"
+            app:strokeColor="@color/primary_teal"
+            android:layout_marginBottom="10dp" />
 
         <!-- 修改 / 刪除大按鈕 -->
         <LinearLayout
@@ -146,7 +167,7 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal">
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_edit_med"
                 android:layout_width="0dp"
                 android:layout_height="56dp"
@@ -155,10 +176,11 @@
                 android:textSize="19sp"
                 android:textStyle="bold"
                 android:textColor="@color/white"
-                android:backgroundTint="@color/primary_blue"
-                android:layout_marginEnd="8dp" />
+                app:backgroundTint="@color/primary_teal"
+                app:cornerRadius="12dp"
+                android:layout_marginEnd="10dp" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_delete_med"
                 android:layout_width="0dp"
                 android:layout_height="56dp"
@@ -167,7 +189,8 @@
                 android:textSize="19sp"
                 android:textStyle="bold"
                 android:textColor="@color/white"
-                android:backgroundTint="@color/danger_red" />
+                app:backgroundTint="@color/danger_red"
+                app:cornerRadius="12dp" />
         </LinearLayout>
     </LinearLayout>
-</androidx.cardview.widget.CardView>
+</com.google.android.material.card.MaterialCardView>

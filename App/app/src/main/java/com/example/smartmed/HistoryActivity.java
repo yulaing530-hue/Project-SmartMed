@@ -6,7 +6,6 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -25,7 +24,7 @@ import java.util.List;
  * 1. 雲端紀錄頁籤：向伺服器 GET /history 取得辨識紀錄（無本地資料庫）。
  * 2. 提醒預覽頁籤：展示預留給組員 D 的早/中/晚提醒時間介面。
  */
-public class HistoryActivity extends AppCompatActivity {
+public class HistoryActivity extends BaseActivity {
 
     public static final String EXTRA_OPEN_REMINDER_TAB = "extra_open_reminder_tab";
 
@@ -91,16 +90,16 @@ public class HistoryActivity extends AppCompatActivity {
 
     private void updateTabStyles() {
         if (isReminderTab) {
-            btnTabReminders.setBackgroundColor(getColor(R.color.primary_blue));
+            btnTabReminders.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.primary_teal)));
             btnTabReminders.setTextColor(getColor(R.color.white));
-            btnTabCloud.setBackgroundColor(getColor(R.color.primary_blue_light));
-            btnTabCloud.setTextColor(getColor(R.color.primary_blue));
+            btnTabCloud.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.primary_teal_light)));
+            btnTabCloud.setTextColor(getColor(R.color.primary_teal));
             tvReservedNote.setVisibility(View.VISIBLE);
         } else {
-            btnTabCloud.setBackgroundColor(getColor(R.color.primary_blue));
+            btnTabCloud.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.primary_teal)));
             btnTabCloud.setTextColor(getColor(R.color.white));
-            btnTabReminders.setBackgroundColor(getColor(R.color.primary_blue_light));
-            btnTabReminders.setTextColor(getColor(R.color.primary_blue));
+            btnTabReminders.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.primary_teal_light)));
+            btnTabReminders.setTextColor(getColor(R.color.primary_teal));
             tvReservedNote.setVisibility(View.GONE);
         }
     }

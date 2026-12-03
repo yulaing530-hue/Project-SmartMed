@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="14dp"
     app:cardBackgroundColor="@color/card_white"
     app:cardCornerRadius="12dp"
-    app:cardElevation="3dp">
+    app:cardElevation="0dp"
+    app:strokeWidth="2dp"
+    app:strokeColor="@color/card_stroke">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -19,7 +21,7 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:layout_marginBottom="8dp">
+            android:layout_marginBottom="10dp">
 
             <TextView
                 android:id="@+id/tv_history_title"
@@ -27,19 +29,22 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="2026-11-30 21:30"
-                android:textSize="21sp"
+                android:textSize="22sp"
                 android:textStyle="bold"
-                android:textColor="@color/primary_blue" />
+                android:textColor="@color/primary_teal" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_history_speak"
                 android:layout_width="wrap_content"
-                android:layout_height="48dp"
+                android:layout_height="52dp"
                 android:text="🔊 朗讀"
                 android:textSize="17sp"
                 android:textStyle="bold"
-                android:textColor="@color/primary_blue"
-                android:backgroundTint="@color/primary_blue_light" />
+                android:textColor="@color/primary_teal"
+                app:backgroundTint="@color/primary_teal_light"
+                app:cornerRadius="12dp"
+                app:strokeWidth="1.5dp"
+                app:strokeColor="@color/primary_teal" />
         </LinearLayout>
 
         <TextView
@@ -49,7 +54,7 @@
             android:text="藥品內容"
             android:textSize="19sp"
             android:textColor="@color/text_primary"
-            android:lineSpacingExtra="5dp" />
+            android:lineSpacingExtra="6dp" />
 
     </LinearLayout>
-</androidx.cardview.widget.CardView>
+</com.google.android.material.card.MaterialCardView>

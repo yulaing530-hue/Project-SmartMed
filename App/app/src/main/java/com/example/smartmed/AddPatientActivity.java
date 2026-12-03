@@ -8,11 +8,10 @@ import android.widget.RadioGroup;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.smartmed.config.AppPrefs;
 
-public class AddPatientActivity extends AppCompatActivity {
+public class AddPatientActivity extends BaseActivity {
 
     private EditText etPatientName, etPatientAgeDob, etPatientId, etPatientPhone, etPatientNotes;
     private RadioGroup rgGender;

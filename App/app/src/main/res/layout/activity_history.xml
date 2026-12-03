@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
     android:orientation="vertical"
     android:background="@color/bg_surface">
 
@@ -12,13 +14,13 @@
         android:orientation="horizontal"
         android:gravity="center"
         android:padding="16dp"
-        android:background="@color/primary_blue">
+        android:background="@color/primary_teal">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="我的用藥紀錄"
-            android:textSize="24sp"
+            android:textSize="26sp"
             android:textStyle="bold"
             android:textColor="@color/white"
             android:gravity="center" />
@@ -30,10 +32,9 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:padding="12dp"
-        android:background="@color/card_white"
-        android:elevation="2dp">
+        android:background="@color/card_white">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_tab_cloud_history"
             android:layout_width="0dp"
             android:layout_height="56dp"
@@ -41,17 +42,24 @@
             android:text="☁️ 雲端紀錄"
             android:textSize="19sp"
             android:textStyle="bold"
-            android:layout_marginEnd="8dp" />
+            app:cornerRadius="12dp"
+            android:layout_marginEnd="10dp" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_tab_reminders"
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_weight="1"
             android:text="⏰ 提醒預覽"
             android:textSize="19sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            app:cornerRadius="12dp" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:background="@color/divider_gray" />
 
     <!-- 預留說明橫幅（提醒預覽模式顯示） -->
     <TextView
@@ -59,11 +67,12 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="此區為組員 D 提醒功能預留介面：顯示依服藥次數推算的早/中/晚時間，實際推播與雲端同步將後續串接。"
-        android:textSize="16sp"
+        android:textSize="17sp"
         android:textStyle="bold"
-        android:textColor="@color/primary_blue"
-        android:background="@color/primary_blue_light"
-        android:padding="12dp"
+        android:textColor="@color/primary_teal"
+        android:background="@drawable/bg_banner_teal"
+        android:padding="14dp"
+        android:layout_margin="14dp"
         android:visibility="gone" />
 
     <!-- 雲端載入中 -->
@@ -79,6 +88,7 @@
         <ProgressBar
             android:layout_width="36dp"
             android:layout_height="36dp"
+            android:indeterminateTint="@color/primary_teal"
             android:layout_marginEnd="12dp" />
 
         <TextView
@@ -87,7 +97,7 @@
             android:text="正在讀取雲端用藥紀錄..."
             android:textSize="20sp"
             android:textStyle="bold"
-            android:textColor="@color/primary_blue" />
+            android:textColor="@color/primary_teal" />
     </LinearLayout>
 
     <!-- 空狀態 / 錯誤訊息 -->
@@ -111,15 +121,19 @@
         android:clipToPadding="false" />
 
     <!-- 底部操作列：返回 + 重新整理 -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:background="@color/divider_gray" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:padding="14dp"
-        android:background="@color/card_white"
-        android:elevation="8dp">
+        android:background="@color/card_white">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_history_back"
             android:layout_width="0dp"
             android:layout_height="64dp"
@@ -128,10 +142,11 @@
             android:textSize="20sp"
             android:textStyle="bold"
             android:textColor="@color/white"
-            android:backgroundTint="@color/neutral_gray"
+            app:backgroundTint="@color/neutral_gray"
+            app:cornerRadius="12dp"
             android:layout_marginEnd="10dp" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_history_refresh"
             android:layout_width="0dp"
             android:layout_height="64dp"
@@ -140,7 +155,8 @@
             android:textSize="20sp"
             android:textStyle="bold"
             android:textColor="@color/white"
-            android:backgroundTint="@color/primary_blue" />
+            app:backgroundTint="@color/primary_teal"
+            app:cornerRadius="12dp" />
     </LinearLayout>
 
 </LinearLayout>

@@ -13,7 +13,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -32,7 +31,7 @@ import java.util.List;
 /**
  * 藥單辨識結果確認與修改頁面（高齡友善大字體卡片 + 語音朗讀 + 手動新增/修改/刪除）。
  */
-public class ScanResultActivity extends AppCompatActivity {
+public class ScanResultActivity extends BaseActivity {
 
     public static final String EXTRA_SCAN_RESPONSE_JSON = "extra_scan_response_json";
     private static final String DEFAULT_NOTICE = "成分比對僅供參考，是否重複或有交互作用，請詢問醫師或藥師。";
@@ -85,6 +84,11 @@ public class ScanResultActivity extends AppCompatActivity {
             @Override
             public void onTimingChanged(int position, String newTiming) {
                 // 已即時更新在 MedItem 上
+            }
+
+            @Override
+            public void onViewDetail(MedItem item) {
+                openDrugDetail(item);
             }
         });
 
@@ -159,6 +163,26 @@ public class ScanResultActivity extends AppCompatActivity {
 
         tvNotice.setText(noticeText);
         tvEmptyMeds.setVisibility(medsList.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private void openDrugDetail(MedItem item) {
+        StringBuilder dupText = new StringBuilder();
+        if (item != null && item.name != null && !duplicatesList.isEmpty()) {
+            for (DuplicateAlert dup : duplicatesList) {
+                if (dup.meds != null && dup.meds.contains(item.name)) {
+                    if (dupText.length() > 0) {
+                        dupText.append("\n");
+                    }
+                    dupText.append("⚠️ 可能含有重複成分：")
+                            .append(dup.ingredient)
+                            .append("（").append(String.join("、", dup.meds)).append("）");
+                }
+            }
+        }
+        Intent intent = new Intent(this, DrugDetailActivity.class);
+        intent.putExtra(DrugDetailActivity.EXTRA_MED_ITEM_JSON, new Gson().toJson(item));
+        intent.putExtra(DrugDetailActivity.EXTRA_DUPLICATE_WARNING, dupText.toString());
+        startActivity(intent);
     }
 
     private void confirmDeleteMed(int position) {

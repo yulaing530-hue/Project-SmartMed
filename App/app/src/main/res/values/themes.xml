@@ -1,12 +1,23 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme: Light high-contrast theme for elderly readability. -->
+    <!-- Base application theme: Light high-contrast theme for elderly readability (Stitch Design System). -->
     <style name="Base.Theme.SmartMed" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">@color/primary_blue</item>
+        <item name="colorPrimary">@color/primary_teal</item>
         <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/success_green</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="colorError">@color/danger_red</item>
+        <item name="colorSurface">@color/card_white</item>
         <item name="android:colorBackground">@color/bg_surface</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
-        <item name="android:statusBarColor">@color/primary_blue</item>
+        <item name="android:statusBarColor">@color/primary_teal</item>
     </style>
 
     <style name="Theme.SmartMed" parent="Base.Theme.SmartMed" />
+
+    <style name="Theme.SmartMed.HighContrast" parent="Theme.SmartMed">
+        <item name="colorPrimary">@color/primary_teal_hc</item>
+        <item name="android:colorBackground">@color/white</item>
+        <item name="android:textColorPrimary">@color/black</item>
+        <item name="android:statusBarColor">@color/primary_teal_hc</item>
+    </style>
 </resources>

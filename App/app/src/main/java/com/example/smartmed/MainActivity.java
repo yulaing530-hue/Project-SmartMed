@@ -5,10 +5,8 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
-import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -17,22 +15,27 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.FileProvider;
 
 import com.example.smartmed.config.AppPrefs;
+import com.example.smartmed.model.ReminderSlot;
 import com.example.smartmed.model.ScanResponse;
 import com.example.smartmed.network.SmartMedApiClient;
+import com.example.smartmed.reminder.ReminderModule;
 import com.example.smartmed.util.ImagePreprocessor;
+import com.example.smartmed.util.TtsHelper;
 import com.google.gson.Gson;
 
 import java.io.File;
 import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends BaseActivity {
 
     private static final int MODE_PRESCRIPTION = 1;
     private static final int MODE_PILL_CHECK = 2;
@@ -44,13 +47,17 @@ public class MainActivity extends AppCompatActivity {
 
     private AppPrefs appPrefs;
     private SmartMedApiClient apiClient;
+    private TtsHelper ttsHelper;
     private final Gson gson = new Gson();
     private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
+    private int takenCountToday = 0;
 
     private TextView tvTitle, tvElderGreeting, tvBlurWarning, tvUploadingStatus;
+    private TextView tvTodayDate, tvTodayProgress, tvNextMedSummary;
     private LinearLayout layoutHomeButtons, layoutPreview, layoutUploading;
     private ImageView ivPreview;
     private Button btnScanPrescription, btnHistory, btnCheckPills, btnConfirm, btnRetake, btnSettings;
+    private Button btnHomeSpeak, btnMarkTaken, btnNavHome, btnNavScan, btnNavMeds, btnNavSettings;
 
     private final ActivityResultLauncher<Intent> cameraLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -83,11 +90,15 @@ public class MainActivity extends AppCompatActivity {
 
         appPrefs = new AppPrefs(this);
         apiClient = new SmartMedApiClient();
+        ttsHelper = new TtsHelper(this);
 
         tvTitle = findViewById(R.id.tv_title);
         tvElderGreeting = findViewById(R.id.tv_elder_greeting);
         tvBlurWarning = findViewById(R.id.tv_blur_warning);
         tvUploadingStatus = findViewById(R.id.tv_uploading_status);
+        tvTodayDate = findViewById(R.id.tv_today_date);
+        tvTodayProgress = findViewById(R.id.tv_today_progress);
+        tvNextMedSummary = findViewById(R.id.tv_next_med_summary);
         layoutHomeButtons = findViewById(R.id.layout_home_buttons);
         layoutPreview = findViewById(R.id.layout_preview);
         layoutUploading = findViewById(R.id.layout_uploading);
@@ -98,6 +109,12 @@ public class MainActivity extends AppCompatActivity {
         btnConfirm = findViewById(R.id.btn_confirm);
         btnRetake = findViewById(R.id.btn_retake);
         btnSettings = findViewById(R.id.btn_settings);
+        btnHomeSpeak = findViewById(R.id.btn_home_speak);
+        btnMarkTaken = findViewById(R.id.btn_mark_taken);
+        btnNavHome = findViewById(R.id.btn_nav_home);
+        btnNavScan = findViewById(R.id.btn_nav_scan);
+        btnNavMeds = findViewById(R.id.btn_nav_meds);
+        btnNavSettings = findViewById(R.id.btn_nav_settings);
 
         btnScanPrescription.setOnClickListener(v -> {
             currentMode = MODE_PRESCRIPTION;
@@ -114,7 +131,21 @@ public class MainActivity extends AppCompatActivity {
             showPhotoSourceChooser();
         });
 
-        btnSettings.setOnClickListener(v -> showSettingsDialog());
+        btnSettings.setOnClickListener(v ->
+                startActivity(new Intent(MainActivity.this, SettingsFamilyActivity.class)));
+
+        btnNavHome.setOnClickListener(v -> resetToHome());
+        btnNavScan.setOnClickListener(v -> {
+            currentMode = MODE_PRESCRIPTION;
+            showPhotoSourceChooser();
+        });
+        btnNavMeds.setOnClickListener(v ->
+                startActivity(new Intent(MainActivity.this, HistoryActivity.class)));
+        btnNavSettings.setOnClickListener(v ->
+                startActivity(new Intent(MainActivity.this, SettingsFamilyActivity.class)));
+
+        btnHomeSpeak.setOnClickListener(v -> speakTodaySummary());
+        btnMarkTaken.setOnClickListener(v -> markNextDoseTaken());
 
         btnRetake.setOnClickListener(v -> {
             cleanupTempFiles();
@@ -135,12 +166,14 @@ public class MainActivity extends AppCompatActivity {
         });
 
         refreshGreeting();
+        refreshTodayCard();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         refreshGreeting();
+        refreshTodayCard();
     }
 
     @Override
@@ -148,6 +181,59 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
         cleanupTempFiles();
         imageExecutor.shutdownNow();
+        if (ttsHelper != null) {
+            ttsHelper.shutdown();
+        }
+    }
+
+    private void refreshTodayCard() {
+        String dateLabel = new SimpleDateFormat("M月d日 EEEE", Locale.TAIWAN).format(new Date());
+        tvTodayDate.setText("今日用藥｜" + dateLabel);
+
+        List<ReminderSlot> slots = ReminderModule.getPreviewSlots();
+        if (slots.isEmpty()) {
+            tvTodayProgress.setText("今日進度：尚未建立排程");
+            tvNextMedSummary.setText("請先點下方「掃描藥單」建立今日用藥提醒。");
+            return;
+        }
+
+        int totalSlots = slots.size();
+        int done = Math.min(takenCountToday, totalSlots);
+        tvTodayProgress.setText("今日服藥進度：已完成 " + done + " / " + totalSlots + " 次");
+
+        if (done >= totalSlots) {
+            tvNextMedSummary.setText("🎉 今日排程已全數服用完成，請記得多喝溫開水！");
+        } else {
+            ReminderSlot next = slots.get(done);
+            tvNextMedSummary.setText("現在該吃｜" + next.timeHhmm + "（" + next.timing + "）\n"
+                    + next.medName + "・" + next.doseText);
+        }
+    }
+
+    private void markNextDoseTaken() {
+        List<ReminderSlot> slots = ReminderModule.getPreviewSlots();
+        if (slots.isEmpty()) {
+            Toast.makeText(this, "尚未建立用藥排程，請先掃描藥單", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (takenCountToday < slots.size()) {
+            takenCountToday++;
+        }
+        refreshTodayCard();
+        Toast.makeText(this, "已記錄本次服藥", Toast.LENGTH_SHORT).show();
+        if (appPrefs.isVoiceReminderEnabled() && ttsHelper != null) {
+            ttsHelper.speak("太棒了，已記錄本次服藥");
+        }
+    }
+
+    private void speakTodaySummary() {
+        if (ttsHelper == null) {
+            return;
+        }
+        String text = tvElderGreeting.getText() + "。"
+                + tvTodayProgress.getText() + "。"
+                + tvNextMedSummary.getText();
+        ttsHelper.speak(text);
     }
 
     private void refreshGreeting() {
@@ -301,59 +387,6 @@ public class MainActivity extends AppCompatActivity {
                 })
                 .setCancelable(false)
                 .show();
-    }
-
-    private void showSettingsDialog() {
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null);
-        EditText etUrl = view.findViewById(R.id.et_server_url);
-        Button btnEmulator = view.findViewById(R.id.btn_preset_emulator);
-        Button btnNgrok = view.findViewById(R.id.btn_preset_ngrok);
-        Button btnTest = view.findViewById(R.id.btn_test_connection);
-        TextView tvStatus = view.findViewById(R.id.tv_connection_status);
-        SwitchCompat switchCompress = view.findViewById(R.id.switch_compress);
-        Button btnProfile = view.findViewById(R.id.btn_open_patient_profile);
-
-        etUrl.setText(appPrefs.getServerUrl());
-        switchCompress.setChecked(appPrefs.isCompressEnabled());
-
-        btnEmulator.setOnClickListener(v -> etUrl.setText(AppPrefs.EMULATOR_SERVER_URL));
-        btnNgrok.setOnClickListener(v -> etUrl.setText(AppPrefs.DEFAULT_SERVER_URL));
-
-        btnTest.setOnClickListener(v -> {
-            tvStatus.setVisibility(View.VISIBLE);
-            tvStatus.setText("連線測試中...");
-            apiClient.testConnection(etUrl.getText().toString(), new SmartMedApiClient.SimpleCallback() {
-                @Override
-                public void onSuccess(String message) {
-                    tvStatus.setText("✅ " + message);
-                    tvStatus.setTextColor(getColor(R.color.success_green));
-                }
-
-                @Override
-                public void onError(String error) {
-                    tvStatus.setText("❌ " + error);
-                    tvStatus.setTextColor(getColor(R.color.danger_red));
-                }
-            });
-        });
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("系統設定")
-                .setView(view)
-                .setPositiveButton("儲存設定", (d, w) -> {
-                    appPrefs.setServerUrl(etUrl.getText().toString());
-                    appPrefs.setCompressEnabled(switchCompress.isChecked());
-                    Toast.makeText(this, "設定已儲存", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("取消", null)
-                .create();
-
-        btnProfile.setOnClickListener(v -> {
-            dialog.dismiss();
-            startActivity(new Intent(MainActivity.this, AddPatientActivity.class));
-        });
-
-        dialog.show();
     }
 
     private void resetToHome() {

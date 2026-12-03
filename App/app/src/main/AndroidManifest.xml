@@ -47,6 +47,16 @@
             android:exported="false"
             android:label="我的用藥紀錄"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".DrugDetailActivity"
+            android:exported="false"
+            android:label="藥品詳情與交互作用警示"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".SettingsFamilyActivity"
+            android:exported="false"
+            android:label="設定與家人照護"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

@@ -26,6 +26,7 @@ public class MedCardAdapter extends RecyclerView.Adapter<MedCardAdapter.MedViewH
         void onDelete(int position);
         void onSpeak(MedItem item);
         void onTimingChanged(int position, String newTiming);
+        void onViewDetail(MedItem item);
     }
 
     private final List<MedItem> items;
@@ -95,6 +96,7 @@ public class MedCardAdapter extends RecyclerView.Adapter<MedCardAdapter.MedViewH
         });
 
         holder.btnSpeakMed.setOnClickListener(v -> listener.onSpeak(item));
+        holder.btnDetailMed.setOnClickListener(v -> listener.onViewDetail(item));
         holder.btnEditMed.setOnClickListener(v -> {
             int adapterPos = holder.getBindingAdapterPosition();
             if (adapterPos != RecyclerView.NO_POSITION) {
@@ -127,7 +129,7 @@ public class MedCardAdapter extends RecyclerView.Adapter<MedCardAdapter.MedViewH
         final TextView tvMedName, tvMedDosage, tvMedIngredients, tvLowConfidence, tvSuggestedTimes;
         final ChipGroup chipGroupTiming;
         final Chip chipBeforeMeal, chipAfterMeal, chipBedtime, chipAnytime;
-        final Button btnSpeakMed, btnEditMed, btnDeleteMed;
+        final Button btnSpeakMed, btnDetailMed, btnEditMed, btnDeleteMed;
 
         MedViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -142,6 +144,7 @@ public class MedCardAdapter extends RecyclerView.Adapter<MedCardAdapter.MedViewH
             chipBedtime = itemView.findViewById(R.id.chip_bedtime);
             chipAnytime = itemView.findViewById(R.id.chip_anytime);
             btnSpeakMed = itemView.findViewById(R.id.btn_speak_med);
+            btnDetailMed = itemView.findViewById(R.id.btn_detail_med);
             btnEditMed = itemView.findViewById(R.id.btn_edit_med);
             btnDeleteMed = itemView.findViewById(R.id.btn_delete_med);
         }
