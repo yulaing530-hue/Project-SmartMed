@@ -1,0 +1,204 @@
+# 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
+
+生成時間：2026-12-25 12:34 +08:00
+Git：frank @ 084eb35 (feat(app): integrate Stitch elder-friendly UI, DrugDetail, SettingsFamily, and global font/contrast BaseActivity)
+Repo：https://github.com/yulaing530-hue/Project-SmartMed
+雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
+遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
+目前階段：Phase 1 核心完成 · 準備啟動 Pill-Graph 2.0 Stage 1
+
+## 1. 核心數據快照
+- API 端點數：26
+- 資料表數：21（drugs.db 12 張 + smartmed_app.db 9 張）
+- TFDA 藥證：66,610；外觀紀錄：6,558
+- DDI 規則：63,144（Tier 1 中文精選 33；Tier 2 DDInter 2.0 63,111）
+- YOLO11s ONNX mAP50：93.2%
+- 單元測試數：30
+- 已人工確認任務：0/14 (0%) · 5 項待人工確認
+
+## 2. 團隊必守 AI 規則與禁區
+- 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
+- 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
+- 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
+- 修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。
+- 修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。
+- 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
+- 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
+- AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。
+
+## 3. 已鎖定架構決策（ADR，勿擅自推翻）
+- **ADR-01｜雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。（原因：更新 TFDA / DDInter 2.0 知識庫時不影響長輩用藥紀錄，且可附 SHA-256 驗證資料來源與新鮮度。）
+- **ADR-02｜Closed-Set 個人藥箱核對＋三階段混合辨識**：不做全台 15,000 選 1，而是依當餐藥單做 K 選 K 核對（YOLO11s ONNX → DINOv2-small → 選配 VLM），低信心誠實拒答。（原因：大幅降低相似白圓錠誤判率，並可搭配雙胞胎防呆提示翻面核對刻字。）
+- **ADR-03｜雙層 DDI 規則優先序（零重複告警）**：Tier 1 精選 33 條中文高危規則永遠優先於 Tier 2 DDInter 2.0 63,111 條外源規則。（原因：確保常見高齡慢病交互作用提供可讀藥師建議話術，同時補足冷門交互作用涵蓋率且不重複跳窗。）
+- **ADR-04｜終端 UI 嚴禁暴露工程術語**：所有給長輩與家屬看的 App / Web 介面不得出現模型名、演算法名詞（如 ONNX、YOLO11、DINOv2、SSE、2D OCR）或資料庫欄位。（原因：降低長輩與照顧者理解負擔，只呈現明確單一 CTA、狀態回饋與決策關鍵資訊。）
+- **ADR-05｜server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。（原因：避免組員誤認現有原型為最終設計而綁死 UI 結構。）
+
+## 5. 檔案重疊碰撞警告
+- [MEDIUM] `notebooks/SmartMed_YOLO11_Pill_Train.ipynb` → T-003(Frank)、T-010(待認領)
+- [MEDIUM] `server/clinical/kb.py` → T-001(Frank)、T-006(待認領)、T-007(待認領)
+- [MEDIUM] `server/db.py` → T-002(Frank / 組員 B)、T-007(待認領)
+- [MEDIUM] `server/vision/pill_detector_onnx.py` → T-004(Frank)、T-009(待認領)
+- [MEDIUM] `server/vision/pill_embedder.py` → T-004(Frank)、T-009(待認領)
+- [MEDIUM] `server/vision/pill_verify.py` → T-004(Frank)、T-008(待認領)、T-011(待認領)
+- [MEDIUM] `tools/bootstrap_kb.py` → T-001(Frank)、T-007(待認領)
+
+## 6. 分工軌道與目前待辦任務
+
+### 待人工確認（5）
+- [T-001] (P0 / 後端 API 與資料庫 / 負責：Frank) 建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫
+  - 相關檔案：data/drugs.db, tools/bootstrap_kb.py, server/clinical/kb.py
+  - 驗收：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料
+- [T-002] (P0 / 後端 API 與資料庫 / 負責：Frank / 組員 B) 實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試
+  - 相關檔案：server/main.py, server/events.py, server/db.py, tests/test_smartmed_api.py
+  - 驗收：離線模式下 23/23 單元測試全通過，Tier 1 精選 DDI 優先於 Tier 2 不重複告警
+- [T-003] (P0 / AI 與辨識核心 / 負責：Frank) Colab T4 訓練 YOLO11s 藥丸偵測並匯出 ONNX
+  - 相關檔案：models/pill_detector.onnx, models/training_metrics.json, notebooks/SmartMed_YOLO11_Pill_Train.ipynb
+  - 驗收：mAP50 ≥ 90%，CPU 單張推論 < 100ms，實拍 6 顆藥包精準 6/6
+- [T-004] (P1 / AI 與辨識核心 / 負責：Frank) 串接三階段混合藥丸核對管線與放大比對證據
+  - 相關檔案：server/vision/pill_verify.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, server/vision/imprint_vlm.py
+  - 驗收：支援 YOLO11s ONNX + OpenCV fallback + DINOv2-small + 選配 Gemini 2.5 Flash 刻字核對
+- [T-005] (P1 / 家屬 Web 與臨床規則 / 負責：Frank) 建立雲端團隊協作與 AI 同步中樞（Team & AI Sync Hub）
+  - 相關檔案：hub/index.html, hub/team-progress.json, tools/sync_hub.py, AGENTS.md
+  - 驗收：支援 GitHub Pages 自動部署、分角色 AI 開工 Prompt、llms.txt / llms-full.txt 同步與互動架構圖
+
+### 進行中（2）
+- [T-012] (P1 / 家屬 Web 與臨床規則 / 負責：組員 D) 正式改版家屬 Web 戰情室（汰換測試原型）
+  - 相關檔案：server/web/index.html, server/web/app.js, server/web/styles.css
+  - 驗收：桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語
+- [T-013] (P1 / Android 長輩端 App / 負責：Android 組員) Android 長輩端接通 v2 API 與藥丸核對流程
+  - 相關檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
+  - 驗收：保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知
+
+### 待開始（7）
+- [T-006] (P0 / 後端 API 與資料庫 / 負責：待認領) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）
+  - 相關檔案：server/clinical/kb.py
+  - 驗收：查詢 Scanol(500mg)、SUFOLIN、Voren 25 mg 均優先命中對應品牌 TFDA 藥證，不被學名蓋過
+- [T-007] (P0 / 後端 API 與資料庫 / 負責：待認領) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分
+  - 相關檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
+  - 驗收：10 碼健保碼 [A/B/N]+5 碼直接涵蓋 19,675+ 活躍藥證；prescription_meds 保存 appearance_candidates_json
+- [T-008] (P0 / AI 與辨識核心 / 負責：待認領) 修正多顆同藥 slot 與加入匈牙利最佳指派
+  - 相關檔案：server/vision/pill_verify.py, server/requirements.txt
+  - 驗收：dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot
+- [T-009] (P1 / AI 與辨識核心 / 負責：待認領) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）
+  - 相關檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
+  - 驗收：自動裁除 TFDA 尺規、拆分正反面雙視角，以長軸比例取代 sqrt(area)
+- [T-010] (P1 / AI 與辨識核心 / 負責：待認領) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）
+  - 相關檔案：notebooks/SmartMed_YOLO11_Pill_Train.ipynb, models/
+  - 驗收：改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規
+- [T-011] (P2 / AI 與辨識核心 / 負責：待認領) 實作 Conformal Guard、本地刻字 OCR 與多包融合
+  - 相關檔案：server/vision/pill_verify.py
+  - 驗收：False Pass ≤ 2%，雙胞胎白圓錠主動提示翻面確認刻字
+- [T-014] (P2 / 家屬 Web 與臨床規則 / 負責：全組) 建立 150 張評測集與 3 分鐘雙螢幕 Demo 彩排
+  - 相關檔案：tools/eval_pill_verify.py, docs/smartmed_v2_team_proposal.md
+  - 驗收：50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s
+
+## 7. 系統模組地圖
+- [done] 2. 後端 API 與事件層 / FastAPI 核心與 SSE 推播：26 支端點，串接藥單掃描、安全檢查、藥丸核對、排程與家屬即時通知。｜路徑：server/main.py, server/events.py, server/db.py, server/schemas.py, server/config.py, server/demo_seed.py, server/Dockerfile, server/requirements.txt
+- [done] 4. 臨床安全引擎 / 4 層確定性安全引擎：跨院重複用藥、雙層 DDI（33 精選 + 63,111 DDInter 2.0）、過敏交叉反應與 Beers 高齡用藥評估。｜路徑：server/clinical/safety_engine.py, server/clinical/kb.py, server/clinical/normalization.py
+- [done] 3. 視覺與 AI 辨識 / 2D 藥單 OCR 與隱私遮蔽：使用 RapidOCR 還原表格座標解析藥名／用法，並自動遮蔽身分證、姓名與電話等個資。｜路徑：server/vision/prescription_ocr.py
+- [done] 3. 視覺與 AI 辨識 / 三階段藥丸外觀核對：YOLO11s ONNX 偵測（OpenCV fallback）→ DINOv2-small 向量比對 → 選配 Gemini 2.5 Flash 刻字核對。｜路徑：server/vision/pill_verify.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, server/vision/imprint_vlm.py
+- [done] 5. 資料庫與模型權重 / 靜態臨床知識庫 drugs.db：51.99 MB、12 張表：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交互作用。｜路徑：data/drugs.db, data/seed_clinical_kb.json
+- [done] 5. 資料庫與模型權重 / 運行時資料庫 smartmed_app.db：9 張表：保存使用者設定、處方、診所記憶、依從紀錄、家屬配對連線與稽核事件。｜路徑：data/smartmed_app.db
+- [done] 5. 資料庫與模型權重 / YOLO11s ONNX 權重與快取：Colab T4 訓練的藥丸偵測模型（mAP50=93.2%），與 TFDA 參考圖快取目錄。｜路徑：models/pill_detector.onnx, models/training_metrics.json, data/pill_cache/
+- [done] 6. 資料工程與測試 / 匯入工具、訓練筆記與同步器：涵蓋 TFDA／DDInter 2.0 匯入、Colab 訓練筆記、離線評測、自動化測試與團隊 Hub 雙向同步腳本。｜路徑：tools/bootstrap_kb.py, tools/import_drugs.py, tools/add_base.py, tools/eval_pill_verify.py, tools/sync_hub.py, notebooks/SmartMed_YOLO11_Pill_Train.ipynb, tests/test_smartmed_api.py, tests/test_sync_hub.py
+- [done] 6. 團隊協作與 AI 同步 / Team & AI Sync Hub 2.0：Cloudflare Workers + D1 即時協作平台與遠端 MCP 2.0（11 支工具、AI 交接記憶、檔案碰撞雷達、分軌道上下文）。｜路徑：hub/index.html, hub/team-progress.json, hub/project-state.json, hub/llms.txt, hub/llms-full.txt, hub/sync-prompt.md, hub/README.md, workers/smartmed-hub/src/index.js, workers/smartmed-hub/migrations/0001_init.sql, workers/smartmed-hub/migrations/0002_boost.sql, workers/smartmed-hub/test/worker.test.mjs, AGENTS.md
+- [proto] 1. 使用端 / Android 長輩端 App：7 個 Activity 頁面、語音播報、提醒模組與圖片前處理；尚未完整接通 v2 藥丸核對頁。｜路徑：App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/AddPatientActivity.java, App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java
+- [proto] 1. 使用端 / 家屬 Web 儀表板原型：目前作為功能驗證與測試原型／模板（含藥單掃描與藥丸放大核對證據 UI），正式版待 Stage 4 重構。｜路徑：server/web/index.html, server/web/app.js, server/web/styles.css, prototype/index.html
+- [done] 7. 文件與規格 / 產品、設計與 API 文件：集中維護產品定位、視覺規範、API 契約、團隊提案與 Markdown 架構圖。｜路徑：PRODUCT.md, DESIGN.md, App/DESIGN.md, docs/api.md, docs/api_v0.3_proposal.md, docs/smartmed_v2_team_proposal.md, docs/architecture.md, docs/architecture.html
+- [plan] 6. 下一階段規劃 / Pill-Graph 2.0 升級路線：Stage 1（P0 品牌查詢修正、10 碼健保碼、匈牙利指派）→ Stage 2（YOLO11s-seg + DINOv2-LoRA）→ Stage 3（Conformal Guard）→ Stage 4（正式雙端）。｜路徑：server/clinical/kb.py, server/vision/pill_verify.py, server/web/, App/
+- [legacy] 7. 文件與遺留區 / 早期 MVP 與舊版測試檔：歷史遺留檔案，保留作對照參考，開發時請勿與主專案混改。｜路徑：Project-SmartMed/, meds.db, yolov8n.pt, yolov8n.onnx, test_pill.jpg
+
+## 8. 26 支 FastAPI 端點契約
+
+### 頁面與舊版相容（4）
+- `GET /dashboard`
+- `GET /`
+- `POST /upload`
+- `GET /history`
+
+### 系統與裝置認證（5）
+- `GET /api/v2/health`
+- `POST /api/v2/auth/device`
+- `GET /api/v2/profile`
+- `PUT /api/v2/profile`
+- `POST /api/v2/pairing/code`
+
+### 藥單掃描與管理（5）
+- `POST /api/v2/prescriptions/scan`
+- `POST /api/v2/prescriptions/preview-safety`
+- `POST /api/v2/prescriptions`
+- `GET /api/v2/prescriptions`
+- `DELETE /api/v2/prescriptions/{prescription_id}`
+
+### 診所記憶與藥丸核對（3）
+- `POST /api/v2/clinic-memory`
+- `POST /api/v2/prescriptions/meds/{med_id}/reference-pill`
+- `POST /api/v2/pills/verify`
+
+### 排程與用藥依從（3）
+- `GET /api/v2/schedule/today`
+- `POST /api/v2/adherence/slot`
+- `POST /api/v2/adherence/sync`
+
+### 家屬協作與即時串流（4）
+- `POST /api/v2/caregiver/pair`
+- `POST /api/v2/caregiver/follow-device`
+- `GET /api/v2/caregiver/overview`
+- `GET /api/v2/caregiver/events`
+
+### Demo 展示輔助（2）
+- `POST /api/v2/demo/seed`
+- `POST /api/v2/demo/simulate`
+
+## 9. 雙 SQLite 資料庫摘要
+
+### data/drugs.db（靜態臨床知識庫，51.98 MB，12 張表）
+- `allergy_classes` (14 rows)：allergy_tag, ingredient_base, match_type, severity, class_label_zh, note_zh
+- `beers_criteria` (26 rows)：ingredient_base, risk_category, severity, fall_risk, acb_score, exclude_formulations_json, rationale_zh, guidance_zh, is_beers_avoid
+- `ddi_external` (63,111 rows)：ing_a, ing_b, severity, raw_level, ddinter_id_a, ddinter_id_b, source_name
+- `ddi_rules` (33 rows)：id, entity_a, entity_b, entity_type, severity, title_zh, mechanism_zh, action_zh, pharmacist_script_zh, corroborated_by_json
+- `drug_appearances` (6,558 rows)：license_no, shape, color, special_form, score_mark, size_text, imprint_1, imprint_2, image_url
+- `drug_ingredients` (122,708 rows)：license_no, ingredient_id
+- `drugs` (66,610 rows)：license_no, name_zh, name_en, name_en_norm, dosage_form, category, indication, ingredients_raw, is_cancelled
+- `ingredient_base` (6,265 rows)：name, base
+- `ingredient_classes` (33 rows)：ingredient_base, drug_class, class_label_zh
+- `ingredients` (6,265 rows)：id, name
+- `kb_metadata` (5 rows)：source_key, source_name, source_url, version_tag, sha256, record_count, fetched_at, stale_after_days, reviewed_by
+- `nhi_drug_map` (80 rows)：nhi_code, license_no
+
+### data/smartmed_app.db（運行時 App 資料，0.2 MB，9 張表）
+- `adherence_logs` (9 rows)：id, device_id, prescription_med_id, scheduled_date, slot_key, time_hhmm, status, verified_by_pill_check, recorded_at
+- `audit_events` (40 rows)：id, device_id, event_type, payload_json, created_at
+- `caregiver_sessions` (6 rows)：id, device_id, token_hash, expires_at, revoked_at, created_at
+- `clinic_drug_memory` (36 rows)：device_id, clinic_nhi_id, drug_key, license_no, updated_at
+- `legacy_scans` (0 rows)：id, device_id, created_at, meds_json
+- `pairing_codes` (0 rows)：code_hash, device_id, expires_at, failed_attempts, consumed_at, created_at
+- `prescription_meds` (152 rows)：id, prescription_id, name, nhi_code, license_no, dosage_form, strength_mg, visual_hint, dose_per_time, unit, times_per_day, days, total, timing, is_prn, start_date, end_date, ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json
+- `prescriptions` (20 rows)：id, device_id, hospital_name, clinic_nhi_id, department, visit_date, start_date, notice, deleted_at, created_at
+- `users` (11 rows)：device_id, device_secret_hash, elder_name, age, gender, allergies_json, caregiver_name, caregiver_phone, pharmacist_phone, created_at, updated_at
+
+## 10. 共享資源與常用指令
+- [雲端與協作] 雲端團隊協作與 AI 同步中樞（Cloudflare Workers + D1 即時版）：`https://smartmed-hub.yoyo-labs.workers.dev/` — 正式即時協作平台：網頁點確認 0.1 秒同步 D1，llms-full.txt 與 JSON 動態產生
+- [雲端與協作] 遠端 MCP 2.0 Server 端點（給組員 AI 直連）：`https://smartmed-hub.yoyo-labs.workers.dev/mcp` — 支援 Cursor / Claude Code / Antigravity；提供 11 支查詢與交接工具、6 個資源與 3 個 Prompt（寫入需帶團隊口令）
+- [雲端與協作] 靜態備援網址（Firebase Hosting）：`https://smartmed-team-hub.web.app/` — 純靜態快照備援；需要時可用 python tools/sync_hub.py; firebase deploy --only hosting 更新
+- [雲端與協作] 同步本地掃描指標至 Cloudflare D1（PowerShell）：`$env:SMARTMED_HUB_PIN='<團隊口令>'; python tools/sync_hub.py --push https://smartmed-hub.yoyo-labs.workers.dev` — 不覆蓋雲端已確認任務狀態，僅更新程式碼/API/資料庫指標、新版網頁與補新任務
+- [雲端與協作] 從 Cloudflare D1 拉回雲端最新確認與交接紀錄（PowerShell）：`python tools/sync_hub.py --pull https://smartmed-hub.yoyo-labs.workers.dev` — 免口令拉回雲端已人工確認的任務、新增資源、決策與 AI 交接，同步回本機 JSON 與 AGENTS.md
+- [雲端與協作] GitHub 專案儲存庫：`https://github.com/yulaing530-hue/Project-SmartMed` — 原始碼主庫、分支（main / frank）與 GitHub Pages 自動部署來源
+- [雲端與協作] Google Drive 模型資料夾（SmartMed_Models）：`https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY` — 存放訓練產出 pill_detector.onnx（36.2 MB）、best.pt 與 training_metrics.json
+- [模型與訓練] Colab T4 訓練筆記本（YOLO11s）：`https://colab.research.google.com/drive/1f5gUakoIT6hkFYrxg4_EYspU5HAdl_b2` — 已修復解壓縮路徑的 T4 訓練腳本，產出 mAP50=93.2% 權重
+- [資料庫與腳本] 一鍵重建臨床知識庫（TFDA + DDInter 2.0）：`python tools/bootstrap_kb.py --download-all` — 下載並建立 data/drugs.db（約 2 分鐘，含 SHA-256 驗證）
+- [資料庫與腳本] 啟動本機 FastAPI 後端與 Web 原型：`uvicorn server.main:app --reload` — 啟動後瀏覽 http://127.0.0.1:8000/dashboard/
+- [資料庫與腳本] 執行離線自動化測試：`$env:SMARTMED_ENABLE_DINOV2='0'; $env:SMARTMED_ENABLE_VLM='0'; python -m unittest discover -s tests -q` — PowerShell 指令；修改後端、視覺或同步器程式後必跑
+- [資料庫與腳本] 重新同步團隊平台與 AI 上下文檔：`python tools/sync_hub.py` — 更新 hub/project-state.json、llms.txt、llms-full.txt、sync-prompt.md 與 AGENTS.md
+- [規格與文件] 專案架構圖（Markdown）：`docs/architecture.md` — 7 大分類、7 張 Mermaid 圖表與 45 筆檔案速查表
+- [規格與文件] 團隊重構計畫書與分工：`docs/smartmed_v2_team_proposal.md` — 痛點分析、5 大亮點、分工契約與 3 分鐘雙螢幕 Demo 腳本
+- [規格與文件] 產品定位與視覺系統規範：`PRODUCT.md · DESIGN.md · docs/api.md` — 產品原則、配色字級規範與 API 文件入口
+
+## 11. Android 頁面跳轉圖
+- `DrugDetailActivity` -> `SettingsFamilyActivity`
+- `MainActivity` -> `HistoryActivity`
+- `MainActivity` -> `ScanResultActivity`
+- `MainActivity` -> `SettingsFamilyActivity`
+- `ScanResultActivity` -> `DrugDetailActivity`
+- `ScanResultActivity` -> `HistoryActivity`
+- `SettingsFamilyActivity` -> `AddPatientActivity`

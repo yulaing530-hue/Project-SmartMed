@@ -1,0 +1,49 @@
+# AGENTS.md — 智藥管家 SmartMed 2.0 團隊 AI 共同守則
+
+> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2026-12-25 12:34 +08:00）。
+> 所有使用 Cursor / Claude Code / Codex / Antigravity / Copilot 的組員，AI 啟動後請一律先遵守本檔。
+
+## 開工必讀（單一真相來源）
+
+1. 完整上下文包：`hub/llms-full.txt`（或雲端即時版 `https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt`）
+2. 分軌道低 token 上下文：`hub/llms-track/<track>.txt`（`ai-vision` / `backend-data` / `web-clinical` / `android-app`）
+3. 遠端 MCP 2.0 端點：`https://smartmed-hub.yoyo-labs.workers.dev/mcp`（11 支工具：查詢任務、DB Schema、檔案碰撞檢查、交接記憶）
+4. 團隊進度與決策：`hub/team-progress.json`｜架構圖：`docs/architecture.md`
+
+## 專案關鍵現況
+
+- 階段：Phase 1 核心完成 · 準備啟動 Pill-Graph 2.0 Stage 1
+- 實測指標：26 支 API｜21 張資料表｜63,144 條 DDI 規則｜YOLO11s mAP50 = 93.2%｜30 項測試
+- 已人工確認任務：0 / 14（0%）· 5 項待人工確認
+
+## 硬性規範與禁區
+
+- 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
+- 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
+- 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
+- 修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。
+- 修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。
+- 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
+- 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
+- AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。
+
+## 已鎖定架構決策（ADR）
+
+- **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。
+- **ADR-02 Closed-Set 個人藥箱核對＋三階段混合辨識**：不做全台 15,000 選 1，而是依當餐藥單做 K 選 K 核對（YOLO11s ONNX → DINOv2-small → 選配 VLM），低信心誠實拒答。
+- **ADR-03 雙層 DDI 規則優先序（零重複告警）**：Tier 1 精選 33 條中文高危規則永遠優先於 Tier 2 DDInter 2.0 63,111 條外源規則。
+- **ADR-04 終端 UI 嚴禁暴露工程術語**：所有給長輩與家屬看的 App / Web 介面不得出現模型名、演算法名詞（如 ONNX、YOLO11、DINOv2、SSE、2D OCR）或資料庫欄位。
+- **ADR-05 server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。
+
+## 常用命令（PowerShell）
+
+```powershell
+# 執行離線單元測試
+$env:SMARTMED_ENABLE_DINOV2='0'; $env:SMARTMED_ENABLE_VLM='0'; python -m unittest discover -s tests -q
+
+# 從 Cloudflare D1 拉回最新人工確認狀態與交接紀錄
+python tools/sync_hub.py --pull https://smartmed-hub.yoyo-labs.workers.dev
+
+# 更新本地進度、API、資料庫或架構後重新同步
+python tools/sync_hub.py
+```

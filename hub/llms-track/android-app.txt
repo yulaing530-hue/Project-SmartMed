@@ -1,0 +1,28 @@
+# 智藥管家 SmartMed 2.0 — 【Android 長輩端 App】專屬 AI 精簡同步包
+
+來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/android-app.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
+生成時間：2026-12-25 12:34 +08:00 ｜ Git：frank @ 084eb35
+負責範圍：高齡無障礙介面、v2 API 串接、安全用藥提醒與藥丸核對頁
+
+## 1. 本軌道未完成任務（1 項｜已確認完成 0 項）
+- [T-013] (P1 / 進行中 / 負責：Android 組員) Android 長輩端接通 v2 API 與藥丸核對流程
+  - 檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
+  - 驗收：保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知
+  - 備註：動手前先檢查 git diff App/，避免覆蓋未提交版面。
+
+## 4. 已鎖定決策（ADR）
+- **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。
+- **ADR-02 Closed-Set 個人藥箱核對＋三階段混合辨識**：不做全台 15,000 選 1，而是依當餐藥單做 K 選 K 核對（YOLO11s ONNX → DINOv2-small → 選配 VLM），低信心誠實拒答。
+- **ADR-03 雙層 DDI 規則優先序（零重複告警）**：Tier 1 精選 33 條中文高危規則永遠優先於 Tier 2 DDInter 2.0 63,111 條外源規則。
+- **ADR-04 終端 UI 嚴禁暴露工程術語**：所有給長輩與家屬看的 App / Web 介面不得出現模型名、演算法名詞（如 ONNX、YOLO11、DINOv2、SSE、2D OCR）或資料庫欄位。
+- **ADR-05 server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。
+
+## 5. 必守規則與禁區
+- 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
+- 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
+- 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
+- 修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。
+- 修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。
+- 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
+- 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
+- AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。

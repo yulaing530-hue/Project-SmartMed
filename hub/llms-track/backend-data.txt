@@ -1,0 +1,45 @@
+# 智藥管家 SmartMed 2.0 — 【後端 API 與資料庫】專屬 AI 精簡同步包
+
+來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/backend-data.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
+生成時間：2026-12-25 12:34 +08:00 ｜ Git：frank @ 084eb35
+負責範圍：FastAPI 26 支端點、雙 SQLite 資料庫、TFDA + DDInter 2.0 知識庫、SSE
+
+## 1. 本軌道未完成任務（4 項｜已確認完成 0 項）
+- [T-001] (P0 / 待人工確認 / 負責：Frank) 建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫
+  - 檔案：data/drugs.db, tools/bootstrap_kb.py, server/clinical/kb.py
+  - 驗收：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料
+  - 備註：已完成 8 執行緒並行下載，kb_integrity_ok=True。
+- [T-002] (P0 / 待人工確認 / 負責：Frank / 組員 B) 實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試
+  - 檔案：server/main.py, server/events.py, server/db.py, tests/test_smartmed_api.py
+  - 驗收：離線模式下 23/23 單元測試全通過，Tier 1 精選 DDI 優先於 Tier 2 不重複告警
+  - 備註：已驗證 23/23 OK（2.1s）。
+- [T-006] (P0 / 待開始 / 負責：待認領) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）
+  - 檔案：server/clinical/kb.py
+  - 驗收：查詢 Scanol(500mg)、SUFOLIN、Voren 25 mg 均優先命中對應品牌 TFDA 藥證，不被學名蓋過
+  - 備註：BRAND_ALIASES 僅在第一階段查無精確品牌時才注入。
+- [T-007] (P0 / 待開始 / 負責：待認領) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分
+  - 檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
+  - 驗收：10 碼健保碼 [A/B/N]+5 碼直接涵蓋 19,675+ 活躍藥證；prescription_meds 保存 appearance_candidates_json
+  - 備註：需同步清理 seed_clinical_kb.json 舊外觀殘留。
+
+## 3. 本軌道檔案碰撞警告
+- `server/clinical/kb.py`：T-001(Frank)、T-006(待認領)、T-007(待認領)
+- `server/db.py`：T-002(Frank / 組員 B)、T-007(待認領)
+- `tools/bootstrap_kb.py`：T-001(Frank)、T-007(待認領)
+
+## 4. 已鎖定決策（ADR）
+- **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。
+- **ADR-02 Closed-Set 個人藥箱核對＋三階段混合辨識**：不做全台 15,000 選 1，而是依當餐藥單做 K 選 K 核對（YOLO11s ONNX → DINOv2-small → 選配 VLM），低信心誠實拒答。
+- **ADR-03 雙層 DDI 規則優先序（零重複告警）**：Tier 1 精選 33 條中文高危規則永遠優先於 Tier 2 DDInter 2.0 63,111 條外源規則。
+- **ADR-04 終端 UI 嚴禁暴露工程術語**：所有給長輩與家屬看的 App / Web 介面不得出現模型名、演算法名詞（如 ONNX、YOLO11、DINOv2、SSE、2D OCR）或資料庫欄位。
+- **ADR-05 server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。
+
+## 5. 必守規則與禁區
+- 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
+- 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
+- 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
+- 修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。
+- 修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。
+- 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
+- 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
+- AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。

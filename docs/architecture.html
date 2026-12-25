@@ -1,0 +1,1334 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>智藥管家 SmartMed 2.0 — 互動架構地圖</title>
+  <style>
+    :root {
+      --bg: #f4f7f6;
+      --surface: #ffffff;
+      --surface-alt: #f8faf9;
+      --line: #d7e1de;
+      --text: #16221f;
+      --muted: #52635e;
+      --teal: #0f766e;
+      --teal-soft: #e6f4f1;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --blue: #1d4ed8;
+      --blue-soft: #dbeafe;
+      --slate: #475569;
+      --slate-soft: #e2e8f0;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(22, 34, 31, 0.05);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .wrap {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .header-meta {
+      font-size: 13px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 14px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-val {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--teal);
+      line-height: 1.2;
+    }
+
+    .kpi-label {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-alt);
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+
+    .tab-btn:hover {
+      background: #e9f1ef;
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      background: var(--teal);
+      color: #fff;
+    }
+
+    .zoom-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .zoom-btn {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .zoom-btn:hover { background: var(--teal-soft); border-color: var(--teal); }
+    .zoom-level { font-size: 12px; color: var(--muted); min-width: 44px; text-align: center; }
+
+    .diagram-desc {
+      padding: 12px 20px 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .diagram-stage {
+      padding: 16px 20px 24px;
+      overflow: auto;
+      min-height: 360px;
+      max-height: 680px;
+    }
+
+    .diagram-inner {
+      transform-origin: top left;
+      transition: transform 0.15s ease;
+    }
+
+    .diagram-inner svg {
+      max-width: none !important;
+      height: auto;
+    }
+
+    .sub-switcher {
+      display: inline-flex;
+      gap: 6px;
+      margin: 10px 20px 0;
+    }
+
+    .sub-btn {
+      border: 1px solid var(--line);
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .sub-btn.active {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: var(--teal);
+    }
+
+    .offline-box {
+      background: var(--surface-alt);
+      border: 1px dashed var(--line);
+      border-radius: 10px;
+      padding: 14px;
+      font-family: Consolas, "SFMono-Regular", monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      color: var(--text);
+    }
+
+    .offline-note {
+      font-size: 13px;
+      color: var(--amber);
+      background: var(--amber-soft);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+    }
+
+    .explorer-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-alt);
+    }
+
+    .explorer-head h2 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .search-input {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 14px;
+      min-width: 220px;
+      color: var(--text);
+    }
+
+    .search-input:focus {
+      outline: 2px solid var(--teal-soft);
+      border-color: var(--teal);
+    }
+
+    .filter-btn {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .filter-btn.active {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #fff;
+    }
+
+    .explorer-body {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      min-height: 360px;
+    }
+
+    @media (max-width: 900px) {
+      .explorer-body { grid-template-columns: 1fr; }
+      .detail-pane { border-left: none !important; border-top: 1px solid var(--line); }
+    }
+
+    .module-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 12px;
+      padding: 16px 20px 20px;
+      align-content: start;
+    }
+
+    .mod-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+      background: var(--surface);
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+    }
+
+    .mod-card:hover {
+      border-color: var(--teal);
+      transform: translateY(-1px);
+    }
+
+    .mod-card.selected {
+      border-color: var(--teal);
+      background: var(--teal-soft);
+      box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.15);
+    }
+
+    .mod-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .mod-cat {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge-done { background: var(--teal-soft); color: var(--teal); }
+    .badge-proto { background: var(--amber-soft); color: var(--amber); }
+    .badge-plan { background: var(--blue-soft); color: var(--blue); }
+    .badge-legacy { background: var(--slate-soft); color: var(--slate); }
+
+    .mod-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0 0 4px;
+    }
+
+    .mod-summary {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .detail-pane {
+      border-left: 1px solid var(--line);
+      padding: 18px 20px;
+      background: var(--surface-alt);
+    }
+
+    .detail-pane h3 {
+      margin: 8px 0 6px;
+      font-size: 19px;
+    }
+
+    .detail-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin: 16px 0 6px;
+      letter-spacing: 0.03em;
+    }
+
+    .path-list, .rel-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 6px;
+    }
+
+    .path-list code {
+      display: block;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .rel-chip {
+      display: inline-block;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 12px;
+      margin: 0 6px 6px 0;
+    }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      color: var(--muted);
+      padding: 32px 12px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div style="background:#e6f4f1;border:1px solid #0f766e;color:#0b5c56;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:13.5px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+      <span><strong>已有升級版：</strong> 含進度分工看板、AI 上下文同步（<code>llms.txt</code>）與共享資源庫的雲端平台已上線。</span>
+      <a href="../hub/index.html" style="background:#0f766e;color:#fff;text-decoration:none;font-weight:700;padding:5px 12px;border-radius:8px;font-size:13px;">開啟 Team & AI Sync Hub</a>
+    </div>
+    <header>
+      <div>
+        <h1>智藥管家 SmartMed 2.0 互動架構地圖</h1>
+        <p class="subtitle">7 大系統分類 · 6 張即時切換架構圖 · 模組與檔案快速導覽</p>
+      </div>
+      <div class="header-meta">更新：2026-12-25 · 對應 docs/architecture.md</div>
+    </header>
+
+    <section class="kpi-grid" aria-label="專案關鍵數據">
+      <div class="kpi"><div class="kpi-val">7</div><div class="kpi-label">大系統分類</div></div>
+      <div class="kpi"><div class="kpi-val">26</div><div class="kpi-label">支 FastAPI 端點</div></div>
+      <div class="kpi"><div class="kpi-val">21</div><div class="kpi-label">張資料表 (12 + 9)</div></div>
+      <div class="kpi"><div class="kpi-val">63,144</div><div class="kpi-label">條 DDI 規則 (Tier 1 + 2)</div></div>
+      <div class="kpi"><div class="kpi-val">93.2%</div><div class="kpi-label">YOLO11s mAP50</div></div>
+      <div class="kpi"><div class="kpi-val">23 / 23</div><div class="kpi-label">自動化測試通過</div></div>
+    </section>
+
+    <section class="panel" aria-label="架構圖檢視器">
+      <div class="tabs-bar">
+        <div class="tabs" id="tabBar" role="tablist"></div>
+        <div class="zoom-controls">
+          <button class="zoom-btn" id="zoomOut" type="button" title="縮小">−</button>
+          <span class="zoom-level" id="zoomLabel">100%</span>
+          <button class="zoom-btn" id="zoomIn" type="button" title="放大">＋</button>
+          <button class="zoom-btn" id="zoomReset" type="button" title="重設">重設</button>
+        </div>
+      </div>
+      <div id="subSwitcherWrap"></div>
+      <div class="diagram-desc" id="diagramDesc"></div>
+      <div class="diagram-stage">
+        <div class="diagram-inner" id="diagramInner"></div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="模組與檔案導覽">
+      <div class="explorer-head">
+        <h2>模組與檔案導覽</h2>
+        <div class="controls">
+          <input class="search-input" id="searchInput" type="search" placeholder="搜尋模組、檔案路徑或功能...">
+          <div id="statusFilters" role="group" aria-label="狀態篩選"></div>
+        </div>
+      </div>
+      <div class="explorer-body">
+        <div class="module-grid" id="moduleGrid"></div>
+        <aside class="detail-pane" id="detailPane" aria-live="polite"></aside>
+      </div>
+    </section>
+  </div>
+
+  <script type="module">
+    const DIAGRAMS = [
+      {
+        id: 'overview',
+        label: '系統全景',
+        desc: '涵蓋 7 大分類與跨層呼叫關係：使用端、FastAPI API/SSE、視覺辨識管線、4 層臨床安全引擎、雙 SQLite 與模型權重、資料工程與測試、文件與遺留區。',
+        code: `flowchart TD
+    subgraph CLIENTS["1. 使用端 Clients"]
+        AND["Android 長輩端 (App/) — 7 個 Activity + 提醒 / TTS"]
+        WEB["家屬 Web 儀表板原型 (server/web/)"]
+        PROTO["靜態互動設計原型 (prototype/index.html)"]
+    end
+
+    subgraph API["2. 後端 API 與即時事件層 (server/)"]
+        MAIN["server/main.py (FastAPI, 26 個端點)"]
+        EVT["server/events.py (SSE 即時推播)"]
+        CORE["server/db.py · schemas.py · config.py · demo_seed.py"]
+    end
+
+    subgraph VISION["3. 視覺與 AI 辨識管線 (server/vision/)"]
+        OCR["prescription_ocr.py (RapidOCR 2D + PII 自動遮蔽)"]
+        PV["pill_verify.py (三階段藥丸核對串接)"]
+        DET["pill_detector_onnx.py (YOLO11s ONNX + OpenCV fallback)"]
+        EMB["pill_embedder.py (DINOv2-small + pill_cache)"]
+        VLM["imprint_vlm.py (選配 Gemini 2.5 Flash 刻字核對)"]
+    end
+
+    subgraph CLINICAL["4. 4 層確定性臨床安全引擎 (server/clinical/)"]
+        NORM["normalization.py (劑量 / 頻次 / 成分正規化)"]
+        KB["kb.py (TFDA 藥證與外觀查詢)"]
+        SAFE["safety_engine.py (重複用藥 / 雙層 DDI / 過敏 / Beers)"]
+    end
+
+    subgraph DATA["5. 雙 SQLite 資料庫與模型權重"]
+        DRUGDB[("data/drugs.db (54.5 MB, 12 張表)")]
+        APPDB[("data/smartmed_app.db (9 張表)")]
+        CACHE[("data/pill_cache/ (TFDA 參考圖快取)")]
+        MODEL["models/pill_detector.onnx (YOLO11s, mAP50=93.2%)"]
+    end
+
+    subgraph MLOPS["6. 資料工程 / 訓練 / 測試"]
+        TOOLS["tools/ (bootstrap_kb · import_drugs · eval_pill_verify)"]
+        NB["notebooks/SmartMed_YOLO11_Pill_Train.ipynb"]
+        TESTS["tests/test_smartmed_api.py (23/23 通過)"]
+    end
+
+    subgraph DOCS["7. 文件與遺留區"]
+        ACTIVE_DOC["PRODUCT.md · DESIGN.md · docs/api.md"]
+        LEGACY["遺留區: Project-SmartMed/ · meds.db · yolov8n.*"]
+    end
+
+    AND -->|"HTTP / JSON"| MAIN
+    WEB -->|"HTTP + SSE"| MAIN
+    MAIN --> EVT
+    MAIN --> CORE
+    MAIN --> OCR
+    MAIN --> PV
+    MAIN --> SAFE
+    PV --> DET
+    PV --> EMB
+    PV --> VLM
+    DET --> MODEL
+    EMB --> CACHE
+    OCR --> KB
+    SAFE --> NORM
+    SAFE --> KB
+    KB --> DRUGDB
+    CORE --> APPDB
+    TOOLS --> DRUGDB
+    NB -.->|"Colab T4 訓練匯出"| MODEL
+    TESTS -.->|"驗證 API 與引擎"| MAIN
+    ACTIVE_DOC -.->|"規格定義"| MAIN`
+      },
+      {
+        id: 'flow',
+        label: '核心資料流',
+        desc: '呈現兩條主要業務路徑：Flow A（藥單掃描與 4 層跨院安全審核）與 Flow B（吃藥前整包藥丸三階段核對）。',
+        code: `sequenceDiagram
+    autonumber
+    actor Elder as 長輩 / 照顧者
+    participant Client as Android App / Web 原型
+    participant API as FastAPI (server/main.py)
+    participant OCR as prescription_ocr.py
+    participant PV as pill_verify.py
+    participant Safety as safety_engine.py + kb.py
+    participant DB as SQLite (drugs.db / smartmed_app.db)
+    participant SSE as events.py (SSE)
+    actor Family as 家屬端
+
+    rect rgb(240, 253, 250)
+        Note over Elder,Family: Flow A — 藥單掃描與 4 層跨院安全審核
+        Elder->>Client: 拍藥單上傳
+        Client->>API: "POST /api/v2/prescriptions/scan"
+        API->>OCR: RapidOCR 2D 座標解析 + PII 自動遮蔽
+        OCR->>Safety: 查詢 TFDA 藥證與外觀候選
+        Safety->>DB: "查 drugs.db (66,610 藥證 / 63,111 DDInter / 33 精選 DDI)"
+        Safety-->>API: 4 層檢查結果 (重複用藥 / DDI / 過敏 / Beers)
+        API-->>Client: 回傳草稿與風險警示
+        Elder->>Client: 確認後儲存
+        Client->>API: "POST /api/v2/prescriptions"
+        API->>DB: "寫入 smartmed_app.db (prescriptions + meds)"
+        API->>SSE: 發布即時事件
+        SSE-->>Family: "GET /api/v2/caregiver/events 即時更新"
+    end
+
+    rect rgb(239, 246, 255)
+        Note over Elder,Family: Flow B — 吃藥前整包藥丸三階段核對
+        Elder->>Client: 把當餐藥丸倒在深色桌面拍照
+        Client->>API: "POST /api/v2/pills/verify"
+        API->>PV: 依該時段應服清單啟動核對
+        PV->>PV: "Stage 1: pill_detector_onnx.py (YOLO11s ONNX / OpenCV fallback)"
+        PV->>DB: 讀取 TFDA 參考外觀與個人本尊設定
+        PV->>PV: "Stage 2: pill_embedder.py (DINOv2-small + pill_cache)"
+        PV->>PV: "Stage 3: imprint_vlm.py (選配 Gemini 2.5 Flash 刻字核對)"
+        PV-->>API: 標註框、每顆放大截圖 (crop_base64) 與比對結果
+        API-->>Client: 顯示核對結果與放大核對證據
+        Elder->>Client: 記錄服藥完成
+        Client->>API: "POST /api/v2/adherence/slot"
+        API->>DB: "寫入 adherence_logs + audit_events"
+        API->>SSE: 通知家屬已完成服藥核對
+    end`
+      },
+      {
+        id: 'api',
+        label: '26 支 API 地圖',
+        desc: 'server/main.py 全部 26 支端點，按功能領域分為 7 群。',
+        code: `flowchart LR
+    API["server/main.py (共 26 支端點)"]
+
+    subgraph G1["頁面與舊版相容 (4)"]
+        R1["GET /dashboard"]
+        R2["GET /"]
+        R3["POST /upload"]
+        R4["GET /history"]
+    end
+
+    subgraph G2["系統與裝置認證 (5)"]
+        R5["GET /api/v2/health"]
+        R6["POST /api/v2/auth/device"]
+        R7["GET /api/v2/profile"]
+        R8["PUT /api/v2/profile"]
+        R9["POST /api/v2/pairing/code"]
+    end
+
+    subgraph G3["藥單掃描與管理 (5)"]
+        R10["POST /api/v2/prescriptions/scan"]
+        R11["POST /api/v2/prescriptions/preview-safety"]
+        R12["POST /api/v2/prescriptions"]
+        R13["GET /api/v2/prescriptions"]
+        R14["DELETE /api/v2/prescriptions/{prescription_id}"]
+    end
+
+    subgraph G4["診所記憶與藥丸核對 (3)"]
+        R15["POST /api/v2/clinic-memory"]
+        R16["POST /api/v2/prescriptions/meds/{med_id}/reference-pill"]
+        R17["POST /api/v2/pills/verify"]
+    end
+
+    subgraph G5["排程與用藥依從 (3)"]
+        R18["GET /api/v2/schedule/today"]
+        R19["POST /api/v2/adherence/slot"]
+        R20["POST /api/v2/adherence/sync"]
+    end
+
+    subgraph G6["家屬協作與即時串流 (4)"]
+        R21["POST /api/v2/caregiver/pair"]
+        R22["POST /api/v2/caregiver/follow-device"]
+        R23["GET /api/v2/caregiver/overview"]
+        R24["GET /api/v2/caregiver/events"]
+    end
+
+    subgraph G7["Demo 展示輔助 (2)"]
+        R25["POST /api/v2/demo/seed"]
+        R26["POST /api/v2/demo/simulate"]
+    end
+
+    API --> G1
+    API --> G2
+    API --> G3
+    API --> G4
+    API --> G5
+    API --> G6
+    API --> G7`
+      },
+      {
+        id: 'erd',
+        label: '雙資料庫 ERD',
+        desc: '靜態臨床知識庫（drugs.db，12 張表）與運行時 App 資料（smartmed_app.db，9 張表）完全分離，方便獨立更新規則庫。',
+        subDiagrams: [
+          {
+            id: 'drugs',
+            label: 'drugs.db (12 張表)',
+            code: `erDiagram
+    drugs ||--o{ drug_ingredients : "含成分"
+    ingredients ||--o{ drug_ingredients : "被引用"
+    ingredients ||--|| ingredient_base : "正規化基底"
+    drugs ||--o| drug_appearances : "外觀資訊"
+    drugs ||--o{ nhi_drug_map : "健保碼對應"
+    ingredient_base ||--o{ ingredient_classes : "藥理分類"
+    ingredient_base ||--o{ allergy_classes : "過敏群組"
+    ingredient_base ||--o| beers_criteria : "Beers 評估"
+    ingredient_base ||--o{ ddi_external : "DDInter 外源規則"
+    ingredient_classes ||--o{ ddi_rules : "Tier 1 精選規則"
+
+    drugs {
+        TEXT license_no PK "66,610 筆 (活躍 22,561)"
+        TEXT name_zh
+        TEXT name_en
+        TEXT dosage_form
+        TEXT ingredients_raw
+        INTEGER is_cancelled
+    }
+    drug_ingredients {
+        TEXT license_no PK "122,708 筆"
+        INTEGER ingredient_id PK
+    }
+    ingredients {
+        INTEGER id PK "6,265 筆"
+        TEXT name
+    }
+    ingredient_base {
+        TEXT name PK "6,265 筆"
+        TEXT base
+    }
+    drug_appearances {
+        TEXT license_no PK "6,558 筆"
+        TEXT shape
+        TEXT color
+        TEXT size_text
+        TEXT imprint_1
+        TEXT imprint_2
+        TEXT image_url
+    }
+    nhi_drug_map {
+        TEXT nhi_code PK "80 筆"
+        TEXT license_no
+    }
+    ingredient_classes {
+        TEXT ingredient_base PK "33 筆"
+        TEXT drug_class PK
+        TEXT class_label_zh
+    }
+    allergy_classes {
+        TEXT allergy_tag PK "14 筆"
+        TEXT ingredient_base PK
+        TEXT severity
+    }
+    beers_criteria {
+        TEXT ingredient_base PK "26 筆"
+        TEXT risk_category
+        INTEGER fall_risk
+        INTEGER acb_score
+    }
+    ddi_rules {
+        INTEGER id PK "33 筆 (Tier 1)"
+        TEXT entity_a
+        TEXT entity_b
+        TEXT severity
+        TEXT title_zh
+    }
+    ddi_external {
+        TEXT ing_a PK "63,111 筆 (Tier 2)"
+        TEXT ing_b PK
+        TEXT severity
+        TEXT raw_level
+    }
+    kb_metadata {
+        TEXT source_key PK "5 筆"
+        TEXT version_tag
+        TEXT sha256
+        INTEGER record_count
+    }`
+          },
+          {
+            id: 'appdb',
+            label: 'smartmed_app.db (9 張表)',
+            code: `erDiagram
+    users ||--o{ prescriptions : "擁有處方"
+    prescriptions ||--o{ prescription_meds : "包含藥品"
+    users ||--o{ adherence_logs : "服藥紀錄"
+    prescription_meds ||--o{ adherence_logs : "核對目標"
+    users ||--o{ clinic_drug_memory : "診所藥證記憶"
+    users ||--o{ caregiver_sessions : "家屬連線"
+    users ||--o{ pairing_codes : "配對碼"
+
+    users {
+        TEXT device_id PK "11 筆"
+        TEXT elder_name
+        INTEGER age
+        TEXT gender
+        TEXT allergies_json
+        TEXT caregiver_name
+    }
+    prescriptions {
+        INTEGER id PK "20 筆"
+        TEXT device_id FK
+        TEXT hospital_name
+        TEXT clinic_nhi_id
+        TEXT visit_date
+        TEXT deleted_at
+    }
+    prescription_meds {
+        INTEGER id PK "152 筆"
+        INTEGER prescription_id FK
+        TEXT name
+        TEXT nhi_code "跨庫對應 drugs.db"
+        TEXT license_no "跨庫對應 drugs.db"
+        REAL strength_mg
+        REAL dose_per_time
+        TEXT reference_pill_json
+        TEXT risk_summary_json
+    }
+    adherence_logs {
+        INTEGER id PK "9 筆"
+        TEXT device_id FK
+        INTEGER prescription_med_id FK
+        TEXT scheduled_date
+        TEXT slot_key
+        TEXT status
+        INTEGER verified_by_pill_check
+    }
+    clinic_drug_memory {
+        TEXT device_id PK "36 筆"
+        TEXT clinic_nhi_id PK
+        TEXT drug_key PK
+        TEXT license_no
+    }
+    caregiver_sessions {
+        INTEGER id PK "6 筆"
+        TEXT device_id FK
+        TEXT token_hash
+        TEXT expires_at
+    }
+    pairing_codes {
+        TEXT code_hash PK "0 筆"
+        TEXT device_id FK
+        TEXT expires_at
+        INTEGER failed_attempts
+    }
+    audit_events {
+        INTEGER id PK "40 筆"
+        TEXT device_id
+        TEXT event_type
+        TEXT payload_json
+    }
+    legacy_scans {
+        INTEGER id PK "0 筆"
+        TEXT device_id
+        TEXT meds_json
+    }`
+          }
+        ]
+      },
+      {
+        id: 'clients',
+        label: '雙端前端架構',
+        desc: 'Android 長輩端依真實 Intent 解析繪製 7 個 Activity 的跳轉關係，並區隔 server/web/ 測試原型與 prototype/index.html 靜態原型。',
+        code: `flowchart LR
+    subgraph AND_UI["Android 長輩端頁面 (App/, 皆繼承 BaseActivity)"]
+        BASE["BaseActivity"]
+        MAIN_A["MainActivity (首頁)"]
+        SCAN_A["ScanResultActivity (掃描結果)"]
+        DRUG_A["DrugDetailActivity (藥品詳情)"]
+        HIST_A["HistoryActivity (歷史紀錄)"]
+        SET_A["SettingsFamilyActivity (家屬與設定)"]
+        ADD_A["AddPatientActivity (新增長輩)"]
+    end
+
+    subgraph AND_INFRA["Android 核心模組與 Model"]
+        CLIENT["network/SmartMedApiClient"]
+        REM["reminder/ReminderModule"]
+        TTS["util/TtsHelper"]
+        IMG["util/ImagePreprocessor"]
+        PREFS["config/AppPrefs"]
+        MODELS["model/: ScanResponse · PrescriptionRecord · MedItem · DuplicateAlert · MatchInfo · ReminderSlot"]
+        ADAPT["Adapter: MedCardAdapter · HistoryAdapter"]
+    end
+
+    subgraph WEB_UI["Web 家屬端與靜態原型"]
+        SWEB["server/web/ (index.html · app.js · styles.css) — 測試原型 / 模板"]
+        PROTO["prototype/index.html — 靜態互動設計原型"]
+    end
+
+    MAIN_A --> SCAN_A
+    MAIN_A --> HIST_A
+    MAIN_A --> SET_A
+    SCAN_A --> DRUG_A
+    SCAN_A --> HIST_A
+    DRUG_A --> SET_A
+    SET_A --> ADD_A
+
+    AND_UI -.->|"繼承"| BASE
+    AND_UI --> CLIENT
+    AND_UI --> REM
+    AND_UI --> TTS
+    AND_UI --> IMG
+    AND_UI --> PREFS
+    AND_UI --> ADAPT
+    CLIENT --> MODELS
+    SWEB -->|"HTTP + SSE"| BACKEND["FastAPI server/main.py"]
+    CLIENT -->|"HTTP / JSON"| BACKEND`
+      },
+      {
+        id: 'roadmap',
+        label: '現況與路線圖',
+        desc: '一眼分辨哪些模組已完成並通過測試、哪些仍是原型／模板、下一步 Pill-Graph 2.0 四階段，以及要避開的歷史遺留區。',
+        code: `flowchart LR
+    subgraph DONE["已完成並通過驗證"]
+        D1["臨床知識庫 drugs.db (TFDA + DDInter 2.0, 63,111 筆)"]
+        D2["4 層安全引擎 + 2D 藥單 OCR + PII 遮蔽"]
+        D3["混合式藥丸辨識管線 (YOLO11s ONNX + DINOv2 + VLM)"]
+        D4["FastAPI 26 支端點 + SSE 即時推播 + 23 項測試 OK"]
+    end
+
+    subgraph PROTO_ST["原型 / 模板 (未定案)"]
+        P1["server/web/ (家屬 Web 儀表板測試原型)"]
+        P2["App/ (舊版 UI 尚未完整接通 v2 藥丸核對)"]
+        P3["prototype/index.html (互動設計原型)"]
+    end
+
+    subgraph PLAN_ST["規劃中：SmartMed Pill-Graph 2.0"]
+        S1["Stage 1 (P0 止血): 品牌查詢修正 · 10 碼健保碼解碼 · 匈牙利指派"]
+        S2["Stage 2 (模型升級): YOLO11s-seg + DINOv2-LoRA"]
+        S3["Stage 3 (安全保證): Conformal Guard · 本地刻字 OCR · 多包融合"]
+        S4["Stage 4 (正式雙端): Web 儀表板 · Android 串接 · 150 張評測"]
+    end
+
+    subgraph LEGACY_ST["歷史遺留 (避免誤改)"]
+        L1["Project-SmartMed/ (早期 MVP)"]
+        L2["根目錄 meds.db · yolov8n.pt · yolov8n.onnx · test_pill.jpg"]
+    end
+
+    D1 --> S1
+    D2 --> S1
+    D3 --> S2
+    S1 --> S2 --> S3 --> S4
+    P1 -.->|"重構升級"| S4
+    P2 -.->|"串接 v2 API"| S4`
+      }
+    ];
+
+    const MODULES = [
+      {
+        id: 'api',
+        cat: '2. 後端 API 與事件層',
+        title: 'FastAPI 核心與 SSE 推播',
+        status: 'done',
+        summary: '26 支端點，串接藥單掃描、安全檢查、藥丸核對、排程與家屬即時通知。',
+        paths: ['server/main.py', 'server/events.py', 'server/db.py', 'server/schemas.py', 'server/config.py', 'server/demo_seed.py', 'server/Dockerfile', 'server/requirements.txt'],
+        relations: ['使用端', '視覺辨識管線', '臨床安全引擎', 'smartmed_app.db']
+      },
+      {
+        id: 'clinical',
+        cat: '4. 臨床安全引擎',
+        title: '4 層確定性安全引擎',
+        status: 'done',
+        summary: '跨院重複用藥、雙層 DDI（33 精選 + 63,111 DDInter 2.0）、過敏交叉反應與 Beers 高齡用藥評估。',
+        paths: ['server/clinical/safety_engine.py', 'server/clinical/kb.py', 'server/clinical/normalization.py'],
+        relations: ['drugs.db', 'FastAPI 核心']
+      },
+      {
+        id: 'ocr',
+        cat: '3. 視覺與 AI 辨識',
+        title: '2D 藥單 OCR 與隱私遮蔽',
+        status: 'done',
+        summary: '使用 RapidOCR 還原表格座標解析藥名／用法，並自動遮蔽身分證、姓名與電話等個資。',
+        paths: ['server/vision/prescription_ocr.py'],
+        relations: ['kb.py', 'FastAPI 核心']
+      },
+      {
+        id: 'pill-pipeline',
+        cat: '3. 視覺與 AI 辨識',
+        title: '三階段藥丸外觀核對',
+        status: 'done',
+        summary: 'YOLO11s ONNX 偵測（OpenCV fallback）→ DINOv2-small 向量比對 → 選配 Gemini 2.5 Flash 刻字核對。',
+        paths: ['server/vision/pill_verify.py', 'server/vision/pill_detector_onnx.py', 'server/vision/pill_embedder.py', 'server/vision/imprint_vlm.py'],
+        relations: ['models/pill_detector.onnx', 'data/pill_cache/', 'drugs.db']
+      },
+      {
+        id: 'db-drugs',
+        cat: '5. 資料庫與模型權重',
+        title: '靜態臨床知識庫 drugs.db',
+        status: 'done',
+        summary: '54.5 MB、12 張表：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交互作用。',
+        paths: ['data/drugs.db', 'data/seed_clinical_kb.json'],
+        relations: ['tools/bootstrap_kb.py', 'kb.py', 'safety_engine.py']
+      },
+      {
+        id: 'db-app',
+        cat: '5. 資料庫與模型權重',
+        title: '運行時資料庫 smartmed_app.db',
+        status: 'done',
+        summary: '9 張表：保存使用者設定、處方、診所記憶、依從紀錄、家屬配對連線與稽核事件。',
+        paths: ['data/smartmed_app.db'],
+        relations: ['server/db.py', 'FastAPI 核心']
+      },
+      {
+        id: 'models',
+        cat: '5. 資料庫與模型權重',
+        title: 'YOLO11s ONNX 權重與快取',
+        status: 'done',
+        summary: 'Colab T4 訓練的藥丸偵測模型（mAP50=93.2%），與 TFDA 參考圖快取目錄。',
+        paths: ['models/pill_detector.onnx', 'models/training_metrics.json', 'data/pill_cache/'],
+        relations: ['pill_detector_onnx.py', 'pill_embedder.py', 'SmartMed_YOLO11_Pill_Train.ipynb']
+      },
+      {
+        id: 'mlops',
+        cat: '6. 資料工程與測試',
+        title: '匯入工具、訓練筆記與單元測試',
+        status: 'done',
+        summary: '涵蓋 TFDA／DDInter 2.0 匯入腳本、Colab 訓練筆記本、離線 IoU/F1 評測與 23 項自動化測試。',
+        paths: ['tools/bootstrap_kb.py', 'tools/import_drugs.py', 'tools/add_base.py', 'tools/check_empty.py', 'tools/explore.py', 'tools/eval_pill_verify.py', 'notebooks/SmartMed_YOLO11_Pill_Train.ipynb', 'tests/test_smartmed_api.py'],
+        relations: ['drugs.db', 'models/pill_detector.onnx', 'FastAPI 核心']
+      },
+      {
+        id: 'android',
+        cat: '1. 使用端',
+        title: 'Android 長輩端 App',
+        status: 'proto',
+        summary: '7 個 Activity 頁面、語音播報、提醒模組與圖片前處理；尚未完整接通 v2 藥丸核對頁。',
+        paths: ['App/app/src/main/java/com/example/smartmed/MainActivity.java', 'App/app/src/main/java/com/example/smartmed/ScanResultActivity.java', 'App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java', 'App/app/src/main/java/com/example/smartmed/HistoryActivity.java', 'App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java', 'App/app/src/main/java/com/example/smartmed/AddPatientActivity.java', 'App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java', 'App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java'],
+        relations: ['FastAPI 核心']
+      },
+      {
+        id: 'web-proto',
+        cat: '1. 使用端',
+        title: '家屬 Web 儀表板原型',
+        status: 'proto',
+        summary: '目前作為功能驗證與測試原型／模板（包含藥單掃描與藥丸放大核對證據 UI），正式版待重構。',
+        paths: ['server/web/index.html', 'server/web/app.js', 'server/web/styles.css', 'prototype/index.html'],
+        relations: ['FastAPI 核心', 'SSE 即時推播']
+      },
+      {
+        id: 'docs',
+        cat: '7. 文件與規格',
+        title: '產品、設計與 API 文件',
+        status: 'done',
+        summary: '集中維護產品定位、視覺規範、API 契約與團隊提案。',
+        paths: ['PRODUCT.md', 'DESIGN.md', 'App/DESIGN.md', 'docs/api.md', 'docs/api_v0.3_proposal.md', 'docs/smartmed_v2_team_proposal.md', 'docs/architecture.md'],
+        relations: ['FastAPI 核心', '使用端']
+      },
+      {
+        id: 'pill-graph-plan',
+        cat: '6. 下一階段規劃',
+        title: 'Pill-Graph 2.0 升級路線',
+        status: 'plan',
+        summary: 'Stage 1（P0 品牌查詢修復、10 碼健保碼解碼、匈牙利指派）→ Stage 2（YOLO11s-seg + DINOv2-LoRA）→ Stage 3（Conformal Guard + 本地刻字 OCR）→ Stage 4（正式雙端 + 150 張評測）。',
+        paths: ['server/clinical/kb.py (待升級)', 'server/vision/pill_verify.py (待升級)', 'server/web/ (待正式改版)', 'App/ (待串接 v2)'],
+        relations: ['三階段藥丸外觀核對', '4 層確定性安全引擎']
+      },
+      {
+        id: 'legacy',
+        cat: '7. 文件與遺留區',
+        title: '早期 MVP 與舊版測試檔',
+        status: 'legacy',
+        summary: '歷史遺留檔案，保留作對照參考，開發時請勿與主專案混改。',
+        paths: ['Project-SmartMed/', 'meds.db', 'yolov8n.pt', 'yolov8n.onnx', 'test_pill.jpg'],
+        relations: []
+      }
+    ];
+
+    const STATUS_META = {
+      all: { label: '全部', cls: '' },
+      done: { label: '已完成', cls: 'badge-done' },
+      proto: { label: '原型', cls: 'badge-proto' },
+      plan: { label: '規劃中', cls: 'badge-plan' },
+      legacy: { label: '遺留', cls: 'badge-legacy' }
+    };
+
+    let activeTab = 'overview';
+    let activeSub = 'drugs';
+    let zoom = 1;
+    let statusFilter = 'all';
+    let selectedModId = 'api';
+    let mermaidApi = null;
+    let mermaidFailed = false;
+    const svgCache = new Map();
+
+    const tabBar = document.getElementById('tabBar');
+    const subSwitcherWrap = document.getElementById('subSwitcherWrap');
+    const diagramDesc = document.getElementById('diagramDesc');
+    const diagramInner = document.getElementById('diagramInner');
+    const zoomLabel = document.getElementById('zoomLabel');
+    const statusFilters = document.getElementById('statusFilters');
+    const searchInput = document.getElementById('searchInput');
+    const moduleGrid = document.getElementById('moduleGrid');
+    const detailPane = document.getElementById('detailPane');
+
+    function applyZoom() {
+      diagramInner.style.transform = `scale(${zoom})`;
+      zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+    }
+
+    document.getElementById('zoomIn').addEventListener('click', () => {
+      zoom = Math.min(2.2, +(zoom + 0.15).toFixed(2));
+      applyZoom();
+    });
+    document.getElementById('zoomOut').addEventListener('click', () => {
+      zoom = Math.max(0.45, +(zoom - 0.15).toFixed(2));
+      applyZoom();
+    });
+    document.getElementById('zoomReset').addEventListener('click', () => {
+      zoom = 1;
+      applyZoom();
+    });
+
+    async function ensureMermaid() {
+      if (mermaidApi) return mermaidApi;
+      if (mermaidFailed) return null;
+      try {
+        const mod = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+        mod.default.initialize({
+          startOnLoad: false,
+          theme: 'base',
+          themeVariables: {
+            fontFamily: '"Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif',
+            primaryColor: '#e6f4f1',
+            primaryBorderColor: '#0f766e',
+            primaryTextColor: '#16221f',
+            lineColor: '#3f5a54',
+            secondaryColor: '#f1f5f9',
+            tertiaryColor: '#f8fafc'
+          },
+          securityLevel: 'strict'
+        });
+        mermaidApi = mod.default;
+        return mermaidApi;
+      } catch (err) {
+        mermaidFailed = true;
+        return null;
+      }
+    }
+
+    function renderFallback(code) {
+      diagramInner.textContent = '';
+      const note = document.createElement('div');
+      note.className = 'offline-note';
+      note.textContent = '目前無法載入 Mermaid 圖表渲染套件（可能處於離線狀態），改以原始圖表語法顯示。連網後重新整理即可看到向量圖。';
+      const pre = document.createElement('div');
+      pre.className = 'offline-box';
+      pre.textContent = code;
+      diagramInner.append(note, pre);
+    }
+
+    async function renderActiveDiagram() {
+      const tab = DIAGRAMS.find(d => d.id === activeTab);
+      if (!tab) return;
+      diagramDesc.textContent = tab.desc;
+
+      subSwitcherWrap.textContent = '';
+      let cacheKey = tab.id;
+      let code = tab.code;
+
+      if (tab.subDiagrams) {
+        const wrap = document.createElement('div');
+        wrap.className = 'sub-switcher';
+        tab.subDiagrams.forEach(sub => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `sub-btn${sub.id === activeSub ? ' active' : ''}`;
+          btn.textContent = sub.label;
+          btn.addEventListener('click', () => {
+            activeSub = sub.id;
+            renderActiveDiagram();
+          });
+          wrap.appendChild(btn);
+        });
+        subSwitcherWrap.appendChild(wrap);
+        const picked = tab.subDiagrams.find(s => s.id === activeSub) || tab.subDiagrams[0];
+        cacheKey = `${tab.id}_${picked.id}`;
+        code = picked.code;
+      }
+
+      if (svgCache.has(cacheKey)) {
+        diagramInner.innerHTML = svgCache.get(cacheKey);
+        applyZoom();
+        return;
+      }
+
+      diagramInner.textContent = '圖表載入中...';
+      const m = await ensureMermaid();
+      if (!m) {
+        renderFallback(code);
+        return;
+      }
+
+      try {
+        const { svg } = await m.render(`sm_diag_${cacheKey}_${Date.now()}`, code);
+        svgCache.set(cacheKey, svg);
+        diagramInner.innerHTML = svg;
+        applyZoom();
+      } catch (err) {
+        renderFallback(code);
+      }
+    }
+
+    function renderTabs() {
+      tabBar.textContent = '';
+      DIAGRAMS.forEach(d => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.role = 'tab';
+        btn.className = `tab-btn${d.id === activeTab ? ' active' : ''}`;
+        btn.textContent = d.label;
+        btn.setAttribute('aria-selected', String(d.id === activeTab));
+        btn.addEventListener('click', () => {
+          activeTab = d.id;
+          zoom = 1;
+          renderTabs();
+          renderActiveDiagram();
+        });
+        tabBar.appendChild(btn);
+      });
+    }
+
+    function renderStatusFilters() {
+      statusFilters.textContent = '';
+      Object.entries(STATUS_META).forEach(([key, meta]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `filter-btn${statusFilter === key ? ' active' : ''}`;
+        btn.textContent = meta.label;
+        btn.addEventListener('click', () => {
+          statusFilter = key;
+          renderStatusFilters();
+          renderModules();
+        });
+        statusFilters.appendChild(btn);
+      });
+    }
+
+    function renderDetail(mod) {
+      detailPane.textContent = '';
+      if (!mod) {
+        const p = document.createElement('p');
+        p.className = 'mod-summary';
+        p.textContent = '點選左側任一模組卡片，查看對應檔案路徑與依賴關係。';
+        detailPane.appendChild(p);
+        return;
+      }
+
+      const meta = STATUS_META[mod.status];
+      const top = document.createElement('div');
+      top.className = 'mod-top';
+      const cat = document.createElement('span');
+      cat.className = 'mod-cat';
+      cat.textContent = mod.cat;
+      const badge = document.createElement('span');
+      badge.className = `badge ${meta.cls}`;
+      badge.textContent = meta.label;
+      top.append(cat, badge);
+
+      const h3 = document.createElement('h3');
+      h3.textContent = mod.title;
+
+      const summary = document.createElement('p');
+      summary.className = 'mod-summary';
+      summary.textContent = mod.summary;
+
+      const pathTitle = document.createElement('div');
+      pathTitle.className = 'detail-section-title';
+      pathTitle.textContent = `涵蓋路徑（${mod.paths.length}）`;
+      const ul = document.createElement('ul');
+      ul.className = 'path-list';
+      mod.paths.forEach(p => {
+        const li = document.createElement('li');
+        const code = document.createElement('code');
+        code.textContent = p;
+        li.appendChild(code);
+        ul.appendChild(li);
+      });
+
+      detailPane.append(top, h3, summary, pathTitle, ul);
+
+      if (mod.relations.length) {
+        const relTitle = document.createElement('div');
+        relTitle.className = 'detail-section-title';
+        relTitle.textContent = '關聯元件';
+        const relWrap = document.createElement('div');
+        mod.relations.forEach(r => {
+          const chip = document.createElement('span');
+          chip.className = 'rel-chip';
+          chip.textContent = r;
+          relWrap.appendChild(chip);
+        });
+        detailPane.append(relTitle, relWrap);
+      }
+    }
+
+    function renderModules() {
+      const kw = searchInput.value.trim().toLowerCase();
+      const filtered = MODULES.filter(m => {
+        if (statusFilter !== 'all' && m.status !== statusFilter) return false;
+        if (!kw) return true;
+        const hay = [m.cat, m.title, m.summary, ...m.paths, ...m.relations].join(' ').toLowerCase();
+        return hay.includes(kw);
+      });
+
+      moduleGrid.textContent = '';
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = '找不到符合條件的模組，試試清空關鍵字或切換狀態篩選。';
+        moduleGrid.appendChild(empty);
+        renderDetail(null);
+        return;
+      }
+
+      if (!filtered.some(m => m.id === selectedModId)) {
+        selectedModId = filtered[0].id;
+      }
+
+      filtered.forEach(m => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `mod-card${m.id === selectedModId ? ' selected' : ''}`;
+        const top = document.createElement('div');
+        top.className = 'mod-top';
+        const cat = document.createElement('span');
+        cat.className = 'mod-cat';
+        cat.textContent = m.cat;
+        const badge = document.createElement('span');
+        const meta = STATUS_META[m.status];
+        badge.className = `badge ${meta.cls}`;
+        badge.textContent = meta.label;
+        top.append(cat, badge);
+
+        const title = document.createElement('div');
+        title.className = 'mod-title';
+        title.textContent = m.title;
+
+        const sum = document.createElement('p');
+        sum.className = 'mod-summary';
+        sum.textContent = m.summary;
+
+        card.append(top, title, sum);
+        card.addEventListener('click', () => {
+          selectedModId = m.id;
+          renderModules();
+        });
+        moduleGrid.appendChild(card);
+      });
+
+      renderDetail(filtered.find(m => m.id === selectedModId));
+    }
+
+    searchInput.addEventListener('input', renderModules);
+
+    renderTabs();
+    renderStatusFilters();
+    renderModules();
+    renderActiveDiagram();
+  </script>
+</body>
+</html>

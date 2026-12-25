@@ -1,0 +1,38 @@
+# 智藥管家 SmartMed 2.0
+
+> 高齡者跨院用藥安全與雙端即時照護平台。目前階段：Phase 1 核心完成 · 準備啟動 Pill-Graph 2.0 Stage 1。
+
+最後同步：2026-12-25 12:34 +08:00（分支 `frank` @ `084eb35`）
+
+## 關鍵實測數據
+
+- FastAPI 端點：26 支
+- 雙 SQLite 資料表：21 張（drugs.db 12 + smartmed_app.db 9）
+- TFDA 藥證：66,610 筆；外觀紀錄：6,558 筆
+- 雙層 DDI 規則：63,144 條（Tier 1 精選中文 33 + Tier 2 DDInter 2.0 63,111）
+- YOLO11s 偵測模型：mAP50 = 93.2%
+- 自動化測試：30 項
+- 已人工確認任務：0 / 14（0%）· 5 項待人工確認
+
+## AI 同步必讀入口（全端與分軌道精簡版）
+
+- [完整 AI 上下文 Bundle](https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt): 架構、API、資料庫、分工待辦、AI 交接與檔案衝突一次讀完
+- [軌道精簡版｜AI 與辨識核心](https://smartmed-hub.yoyo-labs.workers.dev/llms-track/ai-vision.txt): 專注 ai-vision 任務、交接與禁區（省 token）
+- [軌道精簡版｜後端 API 與資料庫](https://smartmed-hub.yoyo-labs.workers.dev/llms-track/backend-data.txt): 專注 backend-data 任務、交接與禁區
+- [軌道精簡版｜家屬 Web 與臨床規則](https://smartmed-hub.yoyo-labs.workers.dev/llms-track/web-clinical.txt): 專注 web-clinical 任務、交接與禁區
+- [軌道精簡版｜Android 長輩端 App](https://smartmed-hub.yoyo-labs.workers.dev/llms-track/android-app.txt): 專注 android-app 任務、交接與禁區
+- [機器可讀專案狀態 JSON](https://smartmed-hub.yoyo-labs.workers.dev/project-state.json): 即時指標、任務清單、路由與雙庫結構
+- [分角色開工 Prompt 與交接模板](https://smartmed-hub.yoyo-labs.workers.dev/sync-prompt.md): 給各組員 AI 的標準啟動與回報格式
+- [遠端 MCP 2.0 Server](https://smartmed-hub.yoyo-labs.workers.dev/mcp): Streamable HTTP JSON-RPC 2.0（11 支工具 + 6 個資源 + 3 個內建 Prompt）
+- [團隊互動協作平台](https://smartmed-hub.yoyo-labs.workers.dev/): 看板、人工驗收、AI 交接記憶、互動架構圖與資源庫
+
+## 本機必守規則
+
+- 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
+- 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
+- 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
+- 修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。
+- 修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。
+- 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
+- 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
+- AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。

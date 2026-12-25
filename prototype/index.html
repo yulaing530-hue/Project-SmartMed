@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智藥管家 SmartMed 2.0 — 台灣日曆頁互動原型</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #FAF6EE;
+    --surface: #FFFFFF;
+    --surface-tint: #F3EDE0;
+    --ink: #1A1A1A;
+    --ink-muted: #453F37;
+    --border-ink: #1A1A1A;
+    --border-soft: #8C8275;
+    --vermilion: #B8292F;
+    --vermilion-deep: #7F1D1D;
+    --vermilion-tint: #FDE8E8;
+    --seal-green: #14633A;
+    --seal-green-tint: #EDF7F1;
+    --amber: #92400E;
+    --amber-tint: #FEF3C7;
+    --cobalt: #1E40AF;
+    --cobalt-tint: #DBEAFE;
+    --caution: #9A3412;
+    --caution-tint: #FFEDD5;
+    --border-w: 2px;
+    --font-scale: 1;
+    --radius-card: 12px;
+    --radius-btn: 10px;
+    --ease-stamp: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  body.large-font {
+    --font-scale: 1.22;
+  }
+
+  body.high-contrast {
+    --paper: #FFFFFF;
+    --surface: #FFFFFF;
+    --surface-tint: #F5F5F5;
+    --ink: #000000;
+    --ink-muted: #000000;
+    --border-ink: #000000;
+    --border-soft: #000000;
+    --vermilion: #9B111E;
+    --seal-green: #0B4F2C;
+    --border-w: 3px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background: var(--vermilion);
+    color: #FFFFFF;
+  }
+
+  body {
+    font-family: "Noto Sans TC", sans-serif;
+    background: #DCE2E0;
+    color: var(--ink);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 20px 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .phone-shell {
+    width: 100%;
+    max-width: 390px;
+    min-height: 844px;
+    background: var(--paper);
+    border: 3px solid var(--border-ink);
+    border-radius: 24px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    box-shadow: 0 18px 40px rgba(26, 26, 26, 0.16);
+  }
+
+  @media (max-width: 460px) {
+    body {
+      padding: 0;
+      background: var(--paper);
+    }
+    .phone-shell {
+      max-width: 100%;
+      min-height: 100vh;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+    }
+  }
+
+  /* Focus ring */
+  button:focus-visible,
+  [tabindex="0"]:focus-visible {
+    outline: 3px solid var(--vermilion);
+    outline-offset: 2px;
+  }
+
+  /* Top Almanac Header */
+  .cal-head {
+    background: var(--vermilion);
+    color: #FFFFFF;
+    padding: 22px 20px 16px;
+    border-bottom: 4px solid var(--vermilion-deep);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .cal-date {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .cal-day {
+    font-family: "JetBrains Mono", monospace;
+    font-size: calc(44px * var(--font-scale));
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+
+  .cal-month {
+    font-size: calc(18px * var(--font-scale));
+    font-weight: 900;
+    line-height: 1.25;
+  }
+
+  .cal-user {
+    font-size: calc(14px * var(--font-scale));
+    color: #FDE8E8;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+
+  .sub-head {
+    background: var(--vermilion);
+    color: #FFFFFF;
+    padding: 20px 20px 16px;
+    border-bottom: 4px solid var(--vermilion-deep);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .sub-head-title {
+    font-size: calc(22px * var(--font-scale));
+    font-weight: 900;
+    line-height: 1.25;
+  }
+
+  .btn-tts {
+    background: var(--paper);
+    color: var(--vermilion);
+    border: var(--border-w) solid var(--vermilion-deep);
+    border-radius: var(--radius-btn);
+    min-height: 48px;
+    padding: 8px 14px;
+    font-family: inherit;
+    font-size: calc(17px * var(--font-scale));
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .btn-tts.speaking {
+    background: #1A1A1A;
+    color: #FFFFFF;
+    border-color: #FFFFFF;
+  }
+
+  /* On-demand TTS bar (hidden by default) */
+  .tts-bar {
+    display: none;
+    background: var(--ink);
+    color: #FFFFFF;
+    padding: 12px 20px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: var(--border-w) solid var(--border-ink);
+  }
+
+  .tts-bar.open {
+    display: flex;
+  }
+
+  .tts-bar-text {
+    font-size: calc(15px * var(--font-scale));
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  .tts-stop {
+    background: #FFFFFF;
+    color: var(--ink);
+    border: none;
+    border-radius: 8px;
+    min-height: 40px;
+    padding: 6px 12px;
+    font-family: inherit;
+    font-size: calc(15px * var(--font-scale));
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* Main Scrollable Area */
+  .screen-body {
+    flex: 1;
+    padding: 16px 20px 100px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+  }
+
+  .view {
+    display: none;
+    flex-direction: column;
+    flex: 1;
+  }
+
+  .view.active {
+    display: flex;
+  }
+
+  /* Quick Actions Bar */
+  .quick-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  body.large-font .quick-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .q-btn {
+    background: var(--surface);
+    color: var(--ink);
+    border: var(--border-w) solid var(--border-ink);
+    border-radius: var(--radius-btn);
+    min-height: 56px;
+    padding: 12px 14px;
+    font-family: inherit;
+    font-size: calc(17px * var(--font-scale));
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  .q-btn:active {
+    background: var(--surface-tint);
+  }
+
+  /* Ruled Almanac Section Banner */
+  .slot-banner {
+    border-top: 3px solid var(--border-ink);
+    border-bottom: var(--border-w) solid var(--border-ink);
+    padding: 10px 0;
+    margin-top: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .slot-title {
+    font-size: calc(22px * var(--font-scale));
+    font-weight: 900;
+    line-height: 1.25;
+  }
+
+  .slot-status {
+    background: var(--amber-tint);
+    color: var(--amber);
+    border: var(--border-w) solid var(--amber);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: calc(15px * var(--font-scale));
+    font-weight: 900;
+  }
+
+  .slot-status.done {
+    background: var(--seal-green-tint);
+    color: var(--seal-green);
+    border-color: var(--seal-green);
+  }
+
+  /* Cards (Flat, never nested) */
+  .med-card {
+    background: var(--surface);
+    border: var(--border-w) solid var(--border-ink);
+    border-radius: var(--radius-card);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .med-card.taken {
+    background: var(--seal-green-tint);
+    border-color: var(--seal-green);
+  }
+
+  .med-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .med-name {
+    font-size: calc(22px * var(--font-scale));
+    font-weight: 900;
+    line-height: 1.3;
+  }
+
+  .qty-box {
+    font-family: "JetBrains Mono", monospace;
+    border: var(--border-w) solid var(--vermilion);
+    color: var(--vermilion);
+    background: var(--surface);
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: calc(18px * var(--font-scale));
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .med-sub {
+    font-size: calc(17px * var(--font-scale));
+    font-weight: 700;
+    color: var(--ink-muted);
+    line-height: 1.4;
+  }
+
+  .stamp-seal {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 3px solid var(--seal-green);
+    color: var(--seal-green);
+    background: var(--surface);
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: calc(16px * var(--font-scale));
+    font-weight: 900;
+    white-space: nowrap;
+  }
+
+  .stamp-pop {
+    animation: stampDrop 180ms var(--ease-stamp);
+  }
+
+  @keyframes stampDrop {
+    0% { transform: scale(1.14); opacity: 0.6; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stamp-pop { animation: none; }
+  }
+
+  /* Primary & Secondary Buttons */
+  .btn-primary {
+    width: 100%;
+    min-height: 60px;
+    padding: 12px 16px;
+    border-radius: var(--radius-btn);
+    border: var(--border-w) solid var(--seal-green);
+    background: var(--seal-green);
+    color: #FFFFFF;
+    font-family: inherit;
+    font-size: calc(20px * var(--font-scale));
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  .btn-danger-primary {
+    width: 100%;
+    min-height: 60px;
+    padding: 12px 16px;
+    border-radius: var(--radius-btn);
+    border: var(--border-w) solid var(--vermilion-deep);
+    background: var(--vermilion);
+    color: #FFFFFF;
+    font-family: inherit;
+    font-size: calc(19px * var(--font-scale));
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  .btn-outline {
+    width: 100%;
+    min-height: 54px;
+    padding: 10px 16px;
+    border-radius: var(--radius-btn);
+    border: var(--border-w) solid var(--border-ink);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: calc(17px * var(--font-scale));
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  .btn-low-weight {
+    width: 100%;
+    min-height: 50px;
+    padding: 10px 14px;
+    margin-top: 14px;
+    border-radius: var(--radius-btn);
+    border: var(--border-w) dashed var(--vermilion-deep);
+    background: transparent;
+    color: var(--vermilion-deep);
+    font-family: inherit;
+    font-size: calc(16px * var(--font-scale));
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .btn-link-expand {
+    align-self: flex-start;
+    background: transparent;
+    border: none;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: calc(16px * var(--font-scale));
+    font-weight: 900;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+
+  .disclosure-box {
+    display: none;
+    padding-top: 10px;
+    border-top: 1.5px dashed var(--border-soft);
+    font-size: calc(16px * var(--font-scale));
+    line-height: 1.5;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .disclosure-box.open {
+    display: block;
+  }
+
+  /* Upcoming Ruled Rows */
+  .upcoming-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .upcoming-row {
+    border-top: 2px dashed var(--border-soft);
+    padding: 12px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: calc(17px * var(--font-scale));
+    font-weight: 700;
+  }
+
+  .mono {
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 700;
+  }
+
+  /* Safety Alert Cards (Full border, no one-sided bar) */
+  .alert-card {
+    border-radius: var(--radius-card);
+    padding: 16px;
+    border: 3px solid var(--border-ink);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .alert-l4 {
+    background: var(--vermilion-tint);
+    border-color: var(--vermilion);
+  }
+
+  .alert-l1 {
+    background: var(--caution-tint);
+    border-color: var(--caution);
+  }
+
+  .alert-l2 {
+    background: var(--amber-tint);
+    border-color: var(--amber);
+  }
+
+  .alert-l3 {
+    background: var(--cobalt-tint);
+    border-color: var(--cobalt);
+  }
+
+  .alert-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: calc(15px * var(--font-scale));
+    font-weight: 900;
+    color: #FFFFFF;
+  }
+
+  .bg-l4 { background: var(--vermilion); }
+  .bg-l1 { background: var(--caution); }
+  .bg-l2 { background: var(--amber); }
+  .bg-l3 { background: var(--cobalt); }
+
+  .alert-title {
+    font-size: calc(20px * var(--font-scale));
+    font-weight: 900;
+    line-height: 1.3;
+  }
+
+  .alert-desc {
+    font-size: calc(17px * var(--font-scale));
+    font-weight: 700;
+    line-height: 1.45;
+  }
+
+  /* Stepper for OCR needs_review */
+  .review-box {
+    background: var(--amber-tint);
+    border: var(--border-w) solid var(--amber);
+    border-radius: var(--radius-card);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .stepper-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .stepper-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .step-btn {
+    width: 52px;
+    height: 52px;
+    border-radius: 10px;
+    border: var(--border-w) solid var(--border-ink);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 26px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+
+  .step-val {
+    font-family: "JetBrains Mono", monospace;
+    font-size: calc(24px * var(--font-scale));
+    font-weight: 700;
+    min-width: 64px;
+    text-align: center;
+  }
+
+  /* Pill Verification Photo Stage */
+  .photo-stage {
+    background: #23201C;
+    color: #FFFFFF;
+    padding: 10px;
+    border: 3px solid var(--border-ink);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+  }
+
+  .photo-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* Settings Toggle Rows */
+  .setting-row {
+    background: var(--surface);
+    border: var(--border-w) solid var(--border-ink);
+    border-radius: var(--radius-card);
+    padding: 14px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .setting-label {
+    font-size: calc(19px * var(--font-scale));
+    font-weight: 900;
+  }
+
+  .setting-hint {
+    font-size: calc(15px * var(--font-scale));
+    font-weight: 700;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+
+  .switch-btn {
+    min-width: 76px;
+    min-height: 48px;
+    border-radius: 999px;
+    border: var(--border-w) solid var(--border-ink);
+    background: var(--surface-tint);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: calc(16px * var(--font-scale));
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .switch-btn[aria-pressed="true"] {
+    background: var(--seal-green);
+    border-color: var(--seal-green);
+    color: #FFFFFF;
+  }
+
+  .pairing-panel {
+    display: none;
+    margin-top: 10px;
+    padding: 16px;
+    background: var(--surface-tint);
+    border: var(--border-w) solid var(--border-ink);
+    border-radius: var(--radius-btn);
+    text-align: center;
+  }
+
+  .pairing-panel.open {
+    display: block;
+  }
+
+  .pairing-code {
+    font-family: "JetBrains Mono", monospace;
+    font-size: calc(34px * var(--font-scale));
+    font-weight: 700;
+    letter-spacing: 4px;
+    color: var(--vermilion);
+    margin: 6px 0;
+  }
+
+  /* Bottom Navigation */
+  .bottom-nav {
+    position: sticky;
+    bottom: 0;
+    background: var(--surface);
+    border-top: 3px solid var(--border-ink);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    min-height: 76px;
+    z-index: 10;
+  }
+
+  .nav-btn {
+    background: transparent;
+    border: none;
+    padding: 10px 4px;
+    font-family: inherit;
+    color: var(--ink-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+
+  .nav-btn span {
+    font-size: calc(14px * var(--font-scale));
+    font-weight: 700;
+  }
+
+  .nav-btn.active {
+    color: var(--vermilion);
+    background: var(--vermilion-tint);
+  }
+
+  .nav-btn.active span {
+    font-weight: 900;
+  }
+
+  /* Second Confirmation Modal (L4 Allergy Override only) */
+  .modal-scrim {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(26, 26, 26, 0.72);
+    z-index: 30;
+    padding: 24px 20px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .modal-scrim.open {
+    display: flex;
+  }
+
+  .modal-card {
+    background: var(--surface);
+    border: 3px solid var(--vermilion);
+    border-radius: var(--radius-card);
+    padding: 20px;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .toast {
+    display: none;
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 90px;
+    background: var(--ink);
+    color: #FFFFFF;
+    padding: 14px 16px;
+    border-radius: 10px;
+    font-size: calc(16px * var(--font-scale));
+    font-weight: 900;
+    z-index: 25;
+    text-align: center;
+  }
+
+  .toast.open {
+    display: block;
+  }
+</style>
+</head>
+<body>
+<div class="phone-shell" id="app">
+
+  <!-- ================= VIEW 1: 今日用藥首頁 ================= -->
+  <section class="view active" id="view-today" aria-label="今日用藥首頁">
+    <header class="cal-head">
+      <div class="cal-date">
+        <div class="cal-day">20</div>
+        <div>
+          <div class="cal-month">12月・星期日</div>
+          <div class="cal-user">林伯伯・智藥管家</div>
+        </div>
+      </div>
+      <button class="btn-tts" type="button" onclick="speakText('早上八點飯後請服用脈優錠 5 毫克 1 顆，糖漸平已經服藥完成。', this)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+        <span>朗讀</span>
+      </button>
+    </header>
+
+    <div class="tts-bar" id="tts-bar-today">
+      <div class="tts-bar-text" id="tts-text-today">正在朗讀今日用藥提醒...</div>
+      <button class="tts-stop" type="button" onclick="stopSpeak()">停止</button>
+    </div>
+
+    <main class="screen-body">
+      <div class="quick-bar">
+        <button class="q-btn" type="button" onclick="switchView('scan')">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+          <span>掃描新藥袋</span>
+        </button>
+        <button class="q-btn" type="button" onclick="switchView('pill')">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span>拍藥丸核對</span>
+        </button>
+      </div>
+
+      <div class="slot-banner">
+        <h1 class="slot-title">早上 08:00</h1>
+        <span class="slot-status" id="morning-status">尚餘 1 顆未服</span>
+      </div>
+
+      <article class="med-card" id="norvasc-card">
+        <div class="med-top">
+          <div class="med-name">脈優錠 5 毫克</div>
+          <div class="qty-box" id="norvasc-badge">1 顆</div>
+        </div>
+        <div class="med-sub" id="norvasc-sub">飯後服用・降血壓</div>
+        <button class="btn-link-expand" type="button" onclick="toggleDisclosure('norvasc-detail', this)">
+          查看外觀與刻字
+        </button>
+        <div class="disclosure-box" id="norvasc-detail">
+          白色八角形錠・刻字 <span class="mono">NORVASC 5</span>。藥箱中有相似白圓錠，請確認刻字再吞服。
+        </div>
+        <button class="btn-primary" id="norvasc-cta" type="button" onclick="markMorningTaken()">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>蓋章標記已服藥</span>
+        </button>
+      </article>
+
+      <article class="med-card taken">
+        <div class="med-top">
+          <div>
+            <div class="med-name">糖漸平膜衣錠 5 毫克</div>
+            <div class="med-sub">08:12 完成・已同步家屬</div>
+          </div>
+          <div class="stamp-seal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>已服藥</span>
+          </div>
+        </div>
+      </article>
+
+      <div class="upcoming-list" aria-label="今日後續時段">
+        <div class="upcoming-row">
+          <span>中午 12:30（飯前）得安穩</span>
+          <span class="mono">1 顆</span>
+        </div>
+        <div class="upcoming-row">
+          <span>晚上 18:00（飯後）糖漸平＋可邁丁</span>
+          <span class="mono">2 顆</span>
+        </div>
+        <div class="upcoming-row">
+          <span>睡前 21:30 立普妥膜衣錠</span>
+          <span class="mono">1 顆</span>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ================= VIEW 2: 掃描藥袋與四層安全警示 ================= -->
+  <section class="view" id="view-scan" aria-label="掃描藥袋與安全檢核">
+    <header class="sub-head">
+      <h1 class="sub-head-title">藥袋辨識與安全檢核</h1>
+      <button class="btn-tts" type="button" onclick="speakText('注意！紅燈阻擋。這包阿莫西林含盤尼西林過敏成分，請勿直接服用，建議先詢問醫師或藥師。', this)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+        <span>朗讀</span>
+      </button>
+    </header>
+
+    <main class="screen-body">
+      <!-- L4 Red-Light Allergy Blocker PINNED TOP -->
+      <article class="alert-card alert-l4" role="alert">
+        <div class="alert-badge bg-l4">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+          <span>紅燈阻擋・個人過敏</span>
+        </div>
+        <div class="alert-title">含盤尼西林過敏成分</div>
+        <div class="alert-desc">您對盤尼西林過敏，請勿直接服用，先請醫師換藥。</div>
+        <button class="btn-danger-primary" type="button" onclick="switchView('today'); showToast('已取消建檔，未加入藥箱')">
+          暫不建檔・返回首頁
+        </button>
+        <button class="btn-low-weight" type="button" onclick="openModal('override-modal')">
+          經藥師確認無礙，仍要建檔
+        </button>
+      </article>
+
+      <!-- OCR Result + Needs Review -->
+      <article class="med-card">
+        <div class="med-top">
+          <div class="med-name">阿莫西林膠囊 500 毫克</div>
+          <div class="qty-box">1 顆</div>
+        </div>
+        <div class="med-sub">台大醫院內科・每日 3 次・三餐飯後</div>
+
+        <div class="review-box" id="ocr-review-box">
+          <div class="med-sub" style="color:var(--amber);">辨識待確認：請核對藥袋天數</div>
+          <div class="stepper-row">
+            <div class="stepper-controls">
+              <button class="step-btn" type="button" aria-label="減少天數" onclick="adjustDays(-1)">−</button>
+              <div class="step-val" id="days-val">7 天</div>
+              <button class="step-btn" type="button" aria-label="增加天數" onclick="adjustDays(1)">＋</button>
+            </div>
+            <button class="btn-outline" style="width:auto;min-height:52px;" type="button" onclick="confirmOcrDays()">
+              確認無誤
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <!-- L1 Duplicate & Hepatotoxicity -->
+      <article class="alert-card alert-l1">
+        <div class="alert-badge bg-l1">重複用藥與劑量上限</div>
+        <div class="alert-title">與仁愛醫院止痛藥重複</div>
+        <div class="alert-desc">乙醯胺酚每日達 3,500 毫克，切勿重複吞服。</div>
+      </article>
+
+      <!-- L2 DDI + Collapsible Pharmacist Script -->
+      <article class="alert-card alert-l2">
+        <div class="alert-badge bg-l2">藥物交互作用</div>
+        <div class="alert-title">併用可邁丁增加出血風險</div>
+        <div class="alert-desc">消炎止痛藥可能與抗凝血藥衝突，請先問藥師。</div>
+        <button class="btn-link-expand" type="button" onclick="toggleDisclosure('pharma-script', this)">
+          展開「問藥師怎麼說」
+        </button>
+        <div class="disclosure-box" id="pharma-script">
+          「藥師您好，我有在吃抗凝血藥可邁丁，請問這次新開的消炎止痛藥可以一起吃嗎？」
+          <button class="btn-outline" style="margin-top:10px;" type="button" onclick="speakText('藥師您好，我有在吃抗凝血藥可邁丁，請問這次新開的消炎止痛藥可以一起吃嗎？', this)">
+            朗讀這段話給藥師聽
+          </button>
+        </div>
+      </article>
+
+      <!-- L3 Beers Criteria -->
+      <article class="alert-card alert-l3">
+        <div class="alert-badge bg-l3">高齡跌倒與嗜睡提醒</div>
+        <div class="alert-title">服後易嗜睡，起身請放慢</div>
+        <div class="alert-desc">含抗組織胺易頭暈，半夜下床請先坐穩再走。</div>
+      </article>
+    </main>
+  </section>
+
+  <!-- ================= VIEW 3: 吃藥前拍藥丸核對 ================= -->
+  <section class="view" id="view-pill" aria-label="吃藥前拍藥丸核對">
+    <header class="sub-head">
+      <h1 class="sub-head-title">吃藥前拍藥丸核對</h1>
+      <button class="btn-tts" type="button" onclick="speakText('桌上拍到 3 顆藥，比早上應吃的 2 顆多出 1 顆，請先挑出紅框標記的 3 號白色圓錠。', this)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+        <span>朗讀</span>
+      </button>
+    </header>
+
+    <main class="screen-body">
+      <!-- Visual-First Annotated Tabletop Photo -->
+      <div class="photo-stage" id="pill-photo-stage">
+        <svg viewBox="0 0 350 210" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="桌面藥丸核對標註照片">
+          <rect width="350" height="210" fill="#2A2622"/>
+          <rect x="14" y="14" width="322" height="182" rx="10" fill="#3B352F" stroke="#5A5248" stroke-width="2"/>
+          <!-- Pill 1: Pink round (OK) -->
+          <circle cx="84" cy="105" r="28" fill="#E9A8A8" stroke="#FFFFFF" stroke-width="2"/>
+          <rect x="48" y="69" width="72" height="72" rx="8" fill="none" stroke="#10B981" stroke-width="3"/>
+          <rect x="48" y="45" width="32" height="22" rx="4" fill="#10B981"/>
+          <text x="64" y="61" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono" font-size="14" font-weight="700">1</text>
+
+          <!-- Pill 2: White octagon (Check imprint) -->
+          <polygon points="175,75 196,84 205,105 196,126 175,135 154,126 145,105 154,84" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2"/>
+          <text x="175" y="109" text-anchor="middle" fill="#64748B" font-family="JetBrains Mono" font-size="9" font-weight="700">NORVASC</text>
+          <rect x="139" y="69" width="72" height="72" rx="8" fill="none" stroke="#F59E0B" stroke-width="3"/>
+          <rect x="139" y="45" width="32" height="22" rx="4" fill="#F59E0B"/>
+          <text x="155" y="61" text-anchor="middle" fill="#1A1A1A" font-family="JetBrains Mono" font-size="14" font-weight="700">2</text>
+
+          <!-- Pill 3: Extra white round (Error, removable) -->
+          <g id="extra-pill-group">
+            <circle cx="268" cy="105" r="27" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2"/>
+            <rect x="232" y="69" width="72" height="72" rx="8" fill="none" stroke="#EF4444" stroke-width="4" stroke-dasharray="6 4"/>
+            <rect x="232" y="42" width="72" height="24" rx="4" fill="#DC2626"/>
+            <text x="268" y="59" text-anchor="middle" fill="#FFFFFF" font-family="Noto Sans TC" font-size="13" font-weight="900">3 多出</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Concise Verdict Card -->
+      <article class="alert-card alert-l4" id="pill-verdict-card">
+        <div class="alert-badge bg-l4" id="pill-verdict-badge">顆數異常・拍到 3 顆（應服 2 顆）</div>
+        <div class="alert-title" id="pill-verdict-title">多拿了 1 顆，請挑出紅框 3 號</div>
+        <div class="alert-desc" id="pill-verdict-desc">請將多出的白色圓錠放回藥盒，並核對 2 號刻字為 NORVASC 5。</div>
+      </article>
+
+      <button class="btn-primary" id="recheck-pill-btn" type="button" onclick="simulateRecheckPass()">
+        已挑出多餘藥丸，重新拍照核對
+      </button>
+
+      <article class="med-card">
+        <button class="btn-link-expand" type="button" onclick="toggleDisclosure('pill-breakdown', this)">
+          展開逐顆核對明細
+        </button>
+        <div class="disclosure-box" id="pill-breakdown">
+          1 號：糖漸平 5 毫克（淡紅圓錠）— 一致<br>
+          2 號：脈優錠 5 毫克（白八角錠）— 請看刻字 <span class="mono">NORVASC 5</span><br>
+          3 號：不明白色圓錠 — 不在本時段內，請挑出
+        </div>
+      </article>
+
+      <button class="btn-outline" type="button" onclick="showToast('已開啟新藥袋本尊照建檔模式')">
+        拍一張新藥丸本尊照建檔
+      </button>
+    </main>
+  </section>
+
+  <!-- ================= VIEW 4: 我的藥箱 ================= -->
+  <section class="view" id="view-medbox" aria-label="我的藥箱">
+    <header class="sub-head">
+      <h1 class="sub-head-title">我的藥箱（現役 3 種）</h1>
+      <button class="btn-tts" type="button" onclick="speakText('您目前有 3 種現役藥品，分別是台大醫院的脈優錠、糖漸平，以及仁愛醫院的普拿疼。', this)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+        <span>朗讀</span>
+      </button>
+    </header>
+
+    <main class="screen-body">
+      <article class="med-card">
+        <div class="med-top">
+          <div class="med-name">脈優錠 5 毫克</div>
+          <div class="qty-box">早 1 顆</div>
+        </div>
+        <div class="med-sub">台大醫院・心臟內科・飯後</div>
+        <button class="btn-link-expand" type="button" onclick="toggleDisclosure('box-1', this)">查看外觀與提醒</button>
+        <div class="disclosure-box" id="box-1">
+          外觀：白色八角形錠・刻字 <span class="mono">NORVASC 5</span><br>
+          提醒：降血壓藥，起床請先坐穩 1 分鐘再站起。
+        </div>
+      </article>
+
+      <article class="med-card">
+        <div class="med-top">
+          <div class="med-name">糖漸平膜衣錠 5 毫克</div>
+          <div class="qty-box">早晚 1 顆</div>
+        </div>
+        <div class="med-sub">台大醫院・新陳代謝科・飯後</div>
+        <button class="btn-link-expand" type="button" onclick="toggleDisclosure('box-2', this)">查看外觀與提醒</button>
+        <div class="disclosure-box" id="box-2">
+          外觀：淡紅色圓形膜衣錠・刻字 <span class="mono">D5</span><br>
+          提醒：控血糖藥，請規律進食避免低血糖。
+        </div>
+      </article>
+
+      <article class="med-card">
+        <div class="med-top">
+          <div class="med-name">普拿疼錠 500 毫克</div>
+          <div class="qty-box">痛時 1 顆</div>
+        </div>
+        <div class="med-sub">仁愛醫院・骨科・注意每日上限</div>
+        <button class="btn-link-expand" type="button" onclick="toggleDisclosure('box-3', this)">查看外觀與提醒</button>
+        <div class="disclosure-box" id="box-3">
+          外觀：白色長圓形錠<br>
+          提醒：每日總量不可超過 3,000 毫克（6 顆），勿與其他感冒藥併用。
+        </div>
+      </article>
+
+      <div class="upcoming-list">
+        <div class="upcoming-row">
+          <span>歷史停藥・台北榮總 耐適恩錠</span>
+          <span>已停藥</span>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ================= VIEW 5: 設定與家屬配對 ================= -->
+  <section class="view" id="view-settings" aria-label="設定與家屬配對">
+    <header class="sub-head">
+      <h1 class="sub-head-title">設定與家屬配對</h1>
+      <button class="btn-tts" type="button" onclick="speakText('這裡可以放大字體、開啟高對比模式，也可以產生 6 位數家屬配對碼。', this)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+        <span>朗讀</span>
+      </button>
+    </header>
+
+    <main class="screen-body">
+      <div class="slot-banner">
+        <h2 class="slot-title">顯示與語音提醒</h2>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">字體放大（+25%）</div>
+          <div class="setting-hint">老花眼輕鬆讀，並排按鈕自動轉單欄</div>
+        </div>
+        <button class="switch-btn" id="toggle-font" type="button" aria-pressed="false" onclick="toggleFont(this)">已關</button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">高對比模式（AAA）</div>
+          <div class="setting-hint">加粗邊框與純黑文字</div>
+        </div>
+        <button class="switch-btn" id="toggle-contrast" type="button" aria-pressed="false" onclick="toggleContrast(this)">已關</button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">國語語音自動提醒</div>
+          <div class="setting-hint">早 08:00・中 12:30・晚 18:00・睡前 21:30</div>
+        </div>
+        <button class="switch-btn" type="button" aria-pressed="true" onclick="toggleSimpleSwitch(this)">已開</button>
+      </div>
+
+      <div class="slot-banner">
+        <h2 class="slot-title">家屬連線與過敏史</h2>
+      </div>
+
+      <article class="med-card">
+        <div class="med-top">
+          <div class="med-name">家屬遠端關心</div>
+          <div class="stamp-seal">已連 1 位</div>
+        </div>
+        <div class="med-sub">已連線：林小姐（女兒）・同步中</div>
+        <button class="btn-outline" type="button" onclick="generatePairingCode()">
+          產生 6 位數家屬配對碼
+        </button>
+        <div class="pairing-panel" id="pairing-panel">
+          <div class="med-sub">請家屬在網頁端輸入以下 6 碼</div>
+          <div class="pairing-code" id="pairing-code-val">482 915</div>
+          <div class="med-sub" id="pairing-timer">剩餘有效時間：10 分 00 秒</div>
+        </div>
+      </article>
+
+      <article class="med-card">
+        <div class="med-top">
+          <div class="med-name">長輩資料與過敏史</div>
+          <div class="qty-box">74 歲</div>
+        </div>
+        <div class="med-sub">紅燈阻擋依據：盤尼西林類、NSAID 消炎止痛藥</div>
+      </article>
+    </main>
+  </section>
+
+  <!-- ================= BOTTOM NAVIGATION ================= -->
+  <nav class="bottom-nav" aria-label="主要功能選單">
+    <button class="nav-btn active" data-view="today" type="button" onclick="switchView('today')">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span>今日用藥</span>
+    </button>
+    <button class="nav-btn" data-view="scan" type="button" onclick="switchView('scan')">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+      <span>掃描藥袋</span>
+    </button>
+    <button class="nav-btn" data-view="medbox" type="button" onclick="switchView('medbox')">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+      <span>我的藥箱</span>
+    </button>
+    <button class="nav-btn" data-view="settings" type="button" onclick="switchView('settings')">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>設定</span>
+    </button>
+  </nav>
+
+  <!-- ================= L4 SECOND CONFIRMATION MODAL ================= -->
+  <div class="modal-scrim" id="override-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="alert-badge bg-l4">二次確認・高風險過敏</div>
+      <h2 class="alert-title" id="modal-title">確定已經過藥師確認嗎？</h2>
+      <p class="alert-desc">本藥袋含盤尼西林成分。若未經醫師或藥師確認，強行建檔服用可能引發嚴重過敏。</p>
+      <button class="btn-danger-primary" type="button" onclick="closeModal('override-modal')">
+        返回安全阻擋畫面
+      </button>
+      <button class="btn-low-weight" type="button" onclick="closeModal('override-modal'); showToast('已記錄二次確認並通知家屬端')">
+        我已與藥師確認，強制建檔
+      </button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<script>
+  let ocrDays = 7;
+  let pairingInterval = null;
+  let pairingSeconds = 600;
+
+  function switchView(viewId) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    const target = document.getElementById('view-' + viewId);
+    if (target) target.classList.add('active');
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      const match = btn.dataset.view === viewId || (viewId === 'pill' && btn.dataset.view === 'scan');
+      btn.classList.toggle('active', match);
+    });
+    stopSpeak();
+  }
+
+  function toggleDisclosure(id, btn) {
+    const el = document.getElementById(id);
+    const isOpen = el.classList.toggle('open');
+    if (btn.textContent.includes('展開')) {
+      btn.textContent = btn.textContent.replace('展開', '收合');
+    } else if (btn.textContent.includes('收合')) {
+      btn.textContent = btn.textContent.replace('收合', '展開');
+    } else if (btn.textContent.includes('查看')) {
+      btn.textContent = btn.textContent.replace('查看', '收合');
+    }
+  }
+
+  function markMorningTaken() {
+    const card = document.getElementById('norvasc-card');
+    const cta = document.getElementById('norvasc-cta');
+    const badge = document.getElementById('norvasc-badge');
+    const sub = document.getElementById('norvasc-sub');
+    const status = document.getElementById('morning-status');
+
+    card.classList.add('taken');
+    cta.style.display = 'none';
+    badge.outerHTML = '<div class="stamp-seal stamp-pop">已服藥</div>';
+    sub.textContent = '剛剛完成・已即時同步家屬端';
+    status.textContent = '早上時段已完成';
+    status.classList.add('done');
+    showToast('已蓋章標記服藥，並同步家屬端');
+  }
+
+  function adjustDays(delta) {
+    ocrDays = Math.max(1, Math.min(90, ocrDays + delta));
+    document.getElementById('days-val').textContent = ocrDays + ' 天';
+  }
+
+  function confirmOcrDays() {
+    const box = document.getElementById('ocr-review-box');
+    box.style.background = 'var(--seal-green-tint)';
+    box.style.borderColor = 'var(--seal-green)';
+    box.innerHTML = '<div class="med-sub" style="color:var(--seal-green);">已確認服用天數：' + ocrDays + ' 天</div>';
+    showToast('已確認服用天數為 ' + ocrDays + ' 天');
+  }
+
+  function simulateRecheckPass() {
+    const extra = document.getElementById('extra-pill-group');
+    if (extra) extra.style.display = 'none';
+
+    const card = document.getElementById('pill-verdict-card');
+    card.className = 'med-card taken stamp-pop';
+    document.getElementById('pill-verdict-badge').className = 'stamp-seal';
+    document.getElementById('pill-verdict-badge').textContent = '顆數一致・2 / 2 顆';
+    document.getElementById('pill-verdict-title').textContent = '核對通過，可安心服藥';
+    document.getElementById('pill-verdict-desc').textContent = '已確認為糖漸平與脈優錠各 1 顆。';
+
+    const btn = document.getElementById('recheck-pill-btn');
+    btn.textContent = '蓋章標記本時段已服藥';
+    btn.onclick = function() {
+      markMorningTaken();
+      switchView('today');
+    };
+  }
+
+  function openModal(id) {
+    document.getElementById(id).classList.add('open');
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+
+  function toggleFont(btn) {
+    const on = document.body.classList.toggle('large-font');
+    btn.setAttribute('aria-pressed', String(on));
+    btn.textContent = on ? '已開' : '已關';
+  }
+
+  function toggleContrast(btn) {
+    const on = document.body.classList.toggle('high-contrast');
+    btn.setAttribute('aria-pressed', String(on));
+    btn.textContent = on ? '已開' : '已關';
+  }
+
+  function toggleSimpleSwitch(btn) {
+    const on = btn.getAttribute('aria-pressed') !== 'true';
+    btn.setAttribute('aria-pressed', String(on));
+    btn.textContent = on ? '已開' : '已關';
+  }
+
+  function generatePairingCode() {
+    const panel = document.getElementById('pairing-panel');
+    panel.classList.add('open');
+    const a = String(Math.floor(100 + Math.random() * 900));
+    const b = String(Math.floor(100 + Math.random() * 900));
+    document.getElementById('pairing-code-val').textContent = a + ' ' + b;
+    pairingSeconds = 600;
+    updatePairingTimer();
+    if (pairingInterval) clearInterval(pairingInterval);
+    pairingInterval = setInterval(() => {
+      pairingSeconds = Math.max(0, pairingSeconds - 1);
+      updatePairingTimer();
+      if (pairingSeconds === 0) clearInterval(pairingInterval);
+    }, 1000);
+  }
+
+  function updatePairingTimer() {
+    const m = String(Math.floor(pairingSeconds / 60)).padStart(2, '0');
+    const s = String(pairingSeconds % 60).padStart(2, '0');
+    document.getElementById('pairing-timer').textContent = '剩餘有效時間：' + m + ' 分 ' + s + ' 秒';
+  }
+
+  function speakText(text, btn) {
+    const bar = document.getElementById('tts-bar-today');
+    const barText = document.getElementById('tts-text-today');
+    if (bar && document.getElementById('view-today').classList.contains('active')) {
+      barText.textContent = '朗讀中：' + text.slice(0, 26) + '...';
+      bar.classList.add('open');
+    } else {
+      showToast('正在朗讀：' + text.slice(0, 22) + '...');
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'zh-TW';
+      utter.rate = 0.9;
+      utter.onend = () => stopSpeak();
+      window.speechSynthesis.speak(utter);
+    }
+  }
+
+  function stopSpeak() {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    const bar = document.getElementById('tts-bar-today');
+    if (bar) bar.classList.remove('open');
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('open');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('open'), 2600);
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+# 智藥管家 SmartMed 2.0 — 【家屬 Web 與臨床規則】專屬 AI 精簡同步包
+
+來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/web-clinical.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
+生成時間：2026-12-25 12:34 +08:00 ｜ Git：frank @ 084eb35
+負責範圍：4 層臨床安全規則校對、正式家屬 Web 儀表板改版
+
+## 1. 本軌道未完成任務（3 項｜已確認完成 0 項）
+- [T-005] (P1 / 待人工確認 / 負責：Frank) 建立雲端團隊協作與 AI 同步中樞（Team & AI Sync Hub）
+  - 檔案：hub/index.html, hub/team-progress.json, tools/sync_hub.py, AGENTS.md
+  - 驗收：支援 GitHub Pages 自動部署、分角色 AI 開工 Prompt、llms.txt / llms-full.txt 同步與互動架構圖
+  - 備註：已完成並支援本機雙擊免伺服器開啟。
+- [T-012] (P1 / 進行中 / 負責：組員 D) 正式改版家屬 Web 戰情室（汰換測試原型）
+  - 檔案：server/web/index.html, server/web/app.js, server/web/styles.css
+  - 驗收：桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語
+  - 備註：目前 server/web/ 僅作測試模板，需依 DESIGN.md 與文案衛生規則正式重構。
+- [T-014] (P2 / 待開始 / 負責：全組) 建立 150 張評測集與 3 分鐘雙螢幕 Demo 彩排
+  - 檔案：tools/eval_pill_verify.py, docs/smartmed_v2_team_proposal.md
+  - 驗收：50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s
+  - 備註：切勿將個人真實病患個資照片放進 Git。
+
+## 4. 已鎖定決策（ADR）
+- **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。
+- **ADR-02 Closed-Set 個人藥箱核對＋三階段混合辨識**：不做全台 15,000 選 1，而是依當餐藥單做 K 選 K 核對（YOLO11s ONNX → DINOv2-small → 選配 VLM），低信心誠實拒答。
+- **ADR-03 雙層 DDI 規則優先序（零重複告警）**：Tier 1 精選 33 條中文高危規則永遠優先於 Tier 2 DDInter 2.0 63,111 條外源規則。
+- **ADR-04 終端 UI 嚴禁暴露工程術語**：所有給長輩與家屬看的 App / Web 介面不得出現模型名、演算法名詞（如 ONNX、YOLO11、DINOv2、SSE、2D OCR）或資料庫欄位。
+- **ADR-05 server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。
+
+## 5. 必守規則與禁區
+- 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
+- 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
+- 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
+- 修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。
+- 修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。
+- 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
+- 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
+- AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。

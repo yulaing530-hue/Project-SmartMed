@@ -1,0 +1,425 @@
+{
+  "project": {
+    "name": "智藥管家 SmartMed 2.0",
+    "tagline": "高齡者跨院用藥安全與雙端即時照護平台",
+    "stage": "Phase 1 核心完成 · 準備啟動 Pill-Graph 2.0 Stage 1",
+    "repo_url": "https://github.com/yulaing530-hue/Project-SmartMed",
+    "pages_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
+    "updated_by": "Frank / 自動同步"
+  },
+  "tracks": [
+    {
+      "id": "ai-vision",
+      "name": "AI 與辨識核心",
+      "owner": "Frank（AI / 後端核心）",
+      "scope": "2D 藥單 OCR、三階段藥丸外觀核對、YOLO11s / DINOv2 訓練與評測"
+    },
+    {
+      "id": "backend-data",
+      "name": "後端 API 與資料庫",
+      "owner": "後端與資料庫組員（B）",
+      "scope": "FastAPI 26 支端點、雙 SQLite 資料庫、TFDA + DDInter 2.0 知識庫、SSE"
+    },
+    {
+      "id": "web-clinical",
+      "name": "家屬 Web 與臨床規則",
+      "owner": "臨床安全與前端組員（D）",
+      "scope": "4 層臨床安全規則校對、正式家屬 Web 儀表板改版"
+    },
+    {
+      "id": "android-app",
+      "name": "Android 長輩端 App",
+      "owner": "Android 組員",
+      "scope": "高齡無障礙介面、v2 API 串接、安全用藥提醒與藥丸核對頁"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "phase-1",
+      "title": "Phase 1：知識庫、後端與混合偵測初版",
+      "status": "pending_review",
+      "progress": 100,
+      "summary": "drugs.db（TFDA + DDInter 2.0 共 63,111 條）、26 支 API、2D OCR、YOLO11s ONNX（mAP50=93.2%）、23 項測試全過（待人工驗收）"
+    },
+    {
+      "id": "stage-1",
+      "title": "Pill-Graph 2.0 Stage 1：P0 止血與演算法升級",
+      "status": "todo",
+      "progress": 0,
+      "summary": "修復品牌查詢污染、10 碼健保碼解碼、同藥多顆 slot 與匈牙利指派、灰底正規化"
+    },
+    {
+      "id": "stage-2",
+      "title": "Pill-Graph 2.0 Stage 2：核心模型升級",
+      "status": "todo",
+      "progress": 0,
+      "summary": "訓練 YOLO11s-seg 分割模型與 DINOv2-small LoRA（Sub-center ArcFace）"
+    },
+    {
+      "id": "stage-3",
+      "title": "Pill-Graph 2.0 Stage 3：安全保證與本地刻字",
+      "status": "todo",
+      "progress": 0,
+      "summary": "Conformal Guard（誤通過率 ≤ 2%）、本地多角度刻字 OCR、多包融合建檔"
+    },
+    {
+      "id": "stage-4",
+      "title": "Pill-Graph 2.0 Stage 4：正式雙端 UI 與 150 張評測",
+      "status": "in_progress",
+      "progress": 25,
+      "summary": "正式改版家屬 Web 儀表板、Android 接通 v2 API、完成 150 張盲測消融與 3 分鐘雙螢幕 Demo"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-001",
+      "title": "建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫",
+      "track": "backend-data",
+      "owner": "Frank",
+      "status": "pending_review",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P0",
+      "files": ["data/drugs.db", "tools/bootstrap_kb.py", "server/clinical/kb.py"],
+      "acceptance": "66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料",
+      "notes": "已完成 8 執行緒並行下載，kb_integrity_ok=True。"
+    },
+    {
+      "id": "T-002",
+      "title": "實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試",
+      "track": "backend-data",
+      "owner": "Frank / 組員 B",
+      "status": "pending_review",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P0",
+      "files": ["server/main.py", "server/events.py", "server/db.py", "tests/test_smartmed_api.py"],
+      "acceptance": "離線模式下 23/23 單元測試全通過，Tier 1 精選 DDI 優先於 Tier 2 不重複告警",
+      "notes": "已驗證 23/23 OK（2.1s）。"
+    },
+    {
+      "id": "T-003",
+      "title": "Colab T4 訓練 YOLO11s 藥丸偵測並匯出 ONNX",
+      "track": "ai-vision",
+      "owner": "Frank",
+      "status": "pending_review",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P0",
+      "files": ["models/pill_detector.onnx", "models/training_metrics.json", "notebooks/SmartMed_YOLO11_Pill_Train.ipynb"],
+      "acceptance": "mAP50 ≥ 90%，CPU 單張推論 < 100ms，實拍 6 顆藥包精準 6/6",
+      "notes": "mAP50=93.2%，6 顆藥包 CPU 推論 68.7ms。"
+    },
+    {
+      "id": "T-004",
+      "title": "串接三階段混合藥丸核對管線與放大比對證據",
+      "track": "ai-vision",
+      "owner": "Frank",
+      "status": "pending_review",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P1",
+      "files": ["server/vision/pill_verify.py", "server/vision/pill_detector_onnx.py", "server/vision/pill_embedder.py", "server/vision/imprint_vlm.py"],
+      "acceptance": "支援 YOLO11s ONNX + OpenCV fallback + DINOv2-small + 選配 Gemini 2.5 Flash 刻字核對",
+      "notes": "已附 per-pill 160x160 截圖與 TFDA 參考圖並排。"
+    },
+    {
+      "id": "T-005",
+      "title": "建立雲端團隊協作與 AI 同步中樞（Team & AI Sync Hub）",
+      "track": "web-clinical",
+      "owner": "Frank",
+      "status": "pending_review",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P1",
+      "files": ["hub/index.html", "hub/team-progress.json", "tools/sync_hub.py", "AGENTS.md"],
+      "acceptance": "支援 GitHub Pages 自動部署、分角色 AI 開工 Prompt、llms.txt / llms-full.txt 同步與互動架構圖",
+      "notes": "已完成並支援本機雙擊免伺服器開啟。"
+    },
+    {
+      "id": "T-006",
+      "title": "修復 kb.py 品牌查詢污染（兩階段精確品牌優先）",
+      "track": "backend-data",
+      "owner": "待認領",
+      "status": "todo",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P0",
+      "files": ["server/clinical/kb.py"],
+      "acceptance": "查詢 Scanol(500mg)、SUFOLIN、Voren 25 mg 均優先命中對應品牌 TFDA 藥證，不被學名蓋過",
+      "notes": "BRAND_ALIASES 僅在第一階段查無精確品牌時才注入。"
+    },
+    {
+      "id": "T-007",
+      "title": "實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分",
+      "track": "backend-data",
+      "owner": "待認領",
+      "status": "todo",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P0",
+      "files": ["server/clinical/kb.py", "tools/bootstrap_kb.py", "server/db.py"],
+      "acceptance": "10 碼健保碼 [A/B/N]+5 碼直接涵蓋 19,675+ 活躍藥證；prescription_meds 保存 appearance_candidates_json",
+      "notes": "需同步清理 seed_clinical_kb.json 舊外觀殘留。"
+    },
+    {
+      "id": "T-008",
+      "title": "修正多顆同藥 slot 與加入匈牙利最佳指派",
+      "track": "ai-vision",
+      "owner": "待認領",
+      "status": "todo",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P0",
+      "files": ["server/vision/pill_verify.py", "server/requirements.txt"],
+      "acceptance": "dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot",
+      "notes": "同步於 server/requirements.txt 補上 scipy>=1.13.0。"
+    },
+    {
+      "id": "T-009",
+      "title": "藥丸參考圖與截圖雙域灰底正規化（RGB 128）",
+      "track": "ai-vision",
+      "owner": "待認領",
+      "status": "todo",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P1",
+      "files": ["server/vision/pill_embedder.py", "server/vision/pill_detector_onnx.py"],
+      "acceptance": "自動裁除 TFDA 尺規、拆分正反面雙視角，以長軸比例取代 sqrt(area)",
+      "notes": "A/B 測試顯示同藥相似度可從 0.22–0.43 拉升至 0.72–0.93。"
+    },
+    {
+      "id": "T-010",
+      "title": "訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）",
+      "track": "ai-vision",
+      "owner": "待認領",
+      "status": "todo",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P1",
+      "files": ["notebooks/SmartMed_YOLO11_Pill_Train.ipynb", "models/"],
+      "acceptance": "改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規",
+      "notes": "待確認採用本機 RTX 4070 8GB 或 Colab T4 訓練。"
+    },
+    {
+      "id": "T-011",
+      "title": "實作 Conformal Guard、本地刻字 OCR 與多包融合",
+      "track": "ai-vision",
+      "owner": "待認領",
+      "status": "todo",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P2",
+      "files": ["server/vision/pill_verify.py"],
+      "acceptance": "False Pass ≤ 2%，雙胞胎白圓錠主動提示翻面確認刻字",
+      "notes": "保持預設 100% 本地離線，雲端 VLM 僅作選配對照。"
+    },
+    {
+      "id": "T-012",
+      "title": "正式改版家屬 Web 戰情室（汰換測試原型）",
+      "track": "web-clinical",
+      "owner": "組員 D",
+      "status": "in_progress",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P1",
+      "files": ["server/web/index.html", "server/web/app.js", "server/web/styles.css"],
+      "acceptance": "桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語",
+      "notes": "目前 server/web/ 僅作測試模板，需依 DESIGN.md 與文案衛生規則正式重構。"
+    },
+    {
+      "id": "T-013",
+      "title": "Android 長輩端接通 v2 API 與藥丸核對流程",
+      "track": "android-app",
+      "owner": "Android 組員",
+      "status": "in_progress",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P1",
+      "files": ["App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java", "App/app/src/main/java/com/example/smartmed/MainActivity.java"],
+      "acceptance": "保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知",
+      "notes": "動手前先檢查 git diff App/，避免覆蓋未提交版面。"
+    },
+    {
+      "id": "T-014",
+      "title": "建立 150 張評測集與 3 分鐘雙螢幕 Demo 彩排",
+      "track": "web-clinical",
+      "owner": "全組",
+      "status": "todo",
+      "human_verified": false,
+      "verified_by": "",
+      "verified_at": "",
+      "priority": "P2",
+      "files": ["tools/eval_pill_verify.py", "docs/smartmed_v2_team_proposal.md"],
+      "acceptance": "50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s",
+      "notes": "切勿將個人真實病患個資照片放進 Git。"
+    }
+  ],
+  "resources": [
+    {
+      "category": "雲端與協作",
+      "title": "雲端團隊協作與 AI 同步中樞（Cloudflare Workers + D1 即時版）",
+      "type": "link",
+      "url": "https://smartmed-hub.yoyo-labs.workers.dev/",
+      "desc": "正式即時協作平台：網頁點確認 0.1 秒同步 D1，llms-full.txt 與 JSON 動態產生"
+    },
+    {
+      "category": "雲端與協作",
+      "title": "遠端 MCP 2.0 Server 端點（給組員 AI 直連）",
+      "type": "command",
+      "value": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
+      "desc": "支援 Cursor / Claude Code / Antigravity；提供 11 支查詢與交接工具、6 個資源與 3 個 Prompt（寫入需帶團隊口令）"
+    },
+    {
+      "category": "雲端與協作",
+      "title": "靜態備援網址（Firebase Hosting）",
+      "type": "link",
+      "url": "https://smartmed-team-hub.web.app/",
+      "desc": "純靜態快照備援；需要時可用 python tools/sync_hub.py; firebase deploy --only hosting 更新"
+    },
+    {
+      "category": "雲端與協作",
+      "title": "同步本地掃描指標至 Cloudflare D1（PowerShell）",
+      "type": "command",
+      "value": "$env:SMARTMED_HUB_PIN='<團隊口令>'; python tools/sync_hub.py --push https://smartmed-hub.yoyo-labs.workers.dev",
+      "desc": "不覆蓋雲端已確認任務狀態，僅更新程式碼/API/資料庫指標、新版網頁與補新任務"
+    },
+    {
+      "category": "雲端與協作",
+      "title": "從 Cloudflare D1 拉回雲端最新確認與交接紀錄（PowerShell）",
+      "type": "command",
+      "value": "python tools/sync_hub.py --pull https://smartmed-hub.yoyo-labs.workers.dev",
+      "desc": "免口令拉回雲端已人工確認的任務、新增資源、決策與 AI 交接，同步回本機 JSON 與 AGENTS.md"
+    },
+    {
+      "category": "雲端與協作",
+      "title": "GitHub 專案儲存庫",
+      "type": "link",
+      "url": "https://github.com/yulaing530-hue/Project-SmartMed",
+      "desc": "原始碼主庫、分支（main / frank）與 GitHub Pages 自動部署來源"
+    },
+    {
+      "category": "雲端與協作",
+      "title": "Google Drive 模型資料夾（SmartMed_Models）",
+      "type": "link",
+      "url": "https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY",
+      "desc": "存放訓練產出 pill_detector.onnx（36.2 MB）、best.pt 與 training_metrics.json"
+    },
+    {
+      "category": "模型與訓練",
+      "title": "Colab T4 訓練筆記本（YOLO11s）",
+      "type": "link",
+      "url": "https://colab.research.google.com/drive/1f5gUakoIT6hkFYrxg4_EYspU5HAdl_b2",
+      "desc": "已修復解壓縮路徑的 T4 訓練腳本，產出 mAP50=93.2% 權重"
+    },
+    {
+      "category": "資料庫與腳本",
+      "title": "一鍵重建臨床知識庫（TFDA + DDInter 2.0）",
+      "type": "command",
+      "value": "python tools/bootstrap_kb.py --download-all",
+      "desc": "下載並建立 data/drugs.db（約 2 分鐘，含 SHA-256 驗證）"
+    },
+    {
+      "category": "資料庫與腳本",
+      "title": "啟動本機 FastAPI 後端與 Web 原型",
+      "type": "command",
+      "value": "uvicorn server.main:app --reload",
+      "desc": "啟動後瀏覽 http://127.0.0.1:8000/dashboard/"
+    },
+    {
+      "category": "資料庫與腳本",
+      "title": "執行離線自動化測試",
+      "type": "command",
+      "value": "$env:SMARTMED_ENABLE_DINOV2='0'; $env:SMARTMED_ENABLE_VLM='0'; python -m unittest discover -s tests -q",
+      "desc": "PowerShell 指令；修改後端、視覺或同步器程式後必跑"
+    },
+    {
+      "category": "資料庫與腳本",
+      "title": "重新同步團隊平台與 AI 上下文檔",
+      "type": "command",
+      "value": "python tools/sync_hub.py",
+      "desc": "更新 hub/project-state.json、llms.txt、llms-full.txt、sync-prompt.md 與 AGENTS.md"
+    },
+    {
+      "category": "規格與文件",
+      "title": "專案架構圖（Markdown）",
+      "type": "path",
+      "value": "docs/architecture.md",
+      "desc": "7 大分類、7 張 Mermaid 圖表與 45 筆檔案速查表"
+    },
+    {
+      "category": "規格與文件",
+      "title": "團隊重構計畫書與分工",
+      "type": "path",
+      "value": "docs/smartmed_v2_team_proposal.md",
+      "desc": "痛點分析、5 大亮點、分工契約與 3 分鐘雙螢幕 Demo 腳本"
+    },
+    {
+      "category": "規格與文件",
+      "title": "產品定位與視覺系統規範",
+      "type": "path",
+      "value": "PRODUCT.md · DESIGN.md · docs/api.md",
+      "desc": "產品原則、配色字級規範與 API 文件入口"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "ADR-01",
+      "title": "雙 SQLite 資料庫分離",
+      "status": "locked",
+      "summary": "靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。",
+      "reason": "更新 TFDA / DDInter 2.0 知識庫時不影響長輩用藥紀錄，且可附 SHA-256 驗證資料來源與新鮮度。"
+    },
+    {
+      "id": "ADR-02",
+      "title": "Closed-Set 個人藥箱核對＋三階段混合辨識",
+      "status": "locked",
+      "summary": "不做全台 15,000 選 1，而是依當餐藥單做 K 選 K 核對（YOLO11s ONNX → DINOv2-small → 選配 VLM），低信心誠實拒答。",
+      "reason": "大幅降低相似白圓錠誤判率，並可搭配雙胞胎防呆提示翻面核對刻字。"
+    },
+    {
+      "id": "ADR-03",
+      "title": "雙層 DDI 規則優先序（零重複告警）",
+      "status": "locked",
+      "summary": "Tier 1 精選 33 條中文高危規則永遠優先於 Tier 2 DDInter 2.0 63,111 條外源規則。",
+      "reason": "確保常見高齡慢病交互作用提供可讀藥師建議話術，同時補足冷門交互作用涵蓋率且不重複跳窗。"
+    },
+    {
+      "id": "ADR-04",
+      "title": "終端 UI 嚴禁暴露工程術語",
+      "status": "locked",
+      "summary": "所有給長輩與家屬看的 App / Web 介面不得出現模型名、演算法名詞（如 ONNX、YOLO11、DINOv2、SSE、2D OCR）或資料庫欄位。",
+      "reason": "降低長輩與照顧者理解負擔，只呈現明確單一 CTA、狀態回饋與決策關鍵資訊。"
+    },
+    {
+      "id": "ADR-05",
+      "title": "server/web/ 定位為測試原型模板",
+      "status": "locked",
+      "summary": "目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。",
+      "reason": "避免組員誤認現有原型為最終設計而綁死 UI 結構。"
+    }
+  ],
+  "ai_rules": [
+    "先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。",
+    "禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。",
+    "禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。",
+    "修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。",
+    "修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。",
+    "任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。",
+    "所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。",
+    "AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。"
+  ]
+}
