@@ -378,6 +378,30 @@ def _crop_pill_base64(bgr: np.ndarray, bbox_px: list[int], pad_ratio: float = 0.
     return "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")
 
 
+def _trim_mask_halo(pm: np.ndarray, lab: np.ndarray, all_masks: np.ndarray) -> np.ndarray:
+    """Remove the dark halo that L-channel illumination normalization adds around bright pills.
+
+    Compares raw Lab pixels with the background just outside the mask. Keeps the original
+    mask when the pill barely differs from its background (e.g. white pill on white paper).
+    """
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    ring = cv2.subtract(cv2.dilate(pm, k, iterations=5), cv2.dilate(all_masks, k, iterations=1))
+    ring_px = lab[ring > 0]
+    if len(ring_px) < 40:
+        return pm
+    dist = np.linalg.norm(lab - np.median(ring_px, axis=0), axis=2)
+    core = ((dist > 24.0) & (pm > 0)).astype(np.uint8) * 255
+    core = cv2.morphologyEx(core, cv2.MORPH_OPEN, k, iterations=1)
+    cnts, _ = cv2.findContours(core, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not cnts:
+        return pm
+    trimmed = np.zeros_like(pm)
+    cv2.drawContours(trimmed, [max(cnts, key=cv2.contourArea)], -1, 255, thickness=-1)
+    if cv2.countNonZero(trimmed) < 0.25 * cv2.countNonZero(pm):
+        return pm
+    return trimmed
+
+
 def _segment_pills(bgr: np.ndarray) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Stage 1 pill detection: YOLO11 ONNX if present, else CIELAB paper-packet / Watershed OpenCV."""
     if has_onnx_detector():
@@ -493,6 +517,10 @@ def _segment_pills(bgr: np.ndarray) -> tuple[list[dict[str, Any]], dict[str, Any
                     if split_added >= 2:
                         continue
         raw_masks.append(blob_mask)
+
+    if raw_masks:
+        all_masks = np.maximum.reduce(raw_masks)
+        raw_masks = [_trim_mask_halo(pm, lab, all_masks) for pm in raw_masks]
 
     pills: list[dict[str, Any]] = []
     # White balance drift compensation from background a/b if background looks neutral

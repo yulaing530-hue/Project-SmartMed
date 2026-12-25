@@ -644,6 +644,23 @@ class TestPillVerifyOpenCV(unittest.TestCase):
         self.assertEqual(g_norm.shape, (224, 224, 3))
         self.assertTrue(np.all(g_norm[0, 0] == 128))
 
+    def test_opencv_fallback_small_pill_color_not_polluted_by_halo(self) -> None:
+        from unittest.mock import patch
+
+        from server.vision import pill_verify as pv
+
+        colors = {"white": (235, 235, 235), "yellow": (50, 220, 235), "orange": (50, 120, 225)}
+        with patch.object(pv, "has_onnx_detector", return_value=False):
+            for radius in (16, 24, 32, 44):
+                for name, bgr in colors.items():
+                    with self.subTest(radius=radius, color=name):
+                        img = pv.decode_pill_image(_make_pill_image([(320, 240, radius, bgr)]))
+                        pills, _ = pv._segment_pills(img)
+                        self.assertEqual(len(pills), 1)
+                        self.assertEqual(pills[0]["color"], name)
+                        self.assertEqual(pills[0]["shape"], "round")
+                        self.assertAlmostEqual(pills[0]["major_axis_px"], radius * 2, delta=8)
+
     def test_app_db_migration_and_appearance_candidates_persistence(self) -> None:
         from server.db import get_app_db
 
