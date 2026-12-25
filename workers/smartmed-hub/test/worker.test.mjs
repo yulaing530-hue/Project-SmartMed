@@ -699,6 +699,19 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
     assert.equal(okHealth.discord_configured, true);
     assert.equal(okHealth.discord_webhook_url, undefined);
 
+    // Public avatar endpoint serves valid PNG for Discord webhook
+    const avatarRes = await req(okEnv, "/brand/avatar.png");
+    assert.equal(avatarRes.status, 200);
+    assert.equal(avatarRes.headers.get("content-type"), "image/png");
+    const avatarBytes = new Uint8Array(await avatarRes.arrayBuffer());
+    assert.ok(avatarBytes.length > 500);
+    assert.equal(avatarBytes[0], 0x89);
+    assert.equal(avatarBytes[1], 0x50);
+    assert.equal(avatarBytes[2], 0x4e);
+    assert.equal(avatarBytes[3], 0x47);
+    assert.match(calls[0].body.avatar_url, /\/brand\/avatar\.png$/);
+    assert.match(calls[0].body.embeds[0].footer.icon_url, /\/brand\/avatar\.png$/);
+
     // silent_notify suppresses webhook on sync-snapshot
     const beforeSilent = calls.length;
     await req(okEnv, "/api/sync-snapshot", {

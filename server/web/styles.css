@@ -121,20 +121,20 @@ html, body {
 }
 
 .brand-mark {
-  width: 38px;
-  height: 38px;
-  border-radius: 9px;
-  background: var(--action);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #FFFFFF;
+  width: 40px;
+  height: 40px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
 
 .brand-mark svg {
-  width: 20px;
-  height: 20px;
+  width: 40px;
+  height: 40px;
+  display: block;
 }
 
 .brand-text h1 {

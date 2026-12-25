@@ -2,6 +2,21 @@ const SERVER_VERSION = "2.2.1";
 const SESSION_COOKIE_NAME = "smartmed_hub_session";
 const SESSION_TTL_SEC = 7 * 24 * 60 * 60;
 
+// G5-B SmartMed Discord avatar (256x256 palette PNG, #FAF6EE background)
+const DISCORD_AVATAR_PNG_BASE64 =
+  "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";
+
+let cachedAvatarBytes = null;
+function getDiscordAvatarBytes() {
+  if (!cachedAvatarBytes) {
+    const bin = atob(DISCORD_AVATAR_PNG_BASE64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    cachedAvatarBytes = bytes;
+  }
+  return cachedAvatarBytes;
+}
+
 const TRACK_LABELS = {
   "ai-vision": "AI 與辨識核心",
   "backend-data": "後端 API 與資料庫",
@@ -588,21 +603,28 @@ function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }
   if (hubUrl) links.push(`[開啟團隊 Hub](${hubUrl})`);
   if (links.length) fields.push({ name: "快捷連結", value: links.join(" ｜ "), inline: false });
 
+  const avatarUrl = hubUrl ? `${hubUrl}/brand/avatar.png` : "";
+  const footer = {
+    text: hubUrl ? `SmartMed Hub v${SERVER_VERSION} · ${hubUrl}` : `SmartMed Hub v${SERVER_VERSION}`,
+  };
+  if (avatarUrl) footer.icon_url = avatarUrl;
   const embed = {
     title,
     description: safeDetail || "（無詳細內容）",
     color: meta.color,
     fields: fields.slice(0, 25),
     timestamp: new Date().toISOString(),
-    footer: { text: hubUrl ? `SmartMed Hub v${SERVER_VERSION} · ${hubUrl}` : `SmartMed Hub v${SERVER_VERSION}` },
+    footer,
   };
   if (extra?.compare_url && isSafeHttpUrl(extra.compare_url)) {
     embed.url = extra.compare_url.trim();
   }
-  return {
+  const payload = {
     username: "SmartMed Hub",
     embeds: [embed],
   };
+  if (avatarUrl) payload.avatar_url = avatarUrl;
+  return payload;
 }
 
 async function dispatchDiscordNotification(env, ctx, payload) {
@@ -1958,6 +1980,18 @@ export default {
 
       if (pathname === "/mcp" && request.method === "POST") {
         return await handleMcp(request, env, url.origin, ctx);
+      }
+
+      if (pathname === "/brand/avatar.png" && (request.method === "GET" || request.method === "HEAD")) {
+        const bytes = getDiscordAvatarBytes();
+        return new Response(request.method === "HEAD" ? null : bytes, {
+          status: 200,
+          headers: {
+            "Access-Control-Allow-Origin": "*",
+            "Content-Type": "image/png",
+            "Cache-Control": "public, max-age=86400",
+          },
+        });
       }
 
       if ((pathname === "/" || pathname === "/index.html") && request.method === "GET") {

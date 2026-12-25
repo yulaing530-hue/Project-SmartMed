@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="智藥管家 單色標誌">
+  <!-- 頂部頭塊（evenodd 挖空直立膠囊雙眼） -->
+  <path fill="currentColor" fill-rule="evenodd" d="M26 14 H94 A12 12 0 0 1 106 26 A12 12 0 0 1 94 38 H26 A12 12 0 0 1 14 26 A12 12 0 0 1 26 14 Z M38 20.75 A3.3 3.3 0 0 1 41.3 24.05 V27.95 A3.3 3.3 0 0 1 38 31.25 A3.3 3.3 0 0 1 34.7 27.95 V24.05 A3.3 3.3 0 0 1 38 20.75 Z M82 20.75 A3.3 3.3 0 0 1 85.3 24.05 V27.95 A3.3 3.3 0 0 1 82 31.25 A3.3 3.3 0 0 1 78.7 27.95 V24.05 A3.3 3.3 0 0 1 82 20.75 Z"/>
+
+  <!-- 紙身輪廓 -->
+  <path d="M26 43 H94 A12 12 0 0 1 106 55 V77 L77 106 H26 A12 12 0 0 1 14 94 V55 A12 12 0 0 1 26 43 Z" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/>
+
+  <!-- 獨立折角三角 -->
+  <path d="M84 106 V88 A4 4 0 0 1 88 84 H106 Z" fill="currentColor"/>
+
+  <!-- 雙分離半膠囊 -->
+  <g transform="translate(57.5 74) rotate(-45)">
+    <path d="M-12.5 -12 H-5 A2.5 2.5 0 0 1 -2.5 -9.5 V9.5 A2.5 2.5 0 0 1 -5 12 H-12.5 A12 12 0 0 1 -24.5 0 A12 12 0 0 1 -12.5 -12 Z" fill="currentColor" fill-opacity="0.35"/>
+    <path d="M12.5 -12 H5 A2.5 2.5 0 0 0 2.5 -9.5 V9.5 A2.5 2.5 0 0 0 5 12 H12.5 A12 12 0 0 0 24.5 0 A12 12 0 0 0 12.5 -12 Z" fill="currentColor"/>
+  </g>
+</svg>
