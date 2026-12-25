@@ -1,0 +1,578 @@
+from __future__ import annotations
+
+import math
+import os
+import sqlite3
+
+os.environ.setdefault("SMARTMED_ENABLE_DINOV2", "0")
+os.environ.setdefault("SMARTMED_ENABLE_VLM", "0")
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import cv2
+import numpy as np
+from fastapi.testclient import TestClient
+
+from server.clinical.kb import ensure_kb_ready, lookup_drug, open_kb_ro, verify_kb_integrity
+from server.clinical.normalization import base_name, extract_strength_mg, infer_oral_constraints
+from server.clinical.safety_engine import evaluate_safety
+from server.config import SEED_KB_PATH, taipei_today
+from server.db import clear_pair_failures, init_app_db
+from server.vision.pill_verify import detect_lasa_pairs, extract_reference_pill, verify_pills_against_slot
+from server.vision.prescription_ocr import parse_ocr_items, redact_pii
+
+
+def _make_pill_image(pills: list[tuple[int, int, int, tuple[int, int, int]]], bg=(45, 45, 50), size=(640, 480)) -> bytes:
+    """Create a synthetic tabletop pill JPEG image (BGR colors)."""
+    w, h = size
+    img = np.full((h, w, 3), bg, dtype=np.uint8)
+    for cx, cy, radius, bgr in pills:
+        cv2.circle(img, (cx, cy), radius, bgr, thickness=-1, lineType=cv2.LINE_AA)
+    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
+    assert ok
+    return buf.tobytes()
+
+
+class TestNormalizationAndKB(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.tmp.name) / "drugs.db"
+        t0 = time.perf_counter()
+        ensure_kb_ready(self.db_path, SEED_KB_PATH)
+        self.build_secs = time.perf_counter() - t0
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_seed_kb_fast_and_zero_orphans(self) -> None:
+        self.assertLess(self.build_secs, 2.0)
+        report = verify_kb_integrity(self.db_path)
+        self.assertTrue(report["ok"], f"Orphans: {report['orphans']}")
+        self.assertGreaterEqual(report["drugs_count"], 60)
+        self.assertGreaterEqual(report["ddi_count"], 30)
+        self.assertGreaterEqual(report["beers_count"], 25)
+
+    def test_salt_and_synonym_fixes(self) -> None:
+        self.assertEqual(base_name("CLOPIDOGREL HYDROGEN SULFATE 75MG"), "CLOPIDOGREL")
+        self.assertEqual(base_name("METOCLOPRAMIDE 2HCL"), "METOCLOPRAMIDE")
+        self.assertEqual(base_name("ACETYLSALICYLIC ACID 100MG"), "ASPIRIN")
+        self.assertEqual(base_name("ACETAMINOPHEN 500MG"), "PARACETAMOL")
+        self.assertEqual(base_name("KETOROLAC TROMETHAMINE"), "KETOROLAC")
+        self.assertEqual(base_name("SODIUM CITRATE"), "SODIUM CITRATE")
+        self.assertEqual(base_name("ALUMINUM HYDROXIDE DRIED GEL"), "ALUMINUM HYDROXIDE")
+
+    def test_strength_mg_vs_mcg(self) -> None:
+        self.assertAlmostEqual(extract_strength_mg("LEVOTHYROXINE 50MCG") or 0, 0.05, places=4)
+        self.assertAlmostEqual(extract_strength_mg("VOREN 25 MG") or 0, 25.0, places=2)
+        self.assertAlmostEqual(extract_strength_mg("AMOXICILLIN 500") or 0, 500.0, places=2)
+
+    def test_infer_oral_constraints(self) -> None:
+        # Half-tablet -> strictly tablets (exclude capsules!)
+        forms, excl_sr = infer_oral_constraints(0.5, 3, 4.5, 3, explicit_unit=None)
+        self.assertIn("錠", forms)
+        self.assertNotIn("膠囊", forms)
+        self.assertTrue(excl_sr)
+
+    def test_license_narrowing_funnel_voren(self) -> None:
+        con = open_kb_ro(self.db_path)
+        try:
+            res_25 = lookup_drug(con, "Voren 25 mg", unit="錠", dose_per_time=1, times_per_day=3, total=9, days=3)
+            self.assertEqual(res_25["ingredients"], ["DICLOFENAC"])
+            self.assertTrue(res_25["appearance_locked"])
+            self.assertEqual(res_25["appearance"]["color"], "yellow")
+
+            res_nhi = lookup_drug(con, "VOREN", nhi_code="AC35821100")
+            self.assertTrue(res_nhi["appearance_locked"])
+            self.assertEqual(res_nhi["license_no"], "衛署藥製字第035821號")
+            # Clinic typo alias: Zytec -> CETIRIZINE
+            res_zytec = lookup_drug(con, "Deallergy(Zytec)", unit="錠")
+            self.assertEqual(res_zytec["ingredients"], ["CETIRIZINE"])
+            # Clinic CJK+EN mixed: COSTENE(TO白) -> CARBETAPENTANE
+            res_costene = lookup_drug(con, "COSTENE(TO白)", unit="錠")
+            self.assertEqual(res_costene["ingredients"], ["CARBETAPENTANE"])
+        finally:
+            con.close()
+
+    def test_legacy_drugs_db_migration(self) -> None:
+        legacy_db = Path(self.tmp.name) / "legacy_drugs.db"
+        con = sqlite3.connect(str(legacy_db))
+        con.executescript(
+            """
+            CREATE TABLE drugs(license_no TEXT PRIMARY KEY, name_zh TEXT, name_en TEXT,
+                name_en_norm TEXT, dosage_form TEXT, category TEXT, ingredients_raw TEXT);
+            CREATE TABLE ingredients(id INTEGER PRIMARY KEY, name TEXT UNIQUE);
+            CREATE TABLE drug_ingredients(license_no TEXT, ingredient_id INTEGER, PRIMARY KEY (license_no, ingredient_id));
+            INSERT INTO drugs VALUES ('OLD-001', '舊藥', 'AMOXICILLIN 500', 'AMOXICILLIN 500', '膠囊劑', '處方藥', 'AMOXICILLIN');
+            INSERT INTO ingredients VALUES (1, 'AMOXICILLIN');
+            INSERT INTO drug_ingredients VALUES ('OLD-001', 1);
+            """
+        )
+        con.commit()
+        con.close()
+        ensure_kb_ready(legacy_db, SEED_KB_PATH)
+        con2 = open_kb_ro(legacy_db)
+        try:
+            # Preserved existing TFDA row while gaining indication column & clinical tables
+            row = con2.execute("SELECT name_en, indication FROM drugs WHERE license_no = 'OLD-001'").fetchone()
+            self.assertIsNotNone(row)
+            self.assertGreater(con2.execute("SELECT COUNT(*) FROM ddi_rules").fetchone()[0], 25)
+        finally:
+            con2.close()
+
+
+class TestPrescriptionOCR2D(unittest.TestCase):
+    def _quad(self, x: float, y: float, w: float, h: float, angle_deg: float = 0.0) -> list[list[float]]:
+        rad = math.radians(angle_deg)
+        ca, sa = math.cos(rad), math.sin(rad)
+        pts = [(0, 0), (w, 0), (w, h), (0, h)]
+        return [[x + px * ca - py * sa, y + px * sa + py * ca] for px, py in pts]
+
+    def test_prn_row_does_not_shift_subsequent_meds_and_clinic_id_not_drug_code(self) -> None:
+        items = [
+            (self._quad(20, 20, 320, 24), "院所名稱:水碓瑞安診所[3531104947]"),
+            (self._quad(20, 50, 260, 24), "日期:115.11.03 發藥 3日份"),
+            (self._quad(20, 80, 240, 24), "姓名:測試王小明 身分證:A123456789"),
+            (self._quad(20, 120, 200, 24), "1 @Panadol (prn)"),
+            (self._quad(260, 120, 200, 24), "內服 1.00錠必要時 3.0"),
+            (self._quad(20, 155, 200, 24), "2 VOREN+ TAB"),
+            (self._quad(260, 155, 200, 24), "內服 1.00錠x3x 3 9.0"),
+            (self._quad(20, 190, 200, 24), "5 COSTENE(TO白)"),
+            (self._quad(260, 190, 200, 24), "內服 1.00錠x3x 3 9.0"),
+            (self._quad(20, 225, 200, 24), "7 .Primalan(mequitaz"),
+            (self._quad(260, 225, 200, 24), "內服 1/2錠x3x 3 4.5"),
+        ]
+        res = parse_ocr_items(items)
+        self.assertEqual(res["clinic_nhi_id"], "3531104947")
+        self.assertEqual(res["visit_date"], "2026-11-03")
+        self.assertEqual(len(res["meds"]), 4)
+        # First med is PRN and does NOT steal VOREN's x3 dose
+        self.assertTrue(res["meds"][0]["is_prn"])
+        self.assertIsNone(res["meds"][0]["nhi_code"])
+        # Second med accurately gets 1.0 x 3 x 3
+        self.assertEqual(res["meds"][1]["times_per_day"], 3)
+        self.assertFalse(res["meds"][1]["is_prn"])
+        # CJK+EN mixed preserved with visual hint
+        self.assertIn("COSTENE", res["meds"][2]["name"])
+        self.assertEqual(res["meds"][2]["visual_hint"], "TO白")
+        # Fractional 1/2 tablet parsed as 0.5 (NOT 2!)
+        self.assertAlmostEqual(res["meds"][3]["dose_per_time"], 0.5, places=2)
+
+    def test_pii_redaction_complete(self) -> None:
+        raw = "姓名:王大明 身分證:C123456789 居留證:A801234567 手機:0912-345-678 病歷號:AB12345 生日:055.02.13"
+        red = redact_pii(raw)
+        self.assertNotIn("C123456789", red)
+        self.assertNotIn("A801234567", red)
+        self.assertNotIn("0912-345-678", red)
+        self.assertNotIn("AB12345", red)
+        self.assertNotIn("王大明", red)
+        self.assertNotIn("055.02.13", red)
+
+
+class TestClinicalSafetyEngine(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.tmp.name) / "drugs.db"
+        ensure_kb_ready(self.db_path, SEED_KB_PATH)
+        self.kb_con = open_kb_ro(self.db_path)
+
+    def tearDown(self) -> None:
+        self.kb_con.close()
+        self.tmp.cleanup()
+
+    def test_all_four_layers_and_clinical_nuances(self) -> None:
+        today = taipei_today().isoformat()
+        active = [
+            {"name": "COUMADIN 5MG", "ingredients": ["WARFARIN"], "dose_per_time": 1, "times_per_day": 1, "days": 14, "start_date": today, "hospital_name": "A醫院"},
+        ]
+        draft = [
+            {"name": "AMOXICILLIN 500", "ingredients": ["AMOXICILLIN"], "dose_per_time": 1, "times_per_day": 3, "days": 3, "start_date": today},
+            {"name": "VOREN 25MG", "ingredients": ["DICLOFENAC"], "dose_per_time": 1, "times_per_day": 3, "days": 3, "start_date": today},
+            {"name": "IBUPROFEN 400MG", "ingredients": ["IBUPROFEN"], "dose_per_time": 1, "times_per_day": 3, "days": 3, "start_date": today},
+            {"name": "PRIMALAN 5MG", "ingredients": ["MEQUITAZINE"], "dose_per_time": 0.5, "times_per_day": 3, "days": 3, "start_date": today},
+            {"name": "PANADOL 500MG", "ingredients": ["PARACETAMOL"], "strength_mg": 500, "dose_per_time": 2, "times_per_day": 4, "days": 3, "start_date": today},
+        ]
+        res = evaluate_safety(self.kb_con, draft_meds=draft, active_meds=active, allergies=["盤尼西林"], age=72, draft_hospital="B診所")
+        layers = {a["layer"] for a in res["alerts"]}
+        self.assertEqual(res["overall_level"], "CRITICAL")
+        self.assertIn("L4_ALLERGY", layers)
+        self.assertIn("L2_DDI", layers)
+        self.assertIn("L1_CLASS_DUP", layers)  # Diclofenac + Ibuprofen dual NSAID
+        self.assertIn("L1_MAX_DOSE", layers)   # 4000mg/day Paracetamol
+        self.assertIn("L3_BEERS", layers)      # Mequitazine
+        self.assertIn("L3_ACB", layers)        # ACB=3
+        self.assertTrue(res["has_fall_risk"])
+
+    def test_nifedipine_oros_excluded_and_young_adult_no_beers(self) -> None:
+        today = taipei_today().isoformat()
+        draft = [
+            {"name": "ADALAT OROS 30MG", "dosage_form": "持續性藥效錠", "ingredients": ["NIFEDIPINE"], "dose_per_time": 1, "times_per_day": 1, "days": 14, "start_date": today},
+            {"name": "PRIMALAN 5MG", "ingredients": ["MEQUITAZINE"], "dose_per_time": 1, "times_per_day": 3, "days": 3, "start_date": today},
+        ]
+        r72 = evaluate_safety(self.kb_con, draft_meds=draft, active_meds=[], allergies=[], age=72)
+        self.assertFalse(any(a["id"] == "L3-BEERS-NIFEDIPINE" for a in r72["alerts"]))
+        self.assertTrue(any(a["id"] == "L3-BEERS-MEQUITAZINE" for a in r72["alerts"]))
+
+        r30 = evaluate_safety(self.kb_con, draft_meds=draft, active_meds=[], allergies=[], age=30)
+        self.assertFalse(any(a["layer"].startswith("L3") for a in r30["alerts"]))
+
+    def test_overview_active_only_still_fires_l4_allergy(self) -> None:
+        today = taipei_today().isoformat()
+        active = [{"name": "AMOXICILLIN 500", "ingredients": ["AMOXICILLIN"], "dose_per_time": 1, "times_per_day": 3, "days": 3, "start_date": today}]
+        res = evaluate_safety(self.kb_con, draft_meds=[], active_meds=active, allergies=["PENICILLIN"], age=72)
+        self.assertEqual(res["overall_level"], "CRITICAL")
+        self.assertEqual(res["counts"]["critical"], 1)
+
+    def test_split_pack_awareness_not_false_duplicate(self) -> None:
+        today = taipei_today().isoformat()
+        draft = [
+            {"name": "VOREN+ TAB", "ingredients": ["DICLOFENAC"], "dose_per_time": 1, "times_per_day": 3, "days": 3, "start_date": today},
+            {"name": "Voren 25 mg", "ingredients": ["DICLOFENAC"], "dose_per_time": 1, "times_per_day": 1, "days": 3, "start_date": today},
+        ]
+        res = evaluate_safety(self.kb_con, draft_meds=draft, active_meds=[], allergies=[], age=30)
+        self.assertFalse(any(a["layer"] == "L1_DUPLICATE" for a in res["alerts"]))
+        self.assertEqual(len(res["split_pack_notes"]), 1)
+
+        # Same prescription_id in active_meds (Caregiver Overview path) must NOT false-alarm either!
+        active_same_rx = [
+            {"prescription_id": 7, "name": "Scanol(500mg)", "ingredients": ["PARACETAMOL"], "dose_per_time": 1, "times_per_day": 3, "days": 3, "start_date": today},
+            {"prescription_id": 7, "name": "Scanol(500mg)", "ingredients": ["PARACETAMOL"], "dose_per_time": 1, "times_per_day": 1, "days": 3, "timing": "PRN", "is_prn": True, "start_date": today},
+        ]
+        res_active = evaluate_safety(self.kb_con, draft_meds=[], active_meds=active_same_rx, allergies=[], age=72)
+        self.assertFalse(any(a["layer"] == "L1_DUPLICATE" for a in res_active["alerts"]))
+        self.assertEqual(len(res_active["split_pack_notes"]), 1)
+
+    def test_sulfa_celecoxib_cross_reactivity_is_moderate_not_critical(self) -> None:
+        today = taipei_today().isoformat()
+        draft = [{"name": "CELEBREX 200MG", "ingredients": ["CELECOXIB"], "dose_per_time": 1, "times_per_day": 1, "days": 7, "start_date": today}]
+        res = evaluate_safety(self.kb_con, draft_meds=draft, active_meds=[], allergies=["SULFA"], age=40)
+        self.assertEqual(res["overall_level"], "MODERATE")
+        self.assertEqual(res["counts"]["critical"], 0)
+
+    def test_ciprofloxacin_antacid_chelation_ddi(self) -> None:
+        today = taipei_today().isoformat()
+        draft = [
+            {"name": "Ciprocin(500)", "ingredients": ["CIPROFLOXACIN"], "dose_per_time": 1, "times_per_day": 2, "days": 3, "start_date": today},
+            {"name": "Mylanta", "ingredients": ["ALUMINUM HYDROXIDE"], "dose_per_time": 1, "times_per_day": 1, "days": 3, "timing": "HS", "start_date": today},
+        ]
+        res = evaluate_safety(self.kb_con, draft_meds=draft, active_meds=[], allergies=[], age=20)
+        self.assertEqual(res["overall_level"], "HIGH")
+        self.assertTrue(any("Mylanta" in a["title_zh"] for a in res["alerts"]))
+
+    def test_ddi_external_tier2_lookup_and_no_double_alert(self) -> None:
+        # Insert 1 brand-new pair (FAMOTIDINE + METFORMIN) and 1 pair already covered by Tier 1 (DICLOFENAC + WARFARIN)
+        wcon = sqlite3.connect(str(self.db_path))
+        try:
+            wcon.executemany(
+                """INSERT INTO ddi_external
+                   (ing_a, ing_b, severity, raw_level, ddinter_id_a, ddinter_id_b, source_name)
+                   VALUES (?,?,?,?,?,?,?)""",
+                [
+                    ("FAMOTIDINE", "METFORMIN", "MODERATE", "Moderate", "DDInter679", "DDInter1186", "DDInter 2.0"),
+                    ("DICLOFENAC", "WARFARIN", "HIGH", "Major", "DDInter545", "DDInter1944", "DDInter 2.0"),
+                ],
+            )
+            wcon.commit()
+        finally:
+            wcon.close()
+
+        report = verify_kb_integrity(self.db_path)
+        self.assertTrue(report["ok"], f"Orphans: {report['orphans']}")
+        self.assertEqual(report["ddi_external_count"], 2)
+
+        today = taipei_today().isoformat()
+        draft = [
+            {"name": "FAMOTIDINE 20MG", "ingredients": ["FAMOTIDINE"], "dose_per_time": 1, "times_per_day": 2, "days": 3, "start_date": today},
+            {"name": "GLUCOPHAGE 500MG", "ingredients": ["METFORMIN"], "dose_per_time": 1, "times_per_day": 2, "days": 3, "start_date": today},
+            {"name": "VOREN 25MG", "ingredients": ["DICLOFENAC"], "dose_per_time": 1, "times_per_day": 3, "days": 3, "start_date": today},
+            {"name": "COUMADIN 5MG", "ingredients": ["WARFARIN"], "dose_per_time": 1, "times_per_day": 1, "days": 3, "start_date": today},
+        ]
+        res = evaluate_safety(self.kb_con, draft_meds=draft, active_meds=[], allergies=[], age=70)
+        ext_new = [a for a in res["alerts"] if a["id"] == "L2-EXT-FAMOTIDINE-METFORMIN"]
+        self.assertEqual(len(ext_new), 1)
+        self.assertEqual(ext_new[0]["severity"], "MODERATE")
+        self.assertIn("DDInter 2.0", ext_new[0]["source_ref"])
+        # Tier 1 rule covers DICLOFENAC + WARFARIN -> Tier 2 MUST NOT double-alert
+        ext_dup = [a for a in res["alerts"] if a["id"] == "L2-EXT-DICLOFENAC-WARFARIN"]
+        self.assertEqual(len(ext_dup), 0)
+        tier1_hit = [a for a in res["alerts"] if a["layer"] == "L2_DDI" and a["id"].startswith("L2-DDI-")]
+        self.assertTrue(len(tier1_hit) >= 1)
+
+    def test_taiwan_pharmacy_tabular_format_parser(self) -> None:
+        from server.vision.prescription_ocr import parse_ocr_items
+
+        def _box(x, y, w=200, h=28):
+            return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+
+        items = [
+            (_box(40, 20, 420), "藥局名稱：泓安藥局[5901121841]"),
+            (_box(40, 60, 260), "日期：114.11.22"),
+            (_box(40, 120, 180), "Ciprocin(500)"),
+            (_box(300, 120, 160), "1天2次x3"),
+            (_box(520, 120, 200), "6.00/6 BIDX/ 2.00"),
+            (_box(40, 160, 180), "Zyrtec"),
+            (_box(300, 160, 160), "1天3次x3"),
+            (_box(520, 160, 200), "4.50/9 TID"),
+            (_box(40, 200, 180), "SUFOLIN"),
+            (_box(300, 200, 160), "1天3次x3"),
+            (_box(520, 200, 200), "4.5D/9 TID"),
+            (_box(40, 240, 180), "Scanol(500mg)"),
+            (_box(300, 240, 160), "1天1次x3"),
+            (_box(520, 240, 200), "3.00/3 燒X/ 1.00"),
+        ]
+        res = parse_ocr_items(items)
+        self.assertEqual(res["hospital_name"], "泓安藥局")
+        self.assertEqual(res["clinic_nhi_id"], "5901121841")
+        self.assertEqual(res["visit_date"], "2025-11-22")
+        self.assertEqual(len(res["meds"]), 4)
+        self.assertEqual(res["meds"][0]["dose_per_time"], 1.0)
+        self.assertEqual(res["meds"][0]["times_per_day"], 2)
+        self.assertEqual(res["meds"][1]["dose_per_time"], 0.5)
+        self.assertEqual(res["meds"][2]["dose_per_time"], 0.5)
+        self.assertTrue(res["meds"][3]["is_prn"])
+
+
+class TestPillVerifyOpenCV(unittest.TestCase):
+    def test_match_and_count_mismatch_and_zero_pills(self) -> None:
+        expected = [
+            {"id": 1, "name": "VOREN 25MG", "dose_per_time": 1, "unit": "錠", "appearance": {"color": "yellow", "shape": "round"}},
+            {"id": 2, "name": "ULCERIN", "dose_per_time": 1, "unit": "錠", "appearance": {"color": "white", "shape": "round"}},
+            {"id": 3, "name": "OFLOCIN", "dose_per_time": 1, "unit": "錠", "appearance": {"color": "white", "shape": "round"}},
+        ]
+        img_3 = _make_pill_image([
+            (180, 240, 38, (50, 220, 235)),   # yellow
+            (320, 240, 36, (235, 235, 235)),  # white
+            (460, 240, 36, (235, 235, 235)),  # white
+        ])
+        r_ok = verify_pills_against_slot(img_3, expected)
+        self.assertEqual(r_ok["detected_count"], 3)
+        self.assertEqual(r_ok["expected_count"], 3)
+        # Two white round meds in same slot should proactively flag LASA!
+        self.assertEqual(r_ok["verdict"], "LOOKALIKE_CONFIRM_IMPRINT")
+        self.assertGreaterEqual(len(r_ok["lasa_pairs"]), 1)
+
+        img_4 = _make_pill_image([
+            (130, 240, 36, (50, 220, 235)),
+            (260, 240, 36, (235, 235, 235)),
+            (390, 240, 36, (50, 120, 225)),
+            (520, 240, 36, (235, 235, 235)),
+        ])
+        r_bad = verify_pills_against_slot(img_4, expected)
+        self.assertEqual(r_bad["verdict"], "COUNT_MISMATCH")
+        self.assertEqual(r_bad["detected_count"], 4)
+
+        img_0 = _make_pill_image([])
+        r_zero = verify_pills_against_slot(img_0, expected)
+        self.assertEqual(r_zero["verdict"], "COUNT_MISMATCH")
+        self.assertEqual(r_zero["detected_count"], 0)
+
+    def test_one_shot_reference_and_lasa(self) -> None:
+        ref_white = extract_reference_pill(_make_pill_image([(320, 240, 42, (235, 235, 235))]))
+        self.assertTrue(ref_white["ok"])
+        self.assertEqual(ref_white["fingerprint"]["color"], "white")
+        lasa = detect_lasa_pairs([
+            {"name": "MED_A", "reference_pill": ref_white["fingerprint"]},
+            {"name": "MED_B", "reference_pill": ref_white["fingerprint"]},
+        ])
+        self.assertEqual(len(lasa), 1)
+
+    def test_clinic_mixed_bag_whole_half_and_elimination_labeling(self) -> None:
+        expected = [
+            {"id": 1, "name": "Voren 25 mg", "dose_per_time": 1.0, "unit": "錠", "appearance": {"color": "yellow", "shape": "round"}},
+            {"id": 2, "name": "Ulcerin", "dose_per_time": 1.0, "unit": "錠", "appearance": {"color": "white", "shape": "round"}},
+            {"id": 3, "name": "Pseudoephedrin", "dose_per_time": 0.5, "unit": "錠", "appearance": {"color": "white", "shape": "round"}},
+        ]
+        img = _make_pill_image([
+            (160, 240, 40, (50, 220, 235)),   # yellow whole
+            (320, 240, 38, (235, 235, 235)),  # white whole
+            (460, 240, 22, (235, 235, 235)),  # white half (smaller area)
+        ])
+        res = verify_pills_against_slot(img, expected)
+        self.assertEqual(res["expected_whole_count"], 2)
+        self.assertEqual(res["expected_half_count"], 1)
+        self.assertEqual(res["expected_count"], 3)
+        self.assertEqual(res["detected_count"], 3)
+        self.assertEqual(res["detected_half_count"], 1)
+        self.assertEqual(res["detected_whole_count"], 2)
+
+        by_color = {p["color"]: p for p in res["detected_pills"]}
+        self.assertEqual(by_color["yellow"]["matched_label"], "Voren 25 mg")
+        self.assertEqual(by_color["yellow"]["match_reason"], "顏色唯一")
+        half_pills = [p for p in res["detected_pills"] if p["is_half_candidate"]]
+        self.assertEqual(len(half_pills), 1)
+        self.assertEqual(half_pills[0]["matched_label"], "Pseudoephedrin")
+
+    def test_cross_slot_identification_on_count_mismatch(self) -> None:
+        expected = [
+            {"id": 1, "name": "Scanol(500mg)", "dose_per_time": 1.0, "unit": "錠", "times_per_day": 3, "timing": "PC", "appearance": {"color": "white", "shape": "round", "size_text": "10.5mm"}},
+            {"id": 2, "name": "Famotidine(20mg)", "dose_per_time": 1.0, "unit": "錠", "times_per_day": 3, "timing": "PC", "appearance": {"color": "white", "shape": "round", "size_text": "6.6mm"}},
+        ]
+        all_active = expected + [
+            {"id": 3, "name": "Mylanta", "dose_per_time": 1.0, "unit": "錠", "times_per_day": 1, "timing": "HS", "appearance": {"color": "white", "shape": "round", "size_text": "13.0mm"}},
+            {"id": 4, "name": "VENA", "dose_per_time": 1.0, "unit": "錠", "times_per_day": 1, "timing": "HS", "appearance": {"color": "yellow", "shape": "round", "size_text": "7.5mm"}},
+        ]
+        img = _make_pill_image([
+            (120, 240, 50, (235, 235, 235)),  # biggest white -> Mylanta [extra]
+            (270, 240, 38, (235, 235, 235)),  # medium white -> Scanol
+            (400, 240, 28, (235, 235, 235)),  # smallest white -> Famotidine
+            (530, 240, 30, (50, 220, 235)),   # yellow -> VENA [extra]
+        ])
+        res = verify_pills_against_slot(img, expected, all_active_meds=all_active)
+        self.assertEqual(res["verdict"], "COUNT_MISMATCH")
+        by_name = {p["matched_label"]: p for p in res["detected_pills"]}
+        self.assertIn("Mylanta", by_name)
+        self.assertIn("VENA", by_name)
+        self.assertIn("Scanol(500mg)", by_name)
+        self.assertIn("Famotidine(20mg)", by_name)
+        self.assertFalse(by_name["Mylanta"]["in_current_slot"])
+        self.assertFalse(by_name["VENA"]["in_current_slot"])
+        self.assertTrue(by_name["Scanol(500mg)"]["in_current_slot"])
+        self.assertTrue(by_name["Famotidine(20mg)"]["in_current_slot"])
+        for p in res["detected_pills"]:
+            self.assertTrue(p.get("crop_base64", "").startswith("data:image/jpeg;base64,"))
+
+    def test_hybrid_yolo_decoder_and_dinov2_tiebreak(self) -> None:
+        from server.vision.pill_detector_onnx import _decode_yolo_output
+        from server.vision.pill_embedder import cosine_similarity, pick_best_dinov2_candidate
+
+        # Synthetic YOLO11 output shape (1, 5, 6): 2 overlapping boxes + 1 separate box + 3 low-conf dummies
+        raw = np.array(
+            [[
+                [320.0, 324.0, 120.0, 50.0, 500.0, 200.0],  # cx
+                [320.0, 322.0, 160.0, 50.0, 400.0, 100.0],  # cy
+                [80.0,  80.0,  60.0,  30.0, 30.0,  30.0],   # w
+                [80.0,  80.0,  60.0,  30.0, 30.0,  30.0],   # h
+                [0.91,  0.75,  0.84,  0.05, 0.05,  0.05],   # class 0 score
+            ]],
+            dtype=np.float32,
+        )
+        dets = _decode_yolo_output(raw, scale=1.0, pad_x=0, pad_y=0, orig_w=640, orig_h=640, conf_thr=0.32, iou_thr=0.45)
+        self.assertEqual(len(dets), 2)
+        self.assertAlmostEqual(dets[0]["confidence"], 0.91, places=2)
+        self.assertEqual(dets[0]["bbox_px"], [280, 280, 360, 360])
+
+        # Cosine similarity & clear-margin DINOv2 tie-breaker
+        self.assertAlmostEqual(cosine_similarity(np.array([1.0, 0.0]), np.array([1.0, 0.0])), 1.0, places=5)
+        sims = {(1, 0): 0.72, (1, 1): 0.61}
+        win_ci, win_sim = pick_best_dinov2_candidate(1, [0, 1], sims, min_sim=0.55, min_margin=0.04)
+        self.assertEqual(win_ci, 0)
+        self.assertAlmostEqual(win_sim, 0.72, places=3)
+        # Too close margin -> abstain cleanly
+        sims_close = {(1, 0): 0.72, (1, 1): 0.70}
+        win_ci2, _ = pick_best_dinov2_candidate(1, [0, 1], sims_close, min_sim=0.55, min_margin=0.04)
+        self.assertIsNone(win_ci2)
+
+    def test_parse_bare_size_mm_and_giant_pill_half_guard(self) -> None:
+        from server.vision.pill_verify import _parse_size_mm
+
+        self.assertEqual(_parse_size_mm("11"), 11.0)
+        self.assertEqual(_parse_size_mm("8.0"), 8.0)
+        self.assertEqual(_parse_size_mm("18.3 mm"), 18.3)
+        self.assertIsNone(_parse_size_mm("123456"))
+
+        # Giant whole pill (r=64) alongside normal whole pills (r=38, r=30) + 1 real half pill (r=20)
+        img = _make_pill_image([
+            (130, 240, 64, (235, 235, 235)),  # giant whole white
+            (280, 240, 38, (235, 235, 235)),  # medium whole white
+            (400, 240, 30, (235, 235, 235)),  # small whole white (must NOT become half!)
+            (510, 240, 20, (50, 220, 235)),   # real half yellow
+        ])
+        expected = [
+            {"id": 1, "name": "BIG", "dose_per_time": 1, "unit": "錠", "appearance": {"color": "white", "shape": "round", "size_text": "13"}},
+            {"id": 2, "name": "MED", "dose_per_time": 1, "unit": "錠", "appearance": {"color": "white", "shape": "round", "size_text": "11"}},
+            {"id": 3, "name": "SML", "dose_per_time": 1, "unit": "錠", "appearance": {"color": "white", "shape": "round", "size_text": "8.0"}},
+            {"id": 4, "name": "HLF", "dose_per_time": 0.5, "unit": "錠", "appearance": {"color": "yellow", "shape": "round", "size_text": "7"}},
+        ]
+        res = verify_pills_against_slot(img, expected)
+        self.assertEqual(res["detected_whole_count"], 3)
+        self.assertEqual(res["detected_half_count"], 1)
+
+
+class TestFastApiV2Integration(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.orig_app_db = None
+        import server.main as sm
+
+        self.sm = sm
+        self.orig_app_db = sm.APP_DB_PATH
+        self.orig_drugs_db = sm.DRUGS_DB_PATH
+        sm.APP_DB_PATH = Path(self.tmp.name) / "app.db"
+        sm.DRUGS_DB_PATH = Path(self.tmp.name) / "drugs.db"
+        ensure_kb_ready(sm.DRUGS_DB_PATH, SEED_KB_PATH)
+        init_app_db(sm.APP_DB_PATH)
+        clear_pair_failures()
+        self.client = TestClient(sm.app)
+
+    def tearDown(self) -> None:
+        self.sm.APP_DB_PATH = self.orig_app_db
+        self.sm.DRUGS_DB_PATH = self.orig_drugs_db
+        self.tmp.cleanup()
+
+    def test_full_flow_allergy_409_pairing_ratelimit_softdelete_and_isolation(self) -> None:
+        # Health endpoint
+        h = self.client.get("/api/v2/health")
+        self.assertEqual(h.status_code, 200)
+        self.assertTrue(h.json()["kb_integrity_ok"])
+
+        # Register elder A
+        reg = self.client.post("/api/v2/auth/device", headers={"X-Device-Id": "elder-a"})
+        self.assertEqual(reg.status_code, 200)
+        sec_a = reg.json()["device_secret"]
+        ha = {"X-Device-Id": "elder-a", "X-Device-Secret": sec_a}
+
+        # Update profile with Penicillin allergy & age 72
+        put_p = self.client.put("/api/v2/profile", headers=ha, json={"elder_name": "測試阿公", "age": 72, "allergies": ["盤尼西林"]})
+        self.assertEqual(put_p.status_code, 200)
+        self.assertEqual(put_p.json()["profile"]["allergies"], ["PENICILLIN"])
+
+        # Save AMOXICILLIN without acknowledgment -> 409 Conflict!
+        rx_body = {
+            "hospital_name": "B診所",
+            "meds": [{"name": "AMOXICILLIN 500", "dose_per_time": 1, "unit": "顆", "times_per_day": 3, "days": 3}],
+        }
+        r409 = self.client.post("/api/v2/prescriptions", headers=ha, json=rx_body)
+        self.assertEqual(r409.status_code, 409)
+
+        # Save with explicit acknowledgment -> 201
+        rx_body["acknowledge_critical_alerts"] = True
+        r201 = self.client.post("/api/v2/prescriptions", headers=ha, json=rx_body)
+        self.assertEqual(r201.status_code, 201)
+        rx_id = r201.json()["prescription_id"]
+
+        # Mark noon taken then soft-delete prescription -> succeeds & preserves adherence row
+        self.client.post("/api/v2/adherence/slot", headers=ha, json={"slot_key": "noon", "status": "TAKEN"})
+        r_del = self.client.delete(f"/api/v2/prescriptions/{rx_id}", headers=ha)
+        self.assertEqual(r_del.status_code, 200)
+
+        # Cross-device isolation: elder B cannot delete elder A's prescription
+        self.assertEqual(self.client.post("/api/v2/auth/device", headers={"X-Device-Id": "elder-b"}).status_code, 200)
+        r_cross = self.client.delete(f"/api/v2/prescriptions/{rx_id}", headers={"X-Device-Id": "elder-b"})
+        self.assertEqual(r_cross.status_code, 404)
+
+        # Pairing code valid & rate limit after 5 failed attempts
+        code_resp = self.client.post("/api/v2/pairing/code", headers=ha)
+        code = code_resp.json()["pairing_code"]
+        for _ in range(5):
+            bad = self.client.post("/api/v2/caregiver/pair", json={"pairing_code": "000000"})
+            self.assertEqual(bad.status_code, 401)
+        self.assertEqual(self.client.post("/api/v2/caregiver/pair", json={"pairing_code": "000000"}).status_code, 429)
+        clear_pair_failures()
+        ok_pair = self.client.post("/api/v2/caregiver/pair", json={"pairing_code": code})
+        self.assertEqual(ok_pair.status_code, 200)
+
+        # Bad upload magic bytes -> 415
+        bad_file = self.client.post(
+            "/api/v2/pills/verify",
+            headers=ha,
+            files={"file": ("not_img.txt", b"hello world not an image", "text/plain")},
+        )
+        self.assertEqual(bad_file.status_code, 415)
+
+        # Legacy v0.2 /history does not leak across devices when header missing
+        self.assertEqual(self.client.get("/history").json(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

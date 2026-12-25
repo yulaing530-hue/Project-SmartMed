@@ -1,0 +1,1158 @@
+from __future__ import annotations
+
+import base64
+import io
+import math
+import re
+from typing import Any
+
+import cv2
+import numpy as np
+from PIL import Image, ImageOps
+
+from server.vision.imprint_vlm import is_vlm_enabled, verify_imprints_with_vlm
+from server.vision.pill_detector_onnx import detect_pills_onnx, has_onnx_detector
+from server.vision.pill_embedder import match_pills_with_dinov2, pick_best_dinov2_candidate
+
+Image.MAX_IMAGE_PIXELS = 40_000_000
+
+# Approximate CIELAB reference centers for common pill colors (OpenCV Lab scale: L 0..255, a 0..255, b 0..255)
+_COLOR_PROTOTYPES_LAB: dict[str, tuple[float, float, float]] = {
+    "white": (225.0, 128.0, 129.0),
+    "yellow": (210.0, 122.0, 185.0),
+    "orange": (175.0, 158.0, 182.0),
+    "pink": (185.0, 162.0, 128.0),
+    "red": (115.0, 182.0, 155.0),
+    "blue": (145.0, 118.0, 92.0),
+    "green": (155.0, 95.0, 148.0),
+    "brown": (110.0, 142.0, 150.0),
+}
+
+COLOR_LABELS_ZH: dict[str, str] = {
+    "white": "白色",
+    "yellow": "黃色",
+    "orange": "橘色",
+    "pink": "粉紅色",
+    "red": "紅色",
+    "blue": "藍色",
+    "green": "綠色",
+    "brown": "棕色",
+    "unknown": "外觀未定",
+}
+
+SHAPE_LABELS_ZH: dict[str, str] = {
+    "round": "圓形",
+    "oval": "橢圓形",
+    "capsule": "長膠囊形",
+    "unknown": "形狀未定",
+}
+
+
+def decode_pill_image(image_bytes: bytes, max_long_edge: int = 1024) -> np.ndarray:
+    with Image.open(io.BytesIO(image_bytes)) as img:
+        img = ImageOps.exif_transpose(img)
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+        w, h = img.size
+        long_edge = max(w, h)
+        if long_edge > max_long_edge:
+            scale = max_long_edge / float(long_edge)
+            img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
+        rgb = np.array(img)
+        return rgb[:, :, ::-1].copy()
+
+
+def _encode_preview_base64(bgr: np.ndarray, max_edge: int = 800, quality: int = 80) -> str:
+    h, w = bgr.shape[:2]
+    scale = min(1.0, max_edge / float(max(w, h)))
+    if scale < 1.0:
+        bgr = cv2.resize(bgr, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    if not ok:
+        return ""
+    return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+
+
+def _classify_color_lab(mean_lab: tuple[float, float, float]) -> str:
+    best_name = "white"
+    best_dist = float("inf")
+    L, a, b = mean_lab
+    chroma = math.hypot(a - 128.0, b - 128.0)
+    # Pale/light-blue pills (e.g., GB half tablet) should classify as blue instead of white
+    if (b < 125.0 and L > 140.0 and a <= 130.0 and (128.0 - b) >= 4.0) or (b < 118.0 and L > 130.0):
+        return "blue"
+    # Neutral low-chroma bright pills are almost always white regardless of slight warm lamp cast
+    if chroma < 14.0 and L > 140.0:
+        return "white"
+    for name, proto in _COLOR_PROTOTYPES_LAB.items():
+        # Weight chroma slightly stronger than luminance to handle shadows
+        d = math.sqrt((0.6 * (L - proto[0])) ** 2 + (1.4 * (a - proto[1])) ** 2 + (1.4 * (b - proto[2])) ** 2)
+        if d < best_dist:
+            best_dist = d
+            best_name = name
+    return best_name
+
+
+def _classify_shape(aspect_ratio: float, circularity: float) -> str:
+    if aspect_ratio >= 1.75:
+        return "capsule"
+    if aspect_ratio >= 1.25 or circularity < 0.78:
+        return "oval"
+    return "round"
+
+
+def _detect_paper_packet_roi(lab: np.ndarray) -> np.ndarray | None:
+    """Detect a bright translucent paper medication packet placed over a dark desk."""
+    h, w = lab.shape[:2]
+    img_area = float(h * w)
+    bw = max(4, w // 14)
+    bh = max(4, h // 14)
+    L = lab[:, :, 0]
+    border_L = np.concatenate([L[:bh, :].ravel(), L[-bh:, :].ravel(), L[:, :bw].ravel(), L[:, -bw:].ravel()])
+    if float(np.median(border_L)) >= 85.0:
+        return None
+
+    bright = (L > 115.0).astype(np.uint8) * 255
+    k = cv2.getStructuringElement(cv2.MORPH_RECT, (9, 9))
+    bright = cv2.morphologyEx(bright, cv2.MORPH_CLOSE, k, iterations=2)
+    bright = cv2.morphologyEx(bright, cv2.MORPH_OPEN, k, iterations=1)
+    cnts, _ = cv2.findContours(bright, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not cnts:
+        return None
+    largest = max(cnts, key=cv2.contourArea)
+    ratio = float(cv2.contourArea(largest)) / img_area
+    if ratio < 0.20 or ratio > 0.92:
+        return None
+
+    roi = np.zeros((h, w), dtype=np.uint8)
+    cv2.drawContours(roi, [largest], -1, 255, thickness=-1)
+    erode_px = max(14, int(min(h, w) * 0.045))
+    ek = cv2.getStructuringElement(cv2.MORPH_RECT, (erode_px * 2 + 1, erode_px * 2 + 1))
+    roi = cv2.erode(roi, ek, iterations=1)
+    if cv2.countNonZero(roi) < img_area * 0.12:
+        return None
+    return roi
+
+
+def _segment_pills_on_paper_packet(bgr: np.ndarray, lab: np.ndarray, roi_mask: np.ndarray) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Dual-cue pill segmentation inside a bright paper packet ROI:
+    - Cue A: chroma distance captures colored pills (yellow, light-blue, pink, orange, etc.)
+    - Cue B: validated Hough circles capture white/neutral round tablets via 3D edge & shadow rim
+    """
+    h, w = bgr.shape[:2]
+    img_area = float(h * w)
+    roi_pixels = lab[roi_mask > 0]
+    bg_med = np.median(roi_pixels, axis=0)
+    bg_a, bg_b = float(bg_med[1]), float(bg_med[2])
+
+    min_area = max(180.0, img_area * 0.0016)
+    max_area = img_area * 0.08
+
+    raw_masks: list[np.ndarray] = []
+    occupied = np.zeros((h, w), dtype=np.uint8)
+
+    # Cue A: Colored pills by chroma distance from local paper packet background
+    ab_dist = np.hypot(lab[:, :, 1] - bg_a, lab[:, :, 2] - bg_b)
+    ab_dist = cv2.GaussianBlur(ab_dist, (5, 5), 0)
+    color_mask = ((ab_dist > 11.5) & (roi_mask > 0)).astype(np.uint8) * 255
+    kc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    color_mask = cv2.morphologyEx(color_mask, cv2.MORPH_OPEN, kc, iterations=1)
+    color_mask = cv2.morphologyEx(color_mask, cv2.MORPH_CLOSE, kc, iterations=2)
+
+    c_cnts, _ = cv2.findContours(color_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    for cnt in c_cnts:
+        area = float(cv2.contourArea(cnt))
+        if area < min_area or area > max_area:
+            continue
+        pm = np.zeros((h, w), dtype=np.uint8)
+        cv2.drawContours(pm, [cnt], -1, 255, thickness=-1)
+        raw_masks.append(pm)
+        occupied = cv2.bitwise_or(occupied, cv2.dilate(pm, kc, iterations=4))
+
+    # Cue B: White/neutral round tablets via CLAHE grayscale + HoughCircles + strict rim/shadow validation
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8))
+    gray_eq = clahe.apply(gray)
+    gray_blur = cv2.GaussianBlur(gray_eq, (7, 7), 1.5)
+
+    gx = cv2.Scharr(gray, cv2.CV_32F, 1, 0)
+    gy = cv2.Scharr(gray, cv2.CV_32F, 0, 1)
+    grad = cv2.magnitude(gx, gy)
+    grad_thr = max(48.0, float(np.percentile(grad[roi_mask > 0], 93)))
+
+    min_r = max(18, int(min(h, w) * 0.036))
+    max_r = max(min_r + 12, int(min(h, w) * 0.13))
+    circles = cv2.HoughCircles(
+        gray_blur,
+        cv2.HOUGH_GRADIENT,
+        dp=1.2,
+        minDist=int(min_r * 2.2),
+        param1=80,
+        param2=32,
+        minRadius=min_r,
+        maxRadius=max_r,
+    )
+    white_candidates: list[tuple[float, int, int, int]] = []
+    if circles is not None:
+        for cx_f, cy_f, r_f in circles[0]:
+            cx, cy, r = int(round(cx_f)), int(round(cy_f)), int(round(r_f))
+            if cx - r < 2 or cy - r < 2 or cx + r >= w - 2 or cy + r >= h - 2:
+                continue
+            ring_angles = np.linspace(0, 2 * math.pi, 48, endpoint=False)
+            rx = np.clip(np.round(cx + r * np.cos(ring_angles)).astype(int), 0, w - 1)
+            ry = np.clip(np.round(cy + r * np.sin(ring_angles)).astype(int), 0, h - 1)
+            if float(np.mean(roi_mask[ry, rx] > 0)) < 0.88:
+                continue
+
+            # Reject circles overlapping ANY already-detected colored pill (not just center!)
+            cand_mask = np.zeros((h, w), dtype=np.uint8)
+            cv2.circle(cand_mask, (cx, cy), r, 255, thickness=-1)
+            overlap_px = int(cv2.countNonZero(cv2.bitwise_and(cand_mask, occupied)))
+            if overlap_px > 0.08 * math.pi * r * r:
+                continue
+
+            # Sample gradient in a thin +/-3px band around radius r
+            max_ring_grad = []
+            for dr in (-3, -1, 0, 1, 3):
+                rr = r + dr
+                gx_pts = np.clip(np.round(cx + rr * np.cos(ring_angles)).astype(int), 0, w - 1)
+                gy_pts = np.clip(np.round(cy + rr * np.sin(ring_angles)).astype(int), 0, h - 1)
+                max_ring_grad.append(grad[gy_pts, gx_pts])
+            ring_best = np.max(np.stack(max_ring_grad, axis=0), axis=0)
+            edge_support = float(np.mean(ring_best > grad_thr))
+            mean_ring_grad = float(np.mean(ring_best))
+
+            # Compare interior brightness against immediate outside ring (real white tablets are brighter than shadow/paper)
+            inner_mask = np.zeros((h, w), dtype=np.uint8)
+            cv2.circle(inner_mask, (cx, cy), max(4, int(r * 0.72)), 255, thickness=-1)
+            outer_mask = np.zeros((h, w), dtype=np.uint8)
+            cv2.circle(outer_mask, (cx, cy), min(max(w, h), int(r * 1.32)), 255, thickness=-1)
+            outer_mask = cv2.bitwise_and(cv2.subtract(outer_mask, cv2.dilate(cand_mask, kc, iterations=1)), roi_mask)
+
+            in_L = lab[:, :, 0][inner_mask > 0]
+            out_L = lab[:, :, 0][outer_mask > 0]
+            if len(out_L) < 20:
+                continue
+            in_std = float(np.std(in_L))
+            in_med = float(np.median(in_L))
+            contrast_vs_paper = in_med - float(np.median(out_L))
+
+            # Real white tablets on packet: bright (>205), smooth (std < 22), brighter than surrounding paper (>22), sharp rim
+            if in_med < 200.0 or in_std > 22.0 or contrast_vs_paper < 22.0:
+                continue
+            if edge_support < 0.50 or mean_ring_grad < 85.0:
+                continue
+            score = edge_support * 100.0 + contrast_vs_paper * 1.5 - in_std
+            white_candidates.append((score, cx, cy, r))
+
+    # Greedy non-overlapping selection of validated white circles
+    white_candidates.sort(reverse=True, key=lambda x: x[0])
+    chosen_circles: list[tuple[int, int, int]] = []
+    for _, cx, cy, r in white_candidates:
+        if any(math.hypot(cx - ox, cy - oy) < 0.85 * (r + orad) for ox, oy, orad in chosen_circles):
+            continue
+        chosen_circles.append((cx, cy, r))
+        pm = np.zeros((h, w), dtype=np.uint8)
+        cv2.circle(pm, (cx, cy), r, 255, thickness=-1)
+        raw_masks.append(pm)
+
+    pills: list[dict[str, Any]] = []
+    ab_shift = np.array([0.0, 0.0], dtype=np.float32)
+    if np.linalg.norm(bg_med[1:] - 128.0) < 12.0:
+        ab_shift = (bg_med[1:] - 128.0) * 0.5
+
+    for idx, pm in enumerate(raw_masks, start=1):
+        cnts, _ = cv2.findContours(pm, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not cnts:
+            continue
+        cnt = max(cnts, key=cv2.contourArea)
+        area = float(cv2.contourArea(cnt))
+        peri = max(1.0, float(cv2.arcLength(cnt, True)))
+        circularity = float(4.0 * math.pi * area / (peri * peri))
+        rect = cv2.minAreaRect(cnt)
+        rw, rh = rect[1]
+        aspect = float(max(rw, rh) / max(1.0, min(rw, rh)))
+        x, y, bw_box, bh_box = cv2.boundingRect(cnt)
+
+        ek = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        interior = cv2.erode(pm, ek, iterations=2)
+        if cv2.countNonZero(interior) < 20:
+            interior = pm
+        px = lab[interior > 0]
+        good = px[(px[:, 0] < 248) & (px[:, 0] > 35)]
+        if len(good) >= 20:
+            px = good
+        mean_L = float(np.median(px[:, 0]))
+        mean_a = float(np.clip(np.median(px[:, 1]) - ab_shift[0], 0, 255))
+        mean_b = float(np.clip(np.median(px[:, 2]) - ab_shift[1], 0, 255))
+        color = _classify_color_lab((mean_L, mean_a, mean_b))
+        shape = _classify_shape(aspect, circularity)
+
+        pills.append(
+            {
+                "index": idx,
+                "bbox_px": [int(x), int(y), int(x + bw_box), int(y + bh_box)],
+                "bbox_norm": [
+                    round(x / w, 4),
+                    round(y / h, 4),
+                    round((x + bw_box) / w, 4),
+                    round((y + bh_box) / h, 4),
+                ],
+                "color": color,
+                "color_zh": COLOR_LABELS_ZH.get(color, color),
+                "shape": shape,
+                "shape_zh": SHAPE_LABELS_ZH.get(shape, shape),
+                "lab": [round(mean_L, 1), round(mean_a, 1), round(mean_b, 1)],
+                "aspect_ratio": round(aspect, 2),
+                "rel_area": round(area / img_area, 5),
+            }
+        )
+
+    pills.sort(key=lambda p: (round(p["bbox_norm"][1] * 4), p["bbox_norm"][0]))
+    for i, p in enumerate(pills, start=1):
+        p["index"] = i
+
+    meta = {
+        "width": w,
+        "height": h,
+        "bg_std": round(float(np.mean(np.std(roi_pixels, axis=0))), 1),
+        "cluttered_background": False,
+        "mode": "paper_packet",
+    }
+    return pills, meta
+
+
+def _crop_pill_jpeg(bgr: np.ndarray, bbox_px: list[int], pad_ratio: float = 0.22, out_size: int = 160) -> bytes:
+    h, w = bgr.shape[:2]
+    x1, y1, x2, y2 = bbox_px
+    bw = max(1, x2 - x1)
+    bh = max(1, y2 - y1)
+    pad = int(round(max(bw, bh) * pad_ratio))
+    cx = (x1 + x2) // 2
+    cy = (y1 + y2) // 2
+    half = max(bw, bh) // 2 + pad
+    sx1 = max(0, cx - half)
+    sy1 = max(0, cy - half)
+    sx2 = min(w, cx + half)
+    sy2 = min(h, cy + half)
+    crop = bgr[sy1:sy2, sx1:sx2]
+    if crop.size == 0:
+        return b""
+    ch, cw = crop.shape[:2]
+    side = max(ch, cw)
+    if ch != cw:
+        pad_top = (side - ch) // 2
+        pad_bot = side - ch - pad_top
+        pad_left = (side - cw) // 2
+        pad_right = side - cw - pad_left
+        crop = cv2.copyMakeBorder(crop, pad_top, pad_bot, pad_left, pad_right, cv2.BORDER_REPLICATE)
+    if side != out_size:
+        interp = cv2.INTER_AREA if side > out_size else cv2.INTER_CUBIC
+        crop = cv2.resize(crop, (out_size, out_size), interpolation=interp)
+    ok, buf = cv2.imencode(".jpg", crop, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+    return buf.tobytes() if ok else b""
+
+
+def _crop_pill_base64(bgr: np.ndarray, bbox_px: list[int], pad_ratio: float = 0.22, out_size: int = 160) -> str:
+    data = _crop_pill_jpeg(bgr, bbox_px, pad_ratio=pad_ratio, out_size=out_size)
+    if not data:
+        return ""
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")
+
+
+def _segment_pills(bgr: np.ndarray) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Stage 1 pill detection: YOLO11 ONNX if present, else CIELAB paper-packet / Watershed OpenCV."""
+    if has_onnx_detector():
+        onnx_res = detect_pills_onnx(
+            bgr,
+            classify_color=_classify_color_lab,
+            classify_shape=_classify_shape,
+            color_labels_zh=COLOR_LABELS_ZH,
+            shape_labels_zh=SHAPE_LABELS_ZH,
+        )
+        if onnx_res is not None:
+            return onnx_res
+
+    h, w = bgr.shape[:2]
+    img_area = float(h * w)
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+
+    # Check if pills are placed on a white translucent paper medication packet over a dark desk
+    packet_roi = _detect_paper_packet_roi(lab)
+    if packet_roi is not None:
+        return _segment_pills_on_paper_packet(bgr, lab, packet_roi)
+
+    # Illumination normalization on L channel (smooth away diagonal desk lamp shadows)
+    ksize = max(31, (min(h, w) // 5) | 1)
+    bg_L = cv2.GaussianBlur(lab[:, :, 0], (ksize, ksize), 0)
+    bg_L_safe = np.maximum(bg_L, 20.0)
+    bg_border_med_L = float(np.median(np.concatenate([lab[: max(4, h // 10), :, 0].ravel(), lab[-max(4, h // 10) :, :, 0].ravel()])))
+    norm_L = np.clip((lab[:, :, 0] / bg_L_safe) * bg_border_med_L, 0, 255)
+    lab_norm = lab.copy()
+    lab_norm[:, :, 0] = norm_L
+
+    # Border background median color for Delta-E foreground mask
+    bw = max(4, w // 12)
+    bh = max(4, h // 12)
+    border_pixels = np.concatenate(
+        [
+            lab_norm[:bh, :, :].reshape(-1, 3),
+            lab_norm[-bh:, :, :].reshape(-1, 3),
+            lab_norm[:, :bw, :].reshape(-1, 3),
+            lab_norm[:, -bw:, :].reshape(-1, 3),
+        ],
+        axis=0,
+    )
+    bg_med = np.median(border_pixels, axis=0)
+    bg_std = float(np.mean(np.std(border_pixels, axis=0)))
+
+    # If background itself is wildly textured/cluttered, flag low confidence!
+    cluttered = bg_std > 34.0
+
+    delta_e = np.linalg.norm(lab_norm - bg_med, axis=2)
+    delta_thr = max(18.0, min(42.0, 14.0 + bg_std * 0.9))
+    mask_color = (delta_e > delta_thr).astype(np.uint8) * 255
+
+    # Edge assist (helps white pills on white paper)
+    gray = norm_L.astype(np.uint8)
+    grad_x = cv2.Scharr(gray, cv2.CV_32F, 1, 0)
+    grad_y = cv2.Scharr(gray, cv2.CV_32F, 0, 1)
+    grad = cv2.magnitude(grad_x, grad_y)
+    grad_thr = max(35.0, float(np.percentile(grad, 94)))
+    edge_mask = (grad > grad_thr).astype(np.uint8) * 255
+
+    combined = cv2.bitwise_or(mask_color, edge_mask)
+    k_small = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    combined = cv2.morphologyEx(combined, cv2.MORPH_CLOSE, k_small, iterations=2)
+    combined = cv2.morphologyEx(combined, cv2.MORPH_OPEN, k_small, iterations=1)
+
+    # Fill holes inside solid pill masks
+    flood = combined.copy()
+    ff_mask = np.zeros((h + 2, w + 2), np.uint8)
+    cv2.floodFill(flood, ff_mask, (0, 0), 255)
+    holes = cv2.bitwise_not(flood)
+    filled = cv2.bitwise_or(combined, holes)
+
+    min_area = max(120.0, img_area * 0.0018)
+    max_area = img_area * 0.35
+
+    contours, _ = cv2.findContours(filled, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    raw_masks: list[np.ndarray] = []
+
+    for cnt in contours:
+        area = cv2.contourArea(cnt)
+        if area < min_area or area > max_area:
+            continue
+        hull = cv2.convexHull(cnt)
+        hull_area = max(1.0, cv2.contourArea(hull))
+        solidity = area / hull_area
+
+        blob_mask = np.zeros((h, w), dtype=np.uint8)
+        cv2.drawContours(blob_mask, [cnt], -1, 255, thickness=-1)
+
+        # Touching-pill separation via distanceTransform + local maxima (pure OpenCV dilate, no scipy!)
+        if solidity < 0.88:
+            dist = cv2.distanceTransform(blob_mask, cv2.DIST_L2, 5)
+            dmax = float(dist.max())
+            if dmax > 6.0:
+                peak_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(11, int(dmax * 0.9) | 1), max(11, int(dmax * 0.9) | 1)))
+                dilated = cv2.dilate(dist, peak_kernel)
+                peaks = ((dist == dilated) & (dist >= 0.42 * dmax)).astype(np.uint8) * 255
+                n_labels, markers = cv2.connectedComponents(peaks)
+                if n_labels > 2:
+                    sure_bg = cv2.dilate(blob_mask, k_small, iterations=2)
+                    unknown = cv2.subtract(sure_bg, peaks)
+                    markers = markers + 1
+                    markers[unknown == 255] = 0
+                    ws_img = cv2.cvtColor(cv2.bitwise_and(bgr, bgr, mask=sure_bg), cv2.COLOR_BGR2RGB)
+                    ws_markers = cv2.watershed(ws_img, markers)
+                    split_added = 0
+                    for lbl in range(2, n_labels + 1):
+                        sub = (ws_markers == lbl).astype(np.uint8) * 255
+                        if float(cv2.countNonZero(sub)) >= min_area:
+                            raw_masks.append(sub)
+                            split_added += 1
+                    if split_added >= 2:
+                        continue
+        raw_masks.append(blob_mask)
+
+    pills: list[dict[str, Any]] = []
+    # White balance drift compensation from background a/b if background looks neutral
+    ab_shift = np.array([0.0, 0.0], dtype=np.float32)
+    if np.linalg.norm(bg_med[1:] - 128.0) < 12.0:
+        ab_shift = bg_med[1:] - 128.0
+
+    for idx, pm in enumerate(raw_masks, start=1):
+        cnts, _ = cv2.findContours(pm, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not cnts:
+            continue
+        cnt = max(cnts, key=cv2.contourArea)
+        area = float(cv2.contourArea(cnt))
+        if area < min_area:
+            continue
+        peri = max(1.0, float(cv2.arcLength(cnt, True)))
+        circularity = float(4.0 * math.pi * area / (peri * peri))
+        rect = cv2.minAreaRect(cnt)
+        rw, rh = rect[1]
+        minor = max(1.0, min(rw, rh))
+        major = max(rw, rh)
+        aspect = float(major / minor)
+
+        x, y, bw_box, bh_box = cv2.boundingRect(cnt)
+
+        # Erode mask inward to avoid background bleed & specular glare removal
+        erode_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        interior = cv2.erode(pm, erode_k, iterations=2)
+        if cv2.countNonZero(interior) < 20:
+            interior = pm
+        px = lab[interior > 0]
+        # Drop extreme glare (L > 246) and deep shadow (L < 30) when enough pixels remain
+        good = px[(px[:, 0] < 246) & (px[:, 0] > 30)]
+        if len(good) >= 20:
+            px = good
+        mean_L = float(np.median(px[:, 0]))
+        mean_a = float(np.clip(np.median(px[:, 1]) - ab_shift[0], 0, 255))
+        mean_b = float(np.clip(np.median(px[:, 2]) - ab_shift[1], 0, 255))
+        color = _classify_color_lab((mean_L, mean_a, mean_b))
+        shape = _classify_shape(aspect, circularity)
+
+        pills.append(
+            {
+                "index": idx,
+                "bbox_px": [int(x), int(y), int(x + bw_box), int(y + bh_box)],
+                "bbox_norm": [
+                    round(x / w, 4),
+                    round(y / h, 4),
+                    round((x + bw_box) / w, 4),
+                    round((y + bh_box) / h, 4),
+                ],
+                "color": color,
+                "color_zh": COLOR_LABELS_ZH.get(color, color),
+                "shape": shape,
+                "shape_zh": SHAPE_LABELS_ZH.get(shape, shape),
+                "lab": [round(mean_L, 1), round(mean_a, 1), round(mean_b, 1)],
+                "aspect_ratio": round(aspect, 2),
+                "rel_area": round(area / img_area, 5),
+            }
+        )
+
+    # Sort left-to-right, top-to-bottom for deterministic numbering
+    pills.sort(key=lambda p: (round(p["bbox_norm"][1] * 4), p["bbox_norm"][0]))
+    for i, p in enumerate(pills, start=1):
+        p["index"] = i
+
+    meta = {
+        "width": w,
+        "height": h,
+        "bg_std": round(bg_std, 1),
+        "cluttered_background": cluttered,
+    }
+    return pills, meta
+
+
+def _parse_size_mm(size_text: str) -> float | None:
+    if not size_text:
+        return None
+    s = str(size_text).strip()
+    m = re.search(r"(\d+(?:\.\d+)?)\s*mm", s, re.IGNORECASE)
+    if m:
+        return float(m.group(1))
+    m2 = re.search(r"(?<![A-Za-z\d])(\d+(?:\.\d+)?)(?![A-Za-z\d])", s)
+    if m2:
+        val = float(m2.group(1))
+        if 2.0 <= val <= 35.0:
+            return val
+    return None
+
+
+def _med_slot_label_zh(m: dict[str, Any]) -> str:
+    if m.get("is_prn") or m.get("timing") == "PRN":
+        return "必要時"
+    if m.get("timing") == "HS" or int(m.get("times_per_day") or 0) == 1:
+        return "睡前藥"
+    if int(m.get("times_per_day") or 0) == 2:
+        return "早晚藥"
+    return "三餐藥"
+
+
+def _short_ascii_label(name: str, max_len: int = 12) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9+]", "", (name or "").split("(")[0].split(" ")[0])
+    if not cleaned:
+        cleaned = re.sub(r"[^A-Za-z0-9]", "", name or "")
+    return cleaned[:max_len]
+
+
+def _draw_annotations(bgr: np.ndarray, pills: list[dict[str, Any]], verdict: str) -> np.ndarray:
+    canvas = bgr.copy()
+    h, w = canvas.shape[:2]
+    # Pass 1: draw all bounding boxes first so text badges never get covered by neighboring boxes
+    for p in pills:
+        x1, y1, x2, y2 = p["bbox_px"]
+        in_slot = p.get("in_current_slot", True)
+        if verdict == "LOW_CONFIDENCE_RETRY":
+            box_color = (9, 119, 217)
+        elif in_slot is False:
+            box_color = (30, 30, 200)
+        else:
+            box_color = (61, 122, 27)
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), box_color, 3)
+
+    # Pass 2: draw compact non-overlapping badges (try top-left, then bottom-left, then shift left)
+    placed_rects: list[tuple[int, int, int, int]] = []
+
+    def _overlaps(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+        return not (a[2] <= b[0] or a[0] >= b[2] or a[3] <= b[1] or a[1] >= b[3])
+
+    for p in pills:
+        x1, y1, x2, y2 = p["bbox_px"]
+        in_slot = p.get("in_current_slot", True)
+        if verdict == "LOW_CONFIDENCE_RETRY":
+            box_color = (9, 119, 217)
+        elif in_slot is False:
+            box_color = (30, 30, 200)
+        else:
+            box_color = (61, 122, 27)
+
+        short_name = _short_ascii_label(p.get("matched_label") or "")
+        parts = [f"#{p['index']}"]
+        if short_name:
+            parts.append(short_name)
+        if p.get("is_half_candidate"):
+            parts.append("(1/2)")
+        if in_slot is False and short_name:
+            parts.append("[X]")
+        label = " ".join(parts)
+
+        font_scale = 0.48
+        thickness = 1
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, font_scale, thickness)
+        bw, bh = tw + 10, th + 10
+
+        # Candidate anchor positions: above-left, below-left, above-right-aligned, below-right-aligned
+        cands = [
+            (x1, y1 - bh - 2),
+            (x1, y2 + 2),
+            (x2 - bw, y1 - bh - 2),
+            (x2 - bw, y2 + 2),
+        ]
+        chosen = None
+        for cx, cy in cands:
+            rx1 = max(2, min(cx, w - bw - 2))
+            ry1 = max(2, min(cy, h - bh - 2))
+            rect = (rx1, ry1, rx1 + bw, ry1 + bh)
+            if not any(_overlaps(rect, pr) for pr in placed_rects):
+                # Also prefer not colliding with OTHER pills' bounding boxes
+                other_hit = any(
+                    op is not p and _overlaps(rect, tuple(op["bbox_px"]))
+                    for op in pills
+                )
+                if not other_hit:
+                    chosen = rect
+                    break
+                if chosen is None:
+                    chosen = rect
+        if chosen is None:
+            rx1 = max(2, min(x1, w - bw - 2))
+            ry1 = max(2, min(y1 - bh - 2, h - bh - 2))
+            chosen = (rx1, ry1, rx1 + bw, ry1 + bh)
+
+        placed_rects.append(chosen)
+        bx1, by1, bx2, by2 = chosen
+        cv2.rectangle(canvas, (bx1, by1), (bx2, by2), box_color, -1)
+        cv2.putText(canvas, label, (bx1 + 5, by2 - 5), cv2.FONT_HERSHEY_SIMPLEX, font_scale, (255, 255, 255), thickness, cv2.LINE_AA)
+    return canvas
+
+
+def pill_fingerprint_distance(fp_a: dict[str, Any], fp_b: dict[str, Any]) -> float:
+    """Compute perceptual distance between two pill fingerprints (lower = more visually similar)."""
+    la = np.asarray(fp_a.get("lab", [200, 128, 128]), dtype=np.float32)
+    lb = np.asarray(fp_b.get("lab", [200, 128, 128]), dtype=np.float32)
+    color_dist = float(np.linalg.norm((la - lb) * np.array([0.7, 1.3, 1.3])))
+    aspect_diff = abs(float(fp_a.get("aspect_ratio", 1.0)) - float(fp_b.get("aspect_ratio", 1.0))) * 25.0
+    shape_pen = 0.0 if fp_a.get("shape") == fp_b.get("shape") else 18.0
+    return round(color_dist + aspect_diff + shape_pen, 2)
+
+
+def extract_reference_pill(image_bytes: bytes) -> dict[str, Any]:
+    """One-Shot personal reference pill enrollment from a single-pill photo."""
+    bgr = decode_pill_image(image_bytes)
+    pills, meta = _segment_pills(bgr)
+    if not pills:
+        return {
+            "ok": False,
+            "error_zh": "未能偵測到清晰藥丸，請放在深色單色背景（如桌面或深色紙）重新拍攝 1 顆藥丸。",
+            "annotated_preview_base64": _encode_preview_base64(bgr),
+        }
+    # Pick the largest / most central pill as the reference
+    best = max(pills, key=lambda p: p["rel_area"])
+    annotated = _draw_annotations(bgr, [best], "MATCH")
+    # Crop tight thumbnail of the pill
+    x1, y1, x2, y2 = best["bbox_px"]
+    pad = 16
+    crop = bgr[max(0, y1 - pad) : min(meta["height"], y2 + pad), max(0, x1 - pad) : min(meta["width"], x2 + pad)]
+    thumb_b64 = _encode_preview_base64(crop, max_edge=240, quality=85) if crop.size > 0 else ""
+
+    return {
+        "ok": True,
+        "fingerprint": {
+            "color": best["color"],
+            "color_zh": best["color_zh"],
+            "shape": best["shape"],
+            "shape_zh": best["shape_zh"],
+            "lab": best["lab"],
+            "aspect_ratio": best["aspect_ratio"],
+            "rel_area": best["rel_area"],
+            "thumbnail_base64": thumb_b64,
+        },
+        "annotated_preview_base64": _encode_preview_base64(annotated),
+        "warnings": ["偵測到多於 1 顆物體，已自動選取最大顆作為本尊指紋。"] if len(pills) > 1 else [],
+    }
+
+
+def detect_lasa_pairs(meds: list[dict[str, Any]], similarity_threshold: float = 28.0) -> list[dict[str, Any]]:
+    """Detect Look-Alike (LASA) twin pills inside a patient's active medication box."""
+    pairs: list[dict[str, Any]] = []
+    with_fp = []
+    for m in meds:
+        fp = m.get("reference_pill") or m.get("appearance")
+        if not fp:
+            continue
+        if fp.get("color", "unknown") == "unknown" and not fp.get("lab"):
+            continue
+        with_fp.append((m, fp))
+
+    for i in range(len(with_fp)):
+        for j in range(i + 1, len(with_fp)):
+            ma, fa = with_fp[i]
+            mb, fb = with_fp[j]
+            if ma.get("name") == mb.get("name"):
+                continue
+            similar = False
+            dist = None
+            if fa.get("lab") and fb.get("lab"):
+                dist = pill_fingerprint_distance(fa, fb)
+                similar = dist < similarity_threshold
+            else:
+                similar = (
+                    fa.get("color") == fb.get("color")
+                    and fa.get("shape") == fb.get("shape")
+                    and fa.get("color") not in ("unknown", "", None)
+                )
+            if similar:
+                imp_a = fa.get("imprint_1") or ma.get("visual_hint") or "無刻字資料"
+                imp_b = fb.get("imprint_1") or mb.get("visual_hint") or "無刻字資料"
+                pairs.append(
+                    {
+                        "med_a": ma.get("name", ""),
+                        "med_b": mb.get("name", ""),
+                        "shared_desc": f"{COLOR_LABELS_ZH.get(fa.get('color', 'unknown'), '')}{SHAPE_LABELS_ZH.get(fa.get('shape', 'unknown'), '')}",
+                        "distance": dist,
+                        "warning_zh": (
+                            f"外觀雙胞胎 (LASA) 警示：「{ma.get('name')}」與「{mb.get('name')}」外觀極為相似，"
+                            f"純看照片無法完全區分，請勿裸藥混裝，並優先核對正面刻字（{imp_a} vs {imp_b}）！"
+                        ),
+                    }
+                )
+    return pairs
+
+
+def _build_cand(m: dict[str, Any], in_current_slot: bool) -> dict[str, Any]:
+    dose = float(m.get("dose_per_time") or 1.0)
+    if dose <= 0:
+        whole, half = 1, 0
+    else:
+        whole = int(math.floor(dose))
+        half = 1 if (dose - whole) > 1e-3 else 0
+        if whole == 0 and half == 0:
+            whole = 1
+    fp = m.get("reference_pill") or {}
+    app = m.get("appearance") or {}
+    color = fp.get("color") or app.get("color") or "unknown"
+    shape = fp.get("shape") or app.get("shape") or "unknown"
+    size_mm = _parse_size_mm(app.get("size_text", ""))
+    return {
+        "med_id": m.get("id"),
+        "name": m.get("name", ""),
+        "dose_text": f"{dose:g} {m.get('unit') or '份'}",
+        "expected_pieces": whole + half,
+        "whole": whole,
+        "half": half,
+        "is_split": half > 0,
+        "color": color,
+        "color_zh": COLOR_LABELS_ZH.get(color, "外觀未定"),
+        "shape": shape,
+        "shape_zh": SHAPE_LABELS_ZH.get(shape, "形狀未定"),
+        "size_mm": size_mm,
+        "imprint": app.get("imprint_1") or m.get("visual_hint") or "",
+        "ref_image_url": (app.get("image_url") or "").split(",")[0].strip(),
+        "ref_crop_base64": fp.get("thumbnail_base64") or "",
+        "has_personal_ref": bool(fp.get("lab")),
+        "in_current_slot": in_current_slot,
+        "slot_note_zh": "本餐應服" if in_current_slot else f"非本餐（屬{_med_slot_label_zh(m)}）",
+    }
+
+
+def verify_pills_against_slot(
+    image_bytes: bytes,
+    expected_meds: list[dict[str, Any]],
+    all_active_meds: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Closed-Set + Cross-Slot pill identification: count check, drug naming even on mismatch, and LASA/retry guards."""
+    bgr = decode_pill_image(image_bytes)
+
+    if not expected_meds:
+        return {
+            "verdict": "NO_ACTIVE_SLOT",
+            "expected_count": 0,
+            "expected_whole_count": 0,
+            "expected_half_count": 0,
+            "detected_count": 0,
+            "detected_whole_count": 0,
+            "detected_half_count": 0,
+            "expected_pills": [],
+            "detected_pills": [],
+            "lasa_pairs": [],
+            "summary_zh": "目前這個時段沒有排定應服藥品，請確認時段選擇或先掃描藥單入庫。",
+            "tts_script": "目前這個時段沒有排定要吃的藥品。",
+            "annotated_preview_base64": _encode_preview_base64(bgr),
+        }
+
+    slot_cands = [_build_cand(m, True) for m in expected_meds]
+    expected_ids = {m.get("id") for m in expected_meds if m.get("id") is not None}
+    expected_names = {m.get("name", "") for m in expected_meds}
+    extra_cands: list[dict[str, Any]] = []
+    seen_extra_keys: set[Any] = set()
+    for m in (all_active_meds or []):
+        mid = m.get("id")
+        mname = m.get("name", "")
+        if (mid is not None and mid in expected_ids) or (mid is None and mname in expected_names):
+            continue
+        dedup_key = mid if mid is not None else (mname, m.get("timing"), m.get("times_per_day"))
+        if dedup_key in seen_extra_keys:
+            continue
+        seen_extra_keys.add(dedup_key)
+        extra_cands.append(_build_cand(m, False))
+
+    expected_pills = [
+        {
+            "med_id": c["med_id"],
+            "name": c["name"],
+            "dose_text": c["dose_text"],
+            "expected_pieces": c["expected_pieces"],
+            "is_split": c["is_split"],
+            "color": c["color"],
+            "color_zh": c["color_zh"],
+            "shape": c["shape"],
+            "shape_zh": c["shape_zh"],
+            "imprint": c["imprint"],
+            "has_personal_ref": c["has_personal_ref"],
+        }
+        for c in slot_cands
+    ]
+    expected_whole_count = sum(c["whole"] for c in slot_cands)
+    expected_half_count = sum(c["half"] for c in slot_cands)
+    has_split_tablet = expected_half_count > 0
+    expected_count = expected_whole_count + expected_half_count
+
+    lasa_pairs = detect_lasa_pairs(expected_meds)
+    pills, meta = _segment_pills(bgr)
+    detected_count = len(pills)
+
+    # Half-tablet candidate detection based on relative area against expected whole pills
+    for p in pills:
+        p["is_half_candidate"] = False
+    if expected_half_count > 0 and len(pills) >= 2:
+        areas_sorted = sorted((float(p.get("rel_area", 0.0)) for p in pills), reverse=True)
+        whole_slice_len = max(1, len(pills) - expected_half_count)
+        whole_slice = areas_sorted[:whole_slice_len]
+        ref_whole_area = float(np.median(whole_slice))
+        if whole_slice_len >= 3:
+            ref_whole_area = min(ref_whole_area, 1.45 * float(whole_slice[-1]))
+        if ref_whole_area > 0:
+            for p in pills:
+                if float(p.get("rel_area", 0.0)) < 0.65 * ref_whole_area:
+                    p["is_half_candidate"] = True
+
+    detected_half_count = sum(1 for p in pills if p["is_half_candidate"])
+    detected_whole_count = detected_count - detected_half_count
+
+    # Generate per-pill close-up crops + Stage 2 DINOv2 similarity + optional Stage 3 VLM imprint check
+    all_cands = slot_cands + extra_cands
+    crop_bytes_by_idx: dict[int, bytes] = {}
+    for p in pills:
+        raw_jpg = _crop_pill_jpeg(bgr, p["bbox_px"])
+        crop_bytes_by_idx[int(p["index"])] = raw_jpg
+        p["crop_base64"] = ("data:image/jpeg;base64," + base64.b64encode(raw_jpg).decode("ascii")) if raw_jpg else ""
+        p["dinov2_sim"] = None
+        p["imprint_detected"] = None
+        p["ref_image_url"] = ""
+
+    sim_matrix = match_pills_with_dinov2(bgr, pills, all_cands)
+
+    vlm_results: dict[int, dict[str, Any]] = {}
+    if is_vlm_enabled() and pills:
+        vlm_inputs = [(int(p["index"]), crop_bytes_by_idx[int(p["index"])]) for p in pills if crop_bytes_by_idx.get(int(p["index"]))]
+        vlm_results = verify_imprints_with_vlm(vlm_inputs, all_cands)
+
+    # Multi-pass 1-to-1 Cross-Slot + Visual-Feature + Size-Ordered Identification
+    used_cand_indices: set[int] = set()
+    for p in pills:
+        p["matched_label"] = None
+        p["in_current_slot"] = True
+        p["slot_note_zh"] = ""
+        p["possible_names"] = []
+        p["match_reason"] = ""
+
+    def _assign(p: dict[str, Any], ci: int, reason: str, sim_val: float | None = None) -> None:
+        c = all_cands[ci]
+        p["matched_label"] = c["name"]
+        p["in_current_slot"] = c["in_current_slot"]
+        p["slot_note_zh"] = c["slot_note_zh"]
+        p["possible_names"] = [c["name"]]
+        p["match_reason"] = reason
+        p["ref_image_url"] = c.get("ref_image_url") or c.get("ref_crop_base64") or ""
+        if sim_val is not None:
+            p["dinov2_sim"] = round(float(sim_val), 3)
+        elif (int(p["index"]), ci) in sim_matrix:
+            p["dinov2_sim"] = round(float(sim_matrix[(int(p["index"]), ci)]), 3)
+        used_cand_indices.add(ci)
+
+    # Pass 0: High-confidence VLM imprint verification (only when API key is explicitly enabled)
+    if vlm_results:
+        for p in pills:
+            vr = vlm_results.get(int(p["index"]))
+            if not vr:
+                continue
+            if vr.get("imprint"):
+                p["imprint_detected"] = vr["imprint"]
+            m_name = vr.get("matched_candidate")
+            if m_name and float(vr.get("confidence", 0.0)) >= 0.75:
+                for ci, c in enumerate(all_cands):
+                    if ci not in used_cand_indices and c["name"] == m_name:
+                        _assign(p, ci, f"刻字核對相符（{vr['imprint']}）")
+                        break
+
+    # Pass 1: Half-tablet candidates -> split meds (exact color match first, slot_cands before extra_cands)
+    half_pills = [p for p in pills if p["is_half_candidate"] and not p["matched_label"]]
+    for p in half_pills:
+        for pool_in_slot in (True, False):
+            matching_cis = [
+                ci for ci, c in enumerate(all_cands)
+                if ci not in used_cand_indices and c["is_split"] and c["in_current_slot"] == pool_in_slot
+                and c["color"] == p["color"] and c["color"] != "unknown"
+            ]
+            if not matching_cis:
+                continue
+            chosen = matching_cis[0]
+            reason = "半顆＋顏色相符"
+            sim_val = None
+            if len(matching_cis) > 1 and sim_matrix:
+                best_ci, best_sim = pick_best_dinov2_candidate(int(p["index"]), matching_cis, sim_matrix)
+                if best_ci is not None:
+                    chosen = best_ci
+                    sim_val = best_sim
+                    reason = "半顆＋外觀特徵相符"
+            _assign(p, chosen, reason, sim_val=sim_val)
+            break
+    for p in half_pills:
+        if p["matched_label"]:
+            continue
+        for pool_in_slot in (True, False):
+            chosen = None
+            for ci, c in enumerate(all_cands):
+                if ci in used_cand_indices or not c["is_split"] or c["in_current_slot"] != pool_in_slot:
+                    continue
+                chosen = ci
+                break
+            if chosen is not None:
+                _assign(p, chosen, "半顆刪去法推估")
+                break
+
+    # Pass 2: Non-white colored whole pills -> match same-color whole med (DINOv2 tie-break when multiple share color)
+    for p in pills:
+        if p["matched_label"] or p["color"] == "white":
+            continue
+        for pool_in_slot in (True, False):
+            matching_cis = [
+                ci for ci, c in enumerate(all_cands)
+                if ci not in used_cand_indices and c["in_current_slot"] == pool_in_slot
+                and c["color"] == p["color"] and c["color"] != "unknown" and not c["is_split"]
+            ]
+            if not matching_cis:
+                continue
+            chosen = matching_cis[0]
+            sim_val = None
+            if len(matching_cis) > 1 and sim_matrix:
+                best_ci, best_sim = pick_best_dinov2_candidate(int(p["index"]), matching_cis, sim_matrix)
+                if best_ci is not None:
+                    chosen = best_ci
+                    sim_val = best_sim
+                    reason = "外觀特徵比對相符"
+                else:
+                    reason = "依顏色比對"
+            else:
+                reason = "顏色唯一" if sum(1 for x in all_cands if x["color"] == p["color"] and not x["is_split"]) == 1 else "依顏色比對"
+            _assign(p, chosen, reason, sim_val=sim_val)
+            break
+
+    # Pass 3: Same-color whole pills -> DINOv2 high-margin match first, then shape + physical size_mm ordering
+    unmatched_colors = sorted({p["color"] for p in pills if not p["matched_label"]})
+    for col in unmatched_colors:
+        det_group = sorted([p for p in pills if not p["matched_label"] and p["color"] == col], key=lambda x: float(x.get("rel_area", 0.0)), reverse=True)
+        slot_group = [
+            ci for ci, c in enumerate(all_cands)
+            if ci not in used_cand_indices and c["in_current_slot"] and not c["is_split"] and (c["color"] == col or c["color"] == "unknown")
+        ]
+        # Pull extra same-color whole meds from other slots if we detected more pills than current slot expects!
+        pool_indices = list(slot_group)
+        if len(det_group) > len(pool_indices):
+            extra_group = [
+                ci for ci, c in enumerate(all_cands)
+                if ci not in used_cand_indices and not c["in_current_slot"] and not c["is_split"] and (c["color"] == col or c["color"] == "unknown")
+            ]
+            # Prioritize same physical shape (e.g. round Mylanta 13mm over oval Ciprocin 16mm), then size_mm!
+            det_shape = det_group[0].get("shape", "round")
+            extra_group.sort(
+                key=lambda ci: (
+                    1 if all_cands[ci]["shape"] == det_shape else 0,
+                    all_cands[ci]["size_mm"] if all_cands[ci]["size_mm"] is not None else 8.0,
+                ),
+                reverse=True,
+            )
+            needed = len(det_group) - len(pool_indices)
+            pool_indices.extend(extra_group[:needed])
+
+        if not pool_indices:
+            continue
+
+        # Attempt high-confidence DINOv2 embedding matching before falling back to size ordering
+        if sim_matrix and len(pool_indices) > 1:
+            for p in det_group:
+                avail_pool = [ci for ci in pool_indices if ci not in used_cand_indices]
+                if len(avail_pool) < 2:
+                    break
+                best_ci, best_sim = pick_best_dinov2_candidate(int(p["index"]), avail_pool, sim_matrix)
+                if best_ci is not None:
+                    _assign(p, best_ci, "外觀特徵比對相符（建議複核刻字）", sim_val=best_sim)
+
+        rem_det = [p for p in det_group if not p["matched_label"]]
+        rem_pool = [ci for ci in pool_indices if ci not in used_cand_indices]
+        if not rem_det or not rem_pool:
+            continue
+
+        # Pair largest-to-largest by physical size_mm (fallback 8.0mm)
+        rem_pool.sort(key=lambda ci: (all_cands[ci]["size_mm"] if all_cands[ci]["size_mm"] is not None else 8.0), reverse=True)
+        has_size_diff = len({all_cands[ci]["size_mm"] for ci in rem_pool}) > 1
+        for p, ci in zip(rem_det, rem_pool):
+            if len(det_group) == 1 and len(pool_indices) == 1:
+                reason = "顏色唯一"
+            elif has_size_diff:
+                reason = "外觀相似，依大小推估（請對照刻字）"
+            else:
+                reason = "外觀相似（請對照刻字）"
+            _assign(p, ci, reason)
+
+    # Pass 4: Any still-unmatched pill -> match unused candidate by shape & relative size, otherwise flag unknown
+    median_all_area = float(np.median([float(x.get("rel_area", 0.0)) for x in pills])) if pills else 0.0
+    for p in pills:
+        if p["matched_label"]:
+            continue
+        is_smaller = float(p.get("rel_area", 0.0)) <= median_all_area
+        chosen = None
+        for pool_in_slot in (True, False):
+            avail = [
+                ci for ci, c in enumerate(all_cands)
+                if ci not in used_cand_indices and c["in_current_slot"] == pool_in_slot
+            ]
+            if not avail:
+                continue
+            avail.sort(
+                key=lambda ci: (
+                    1 if all_cands[ci]["shape"] == p.get("shape") else 0,
+                    -(all_cands[ci]["size_mm"] if all_cands[ci]["size_mm"] is not None else 9.0)
+                    if is_smaller
+                    else (all_cands[ci]["size_mm"] if all_cands[ci]["size_mm"] is not None else 9.0),
+                ),
+                reverse=True,
+            )
+            chosen = avail[0]
+            break
+        if chosen is not None:
+            _assign(p, chosen, "刪去法推估（請核對藥袋）")
+        else:
+            p["in_current_slot"] = False
+            p["slot_note_zh"] = "未在藥箱清單中（請勿誤服）"
+            p["match_reason"] = "查無對應藥品"
+
+    # Honest abstention when background is too cluttered or 0 pills detected
+    if meta["cluttered_background"] and detected_count != expected_count:
+        verdict = "LOW_CONFIDENCE_RETRY"
+        summary = "背景反光或雜紋過多，無法可靠計算藥丸顆數。請把藥丸分開放在深色單色桌面（或紙張）後重拍。"
+        tts = "光線或背景太複雜，我不敢確定有幾顆藥，請放在深色單色桌面上稍微分開重拍。"
+    elif detected_count == 0:
+        verdict = "COUNT_MISMATCH"
+        summary = f"未偵測到藥丸（本時段應服 {expected_count} 顆）。請確保藥丸與背景有足夠對比並分開擺放。"
+        tts = f"這張照片沒有看到藥丸，本時段應該吃 {expected_count} 顆，請放在深色桌面重拍。"
+    elif detected_count != expected_count:
+        diff = detected_count - expected_count
+        diff_zh = f"多出 {diff} 顆" if diff > 0 else f"少了 {abs(diff)} 顆"
+        extra_names = [p["matched_label"] for p in pills if p.get("in_current_slot") is False and p.get("matched_label")]
+        extra_hint = f"疑混入非本餐藥品：{'、'.join(extra_names)}。" if extra_names else ""
+        verdict = "COUNT_MISMATCH"
+        summary = f"顆數不符！本時段應吃 {expected_count} 顆，但畫面偵測到 {detected_count} 顆（{diff_zh}）。{extra_hint}請重新核對藥袋。"
+        tts = f"注意！這個時段應該吃 {expected_count} 顆，但桌上拍到 {detected_count} 顆，{diff_zh}。{extra_hint}"
+    elif any(p.get("in_current_slot") is False for p in pills):
+        verdict = "COUNT_MISMATCH"
+        extra_names = [p["matched_label"] or f"#{p['index']}" for p in pills if p.get("in_current_slot") is False]
+        summary = f"顆數相符，但疑混入非本餐藥品：{'、'.join(extra_names)}，請重新核對藥袋。"
+        tts = f"注意，雖然顆數一樣，但裡面可能有不是這個時段的藥：{'、'.join(extra_names)}。"
+    elif lasa_pairs:
+        verdict = "LOOKALIKE_CONFIRM_IMPRINT"
+        pair_txt = "、".join(f"{lp['med_a']} 與 {lp['med_b']}" for lp in lasa_pairs[:2])
+        summary = f"顆數相符（{detected_count}/{expected_count} 顆），但藥品 {pair_txt} 外觀極度相似，請特別核對正面刻字後再服用！"
+        tts = f"顆數正確，共 {detected_count} 顆。不過提醒您，裡面有兩顆藥長得非常像，請看清楚刻字或對照藥袋再吃。"
+    else:
+        verdict = "MATCH"
+        split_note = "（含剝半錠劑，請確認半顆尺寸正確）" if has_split_tablet else ""
+        summary = f"核對通過！偵測到 {detected_count} / {expected_count} 顆{split_note}，可搭配下方逐顆清單確認後服藥。"
+        tts = f"太好了，顆數核對相符，總共 {detected_count} 顆。"
+
+    annotated = _draw_annotations(bgr, pills, verdict)
+    return {
+        "verdict": verdict,
+        "expected_count": expected_count,
+        "expected_whole_count": expected_whole_count,
+        "expected_half_count": expected_half_count,
+        "detected_count": detected_count,
+        "detected_whole_count": detected_whole_count,
+        "detected_half_count": detected_half_count,
+        "has_split_tablet": has_split_tablet,
+        "expected_pills": expected_pills,
+        "detected_pills": [
+            {
+                "index": p["index"],
+                "bbox_norm": p["bbox_norm"],
+                "color": p["color"],
+                "color_zh": p["color_zh"],
+                "shape": p["shape"],
+                "shape_zh": p["shape_zh"],
+                "is_half_candidate": p["is_half_candidate"],
+                "matched_label": p["matched_label"],
+                "in_current_slot": p["in_current_slot"],
+                "slot_note_zh": p["slot_note_zh"],
+                "possible_names": p["possible_names"],
+                "match_reason": p["match_reason"],
+                "crop_base64": p.get("crop_base64", ""),
+                "ref_image_url": p.get("ref_image_url", ""),
+                "confidence": p.get("confidence"),
+                "dinov2_sim": p.get("dinov2_sim"),
+                "imprint_detected": p.get("imprint_detected"),
+            }
+            for p in pills
+        ],
+        "lasa_pairs": lasa_pairs,
+        "background_info": meta,
+        "summary_zh": summary,
+        "tts_script": tts,
+        "annotated_preview_base64": _encode_preview_base64(annotated),
+    }

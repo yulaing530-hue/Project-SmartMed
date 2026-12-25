@@ -36,31 +36,36 @@ def base_name(name):
     return name if b in NO_MERGE else b
 
 
-con = sqlite3.connect(find_root() / "data" / "drugs.db")
-con.execute("DROP TABLE IF EXISTS ingredient_base")
-con.execute("CREATE TABLE ingredient_base(name TEXT PRIMARY KEY, base TEXT)")
+def main():
+    con = sqlite3.connect(find_root() / "data" / "drugs.db")
+    con.execute("DROP TABLE IF EXISTS ingredient_base")
+    con.execute("CREATE TABLE ingredient_base(name TEXT PRIMARY KEY, base TEXT)")
 
-groups = defaultdict(list)
-for (name,) in con.execute("SELECT name FROM ingredients").fetchall():
-    b = base_name(name)
-    con.execute("INSERT INTO ingredient_base VALUES (?,?)", (name, b))
-    groups[b].append(name)
-con.commit()
+    groups = defaultdict(list)
+    for (name,) in con.execute("SELECT name FROM ingredients").fetchall():
+        b = base_name(name)
+        con.execute("INSERT INTO ingredient_base VALUES (?,?)", (name, b))
+        groups[b].append(name)
+    con.commit()
 
-merged = {b: v for b, v in groups.items() if len(v) > 1}
-print("成分種類:", sum(len(v) for v in groups.values()), "→ 合併後:", len(groups))
-print("有被合併的群組數:", len(merged))
+    merged = {b: v for b, v in groups.items() if len(v) > 1}
+    print("成分種類:", sum(len(v) for v in groups.values()), "→ 合併後:", len(groups))
+    print("有被合併的群組數:", len(merged))
 
-print("\n收據相關:")
-for key in ["AMOXICILLIN", "DICLOFENAC", "OXOLAMINE", "MEQUITAZINE", "FAMOTIDINE"]:
-    print(" ", key, "->", groups.get(key, "(沒有)"))
+    print("\n收據相關:")
+    for key in ["AMOXICILLIN", "DICLOFENAC", "OXOLAMINE", "MEQUITAZINE", "FAMOTIDINE"]:
+        print(" ", key, "->", groups.get(key, "(沒有)"))
 
-print("\n合併最多的 15 群（請人工檢查有沒有併錯）:")
-for b, v in sorted(merged.items(), key=lambda x: -len(x[1]))[:15]:
-    print(" ", b, "<-", v[:6])
+    print("\n合併最多的 15 群（請人工檢查有沒有併錯）:")
+    for b, v in sorted(merged.items(), key=lambda x: -len(x[1]))[:15]:
+        print(" ", b, "<-", v[:6])
 
-out = find_root() / "data" / "merged_groups.txt"
-with open(out, "w", encoding="utf-8") as f:
-    for b, v in sorted(merged.items()):
-        f.write(f"{b} <- {' | '.join(v)}\n")
-print("\n完整合併清單已存到:", out)    
+    out = find_root() / "data" / "merged_groups.txt"
+    with open(out, "w", encoding="utf-8") as f:
+        for b, v in sorted(merged.items()):
+            f.write(f"{b} <- {' | '.join(v)}\n")
+    print("\n完整合併清單已存到:", out)
+
+
+if __name__ == "__main__":
+    main()

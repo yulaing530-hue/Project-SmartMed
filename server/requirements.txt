@@ -1,5 +1,10 @@
-fastapi
-uvicorn
-python-multipart
-rapidocr
-onnxruntime
+fastapi>=0.135.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.12
+rapidocr>=3.10.0
+onnxruntime>=1.20.0
+opencv-python-headless>=4.10.0
+numpy>=2.0.0
+pillow>=10.4.0
+httpx>=0.27.0
+tzdata>=2024.1
