@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【家屬 Web 與臨床規則】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/web-clinical.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-25 23:20 +08:00 ｜ Git：frank @ 9b179e3
+生成時間：2026-12-25 23:32 +08:00 ｜ Git：main @ 9ecf1f9
 負責範圍：4 層臨床安全規則校對、正式家屬 Web 儀表板改版
 
 ## 1. 本軌道未完成任務（3 項｜已確認完成 0 項）
@@ -18,6 +18,10 @@
   - 驗收：50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s
   - 備註：切勿將個人真實病患個資照片放進 Git。
 
+## 2. 相關 AI 交接紀錄
+- [2026-12-25 23:21 +08:00] yulaing530-hue：[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)
+  - 下一步：請注意與 T-005(Frank) 修改重疊檔案，編輯前先協調。
+
 ## 4. 已鎖定決策（ADR）
 - **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。
 - **ADR-02 Closed-Set 個人藥箱核對＋三階段混合辨識**：不做全台 15,000 選 1，而是依當餐藥單做 K 選 K 核對（YOLO11s ONNX → DINOv2-small → 選配 VLM），低信心誠實拒答。
@@ -27,6 +31,7 @@
 
 ## 5. 必守規則與禁區
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 全組統一以 main 為主幹分支（取消個人常駐分支）；小修改測完可直接推 main，大功能或核心檔案開短分支 PR 測過當天合進 main 並刪除。
 - 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。

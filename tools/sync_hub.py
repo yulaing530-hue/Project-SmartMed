@@ -984,6 +984,44 @@ def pull_state_from_worker(worker_url: str) -> dict[str, Any]:
         raise SystemExit(f"錯誤：無法連線至雲端中樞（{endpoint}）：{exc.reason}") from exc
 
 
+def _parse_commits_input(commits: str | list[Any]) -> list[dict[str, str]]:
+    if isinstance(commits, str):
+        raw_items: list[Any] = [line.strip() for line in commits.splitlines() if line.strip()]
+    else:
+        raw_items = list(commits or [])
+    parsed: list[dict[str, str]] = []
+    for item in raw_items:
+        if isinstance(item, dict):
+            msg = str(item.get("message") or item.get("msg") or "").strip()[:140]
+            if not msg:
+                continue
+            parsed.append(
+                {
+                    "sha": str(item.get("sha") or "").strip()[:12],
+                    "author": str(item.get("author") or "").strip()[:40],
+                    "message": msg,
+                }
+            )
+        else:
+            line = str(item or "").strip()
+            if not line:
+                continue
+            parts = line.split("|")
+            if len(parts) >= 3:
+                parsed.append(
+                    {
+                        "sha": parts[0].strip()[:12],
+                        "author": parts[1].strip()[:40],
+                        "message": "|".join(parts[2:]).strip()[:140],
+                    }
+                )
+            else:
+                parsed.append({"sha": "", "author": "", "message": line[:140]})
+        if len(parsed) >= 5:
+            break
+    return parsed
+
+
 def build_git_event_payload(
     *,
     event_type: str = "push",
@@ -993,9 +1031,12 @@ def build_git_event_payload(
     commit_msg: str = "",
     compare_url: str = "",
     changed_files: str | list[str] = "",
+    diff_stat: str = "",
+    commits: str | list[Any] = "",
     pr_number: str = "",
     pr_action: str = "",
     pr_title: str = "",
+    pr_base: str = "main",
     create_handoff: bool = True,
 ) -> dict[str, Any]:
     if isinstance(changed_files, str):
@@ -1022,9 +1063,12 @@ def build_git_event_payload(
         "commit_msg": str(commit_msg or "").strip()[:200],
         "compare_url": str(compare_url or "").strip()[:500],
         "changed_files": files,
+        "diff_stat": str(diff_stat or "").strip()[:160],
+        "commits": _parse_commits_input(commits),
         "pr_number": str(pr_number or "").strip()[:12],
         "pr_action": str(pr_action or "").strip()[:30],
         "pr_title": str(pr_title or "").strip()[:200],
+        "pr_base": str(pr_base or "main").strip()[:60],
         "create_handoff": bool(create_handoff),
     }
 
@@ -1111,9 +1155,12 @@ def main() -> None:
     parser.add_argument("--commit-msg", default="", help="Commit 訊息摘要")
     parser.add_argument("--compare-url", default="", help="GitHub compare / PR URL")
     parser.add_argument("--changed-files", default="", help="異動檔案清單（以換行或逗號分隔）")
+    parser.add_argument("--diff-stat", default="", help="Git diff --shortstat 摘要")
+    parser.add_argument("--commits", default="", help="Commit 清單（每行 sha|author|message）")
     parser.add_argument("--pr-number", default="", help="Pull Request 編號")
     parser.add_argument("--pr-action", default="", help="Pull Request 動作（opened/reopened/closed/merged）")
     parser.add_argument("--pr-title", default="", help="Pull Request 標題")
+    parser.add_argument("--pr-base", default="main", help="Pull Request 目標分支")
     parser.add_argument("--no-handoff", action="store_true", help="回報 Git 事件時不自動建立交接紀錄")
     args = parser.parse_args()
 
@@ -1126,9 +1173,12 @@ def main() -> None:
             commit_msg=args.commit_msg or _run_git(["log", "-1", "--format=%s"]),
             compare_url=args.compare_url,
             changed_files=args.changed_files,
+            diff_stat=args.diff_stat,
+            commits=args.commits,
             pr_number=args.pr_number,
             pr_action=args.pr_action,
             pr_title=args.pr_title,
+            pr_base=args.pr_base,
             create_handoff=not args.no_handoff,
         )
         post_git_event_to_worker(args.git_event, event_payload)

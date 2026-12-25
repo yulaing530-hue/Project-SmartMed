@@ -10,8 +10,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "smartmed-hub-${{ github.workflow }}-${{ github.ref }}"
@@ -50,11 +48,11 @@ jobs:
             echo "::notice::SMARTMED_HUB_PIN secret is not configured; skipping Cloudflare Hub sync."
           fi
 
-      - name: Sync code snapshot on main/frank or manual dispatch
+      - name: Sync code snapshot on main or manual dispatch
         if: >-
           steps.check_pin.outputs.configured == 'true' &&
           (github.event_name == 'workflow_dispatch' ||
-           (github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'frank')))
+           (github.event_name == 'push' && github.ref_name == 'main'))
         env:
           SMARTMED_HUB_PIN: ${{ secrets.SMARTMED_HUB_PIN }}
         run: |
@@ -76,8 +74,12 @@ jobs:
         run: |
           if [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
             CHANGED_FILES="$(git diff-tree --no-commit-id --name-only -r "$AFTER_SHA" | head -n 30)"
+            DIFF_STAT="$(git show --shortstat --format="" "$AFTER_SHA" | tr -d '\n' | sed 's/^ *//')"
+            COMMITS_LIST="$(git log -n 5 --format="%h|%an|%s" "$AFTER_SHA")"
           else
             CHANGED_FILES="$(git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" | head -n 30)"
+            DIFF_STAT="$(git diff --shortstat "$BEFORE_SHA" "$AFTER_SHA" | tr -d '\n' | sed 's/^ *//')"
+            COMMITS_LIST="$(git log -n 5 --format="%h|%an|%s" "${BEFORE_SHA}..${AFTER_SHA}")"
           fi
           SHORT_SHA="$(git rev-parse --short "$AFTER_SHA")"
           COMMIT_MSG="$(git log -1 --format=%s "$AFTER_SHA")"
@@ -89,7 +91,9 @@ jobs:
             --commit "$SHORT_SHA" \
             --commit-msg "$COMMIT_MSG" \
             --compare-url "$COMPARE_URL" \
-            --changed-files "$CHANGED_FILES"
+            --changed-files "$CHANGED_FILES" \
+            --diff-stat "$DIFF_STAT" \
+            --commits "$COMMITS_LIST"
 
       - name: Report pull request event to Cloudflare Hub
         if: steps.check_pin.outputs.configured == 'true' && github.event_name == 'pull_request'
@@ -101,6 +105,7 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
           ACTOR_NAME: ${{ github.event.sender.login }}
@@ -111,6 +116,8 @@ jobs:
             EFFECTIVE_ACTION="$PR_ACTION"
           fi
           CHANGED_FILES="$(git diff --name-only "$PR_BASE...$PR_HEAD" 2>/dev/null | head -n 30 || true)"
+          DIFF_STAT="$(git diff --shortstat "$PR_BASE...$PR_HEAD" 2>/dev/null | tr -d '\n' | sed 's/^ *//' || true)"
+          COMMITS_LIST="$(git log -n 5 --format="%h|%an|%s" "${PR_BASE}..${PR_HEAD}" 2>/dev/null || true)"
           SHORT_SHA="$(echo "$PR_HEAD" | cut -c1-7)"
           python tools/sync_hub.py \
             --git-event "${HUB_URL}" \
@@ -120,39 +127,9 @@ jobs:
             --commit "$SHORT_SHA" \
             --compare-url "$PR_URL" \
             --changed-files "$CHANGED_FILES" \
+            --diff-stat "$DIFF_STAT" \
+            --commits "$COMMITS_LIST" \
             --pr-number "$PR_NUMBER" \
             --pr-action "$EFFECTIVE_ACTION" \
-            --pr-title "$PR_TITLE"
-
-  deploy-github-pages:
-    name: Deploy Static Backup to GitHub Pages
-    runs-on: ubuntu-latest
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'frank'))
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Regenerate Hub & AI Context files
-        run: |
-          python tools/sync_hub.py --ci --pull "${HUB_URL}" --base-url "${HUB_URL}/" || python tools/sync_hub.py --ci --base-url "${HUB_URL}/"
-
-      - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./hub
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-        with:
-          preview: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+            --pr-title "$PR_TITLE" \
+            --pr-base "$PR_BASE_REF"

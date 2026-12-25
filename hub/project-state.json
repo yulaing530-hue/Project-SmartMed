@@ -1,13 +1,13 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2026-12-25 23:20 +08:00",
+  "generated_at": "2026-12-25 23:32 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
-    "branch": "frank",
-    "commit": "9b179e3",
-    "commit_date": "2026-12-25T23:06:47+08:00",
-    "commit_msg": "feat(hub): upgrade to Hub 2.1 with multi-branch git sync, Discord webhooks, and cloud-first source of truth"
+    "branch": "main",
+    "commit": "9ecf1f9",
+    "commit_date": "2026-12-25T23:20:42+08:00",
+    "commit_msg": "security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
@@ -1730,8 +1730,58 @@
       "notes": "切勿將個人真實病患個資照片放進 Git。"
     }
   ],
-  "handoffs": [],
+  "handoffs": [
+    {
+      "id": 1,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)",
+      "changed_files": [
+        "AGENTS.md",
+        "hub/index.html",
+        "hub/llms-full.txt",
+        "hub/llms-track/ai-vision.txt",
+        "hub/llms-track/android-app.txt",
+        "hub/llms-track/backend-data.txt",
+        "hub/llms-track/web-clinical.txt",
+        "hub/llms.txt",
+        "hub/project-state.json",
+        "hub/sync-prompt.md",
+        "workers/smartmed-hub/src/index.js",
+        "workers/smartmed-hub/test/worker.test.mjs"
+      ],
+      "test_result": "",
+      "next_steps": "請注意與 T-005(Frank) 修改重疊檔案，編輯前先協調。",
+      "blockers": "",
+      "created_at": "2026-12-25 23:21 +08:00"
+    }
+  ],
   "activity_logs": [
+    {
+      "id": 28,
+      "actor": "Frank",
+      "action": "announcement",
+      "target_id": "GIT",
+      "detail": "全組統一改用 main 主幹開發（移除常駐分支 frank），大改動改開短分支 PR 測過即合並刪除",
+      "created_at": "2026-12-25 23:32 +08:00"
+    },
+    {
+      "id": 27,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "frank",
+      "detail": "[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)（12 檔） · ⚠️ 與 T-005 撞檔",
+      "created_at": "2026-12-25 23:21 +08:00"
+    },
+    {
+      "id": 26,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-25 23:21 +08:00"
+    },
     {
       "id": 25,
       "actor": "Hub 2.1 升級",
@@ -2025,7 +2075,7 @@
       "title": "GitHub 專案儲存庫",
       "type": "link",
       "url": "https://github.com/yulaing530-hue/Project-SmartMed",
-      "desc": "原始碼主庫、分支（main / frank）與 GitHub Pages 自動部署來源"
+      "desc": "原始碼主庫、統一主幹分支 `main`（大功能／核心檔案開短分支 PR 測過即合並刪除）"
     },
     {
       "category": "雲端與協作",
@@ -2137,6 +2187,7 @@
   ],
   "ai_rules": [
     "雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。",
+    "全組統一以 main 為主幹分支（取消個人常駐分支）；小修改測完可直接推 main，大功能或核心檔案開短分支 PR 測過當天合進 main 並刪除。",
     "程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。",
     "禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。",
     "禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。",
@@ -2165,7 +2216,7 @@
     "tasks_blocked": 0,
     "tasks_total": 14,
     "tasks_pct": 21,
-    "handoffs_count": 0,
+    "handoffs_count": 1,
     "conflicts_count": 3
   }
 }

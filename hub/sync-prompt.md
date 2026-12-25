@@ -1,6 +1,6 @@
 # 智藥管家 SmartMed 2.0 — 組員 AI 同步 Prompt 範本
 
-> 最後更新：2026-12-25 23:20 +08:00｜分支：`frank` @ `9b179e3`
+> 最後更新：2026-12-25 23:32 +08:00｜分支：`main` @ `9ecf1f9`
 
 ### 全端總覽開工 Prompt
 
@@ -27,6 +27,7 @@
 
 必須遵守的團隊規則：
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 全組統一以 main 為主幹分支（取消個人常駐分支）；小修改測完可直接推 main，大功能或核心檔案開短分支 PR 測過當天合進 main 並刪除。
 - 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
@@ -59,6 +60,7 @@
 
 必須遵守的團隊規則：
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 全組統一以 main 為主幹分支（取消個人常駐分支）；小修改測完可直接推 main，大功能或核心檔案開短分支 PR 測過當天合進 main 並刪除。
 - 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
@@ -86,6 +88,7 @@
 
 必須遵守的團隊規則：
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 全組統一以 main 為主幹分支（取消個人常駐分支）；小修改測完可直接推 main，大功能或核心檔案開短分支 PR 測過當天合進 main 並刪除。
 - 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
@@ -115,6 +118,7 @@
 
 必須遵守的團隊規則：
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 全組統一以 main 為主幹分支（取消個人常駐分支）；小修改測完可直接推 main，大功能或核心檔案開短分支 PR 測過當天合進 main 並刪除。
 - 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
@@ -142,6 +146,7 @@
 
 必須遵守的團隊規則：
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 全組統一以 main 為主幹分支（取消個人常駐分支）；小修改測完可直接推 main，大功能或核心檔案開短分支 PR 測過當天合進 main 並刪除。
 - 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。

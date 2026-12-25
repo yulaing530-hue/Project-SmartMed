@@ -154,10 +154,18 @@ class TestSyncHub(unittest.TestCase):
             commit_msg="update pill verifier",
             compare_url="https://github.com/example/repo/compare/a..b",
             changed_files="./server\\vision\\pill_verify.py\nserver/vision/pill_verify.py,server/main.py",
+            diff_stat="2 files changed, 30 insertions(+), 5 deletions(-)",
+            commits="abc1234|Frank|fix lookup\ndef5678|Teammate B|add unit tests",
+            pr_base="main",
         )
         self.assertEqual(payload["event_type"], "push")
         self.assertEqual(payload["commit"], "abcdef123456")
         self.assertEqual(payload["changed_files"], ["server/vision/pill_verify.py", "server/main.py"])
+        self.assertEqual(payload["diff_stat"], "2 files changed, 30 insertions(+), 5 deletions(-)")
+        self.assertEqual(len(payload["commits"]), 2)
+        self.assertEqual(payload["commits"][0]["sha"], "abc1234")
+        self.assertEqual(payload["commits"][1]["author"], "Teammate B")
+        self.assertEqual(payload["pr_base"], "main")
         self.assertTrue(payload["create_handoff"])
 
 

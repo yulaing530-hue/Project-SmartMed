@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2026-12-25 23:20 +08:00
-Git：frank @ 9b179e3 (feat(hub): upgrade to Hub 2.1 with multi-branch git sync, Discord webhooks, and cloud-first source of truth)
+生成時間：2026-12-25 23:32 +08:00
+Git：main @ 9ecf1f9 (security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1))
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
@@ -18,6 +18,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 
 ## 2. 團隊必守 AI 規則與禁區
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 全組統一以 main 為主幹分支（取消個人常駐分支）；小修改測完可直接推 main，大功能或核心檔案開短分支 PR 測過當天合進 main 並刪除。
 - 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
@@ -33,6 +34,11 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - **ADR-03｜雙層 DDI 規則優先序（零重複告警）**：Tier 1 精選 33 條中文高危規則永遠優先於 Tier 2 DDInter 2.0 63,111 條外源規則。（原因：確保常見高齡慢病交互作用提供可讀藥師建議話術，同時補足冷門交互作用涵蓋率且不重複跳窗。）
 - **ADR-04｜終端 UI 嚴禁暴露工程術語**：所有給長輩與家屬看的 App / Web 介面不得出現模型名、演算法名詞（如 ONNX、YOLO11、DINOv2、SSE、2D OCR）或資料庫欄位。（原因：降低長輩與照顧者理解負擔，只呈現明確單一 CTA、狀態回饋與決策關鍵資訊。）
 - **ADR-05｜server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。（原因：避免組員誤認現有原型為最終設計而綁死 UI 結構。）
+
+## 4. 最近 AI 與組員交接紀錄
+- [2026-12-25 23:21 +08:00] yulaing530-hue（軌道：all）：[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)
+  - 修改檔案：AGENTS.md, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
+  - 下一步：請注意與 T-005(Frank) 修改重疊檔案，編輯前先協調。
 
 ## 5. 檔案重疊碰撞警告
 - [HIGH] `server/vision/pill_detector_onnx.py` → T-004(Frank)、T-009(Frank)、T-010(Frank)
@@ -184,7 +190,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [雲端與協作] 靜態備援網址（Firebase Hosting）：`https://smartmed-team-hub.web.app/` — 純靜態快照備援；需要時可用 python tools/sync_hub.py; firebase deploy --only hosting 更新
 - [雲端與協作] 同步本地掃描指標至 Cloudflare D1（PowerShell）：`$env:SMARTMED_HUB_PIN='<團隊口令>'; python tools/sync_hub.py --push https://smartmed-hub.yoyo-labs.workers.dev` — 不覆蓋雲端已確認任務狀態，僅更新程式碼/API/資料庫指標、新版網頁與補新任務
 - [雲端與協作] 從 Cloudflare D1 拉回雲端最新確認與交接紀錄（PowerShell）：`python tools/sync_hub.py --pull https://smartmed-hub.yoyo-labs.workers.dev` — 免口令拉回雲端已人工確認的任務、新增資源、決策與 AI 交接，同步回本機 JSON 與 AGENTS.md
-- [雲端與協作] GitHub 專案儲存庫：`https://github.com/yulaing530-hue/Project-SmartMed` — 原始碼主庫、分支（main / frank）與 GitHub Pages 自動部署來源
+- [雲端與協作] GitHub 專案儲存庫：`https://github.com/yulaing530-hue/Project-SmartMed` — 原始碼主庫、統一主幹分支 `main`（大功能／核心檔案開短分支 PR 測過即合並刪除）
 - [雲端與協作] Google Drive 模型資料夾（SmartMed_Models）：`https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY` — 不進 Git！下載後放入專案 models/ 目錄：pill_detector_seg.onnx（38.7 MB，預設必載）、pill_embedder.onnx（84.7 MB，預設必載）、pill_detector.onnx（36.2 MB，舊版備援）、best.pt 與各階段 training_metrics JSON；建議直接跑 python tools/download_models.py 一鍵下載並驗 SHA-256。
 - [模型與訓練] 一鍵從 Google Drive 下載並校驗 ONNX 模型（給組員與 AI）：`python tools/download_models.py` — 自動從 Google Drive SmartMed_Models 下載 Stage 2 模型至 models/ 並驗證 SHA-256；加 --check 可離線檢查、--manifest 輸出機器可讀 JSON 清單給 AI 使用、--include-legacy 一併下載舊版 pill_detector.onnx。
 - [模型與訓練] Colab T4 訓練筆記本（YOLO11s）：`https://colab.research.google.com/drive/1f5gUakoIT6hkFYrxg4_EYspU5HAdl_b2` — 已修復解壓縮路徑的 T4 訓練腳本，產出 mAP50=93.2% 權重

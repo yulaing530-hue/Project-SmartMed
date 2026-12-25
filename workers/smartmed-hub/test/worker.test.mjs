@@ -350,7 +350,7 @@ test("dynamic llms.txt, llms-full.txt, per-track llms-track/*.txt, health, and v
 
   const health = await (await req(env, "/api/health")).json();
   assert.equal(health.ok, true);
-  assert.equal(health.server_version, "2.1.1");
+  assert.equal(health.server_version, "2.2.0");
 
   const ver = await (await req(env, "/api/version")).json();
   assert.ok(ver.version.startsWith("v2:"));
@@ -390,7 +390,7 @@ test("MCP 2.0 protocol: GET discovery, initialize, 11 tools, 6 resources, 3 prom
   };
 
   const init = await mcpCall("initialize");
-  assert.equal(init.result.serverInfo.version, "2.1.1");
+  assert.equal(init.result.serverInfo.version, "2.2.0");
   assert.ok(init.result.capabilities.prompts);
 
   const toolsList = await mcpCall("tools/list");
@@ -661,7 +661,7 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
     const badEnv = { ...makeEnv(), DISCORD_WEBHOOK_URL: "https://evil.example.com/api/webhooks/1/2", __AWAIT_WEBHOOK_FOR_TEST: true };
     await seedSnapshot(badEnv);
     const badHealth = await (await req(badEnv, "/api/health")).json();
-    assert.equal(badHealth.server_version, "2.1.1");
+    assert.equal(badHealth.server_version, "2.2.0");
     assert.equal(badHealth.discord_configured, false);
     const badTest = await req(badEnv, "/api/integrations/discord/test", { method: "POST", pin: TEST_PIN });
     assert.equal(badTest.status, 400);
@@ -690,27 +690,33 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
     });
     assert.equal(calls.length, beforeSilent);
 
-    // git_push includes changed files & conflicts in embed
+    // git_push includes rich details: branch/commit, track, diff_stat, commits, files, conflicts, links
     await req(okEnv, "/api/git-event", {
       method: "POST",
       pin: TEST_PIN,
       body: {
         event_type: "push",
         actor: "Frank",
-        branch: "frank",
+        branch: "main",
         commit: "abc9999",
         commit_msg: "update kb",
         compare_url: "https://github.com/example/repo/compare/1..2",
         changed_files: ["server/clinical/kb.py"],
+        diff_stat: "1 file changed, 12 insertions(+), 3 deletions(-)",
+        commits: ["abc9999|Frank|update kb brand lookup"],
       },
     });
     const pushEmbed = calls[calls.length - 1].body.embeds[0];
-    assert.match(pushEmbed.title, /Git 推送/);
+    assert.match(pushEmbed.title, /Git 推送｜main/);
     assert.equal(pushEmbed.url, "https://github.com/example/repo/compare/1..2");
+    assert.ok(pushEmbed.fields.some((f) => f.name.includes("受影響軌道")));
+    assert.ok(pushEmbed.fields.some((f) => f.name.includes("變更規模")));
+    assert.ok(pushEmbed.fields.some((f) => f.name.includes("Commit 清單")));
     assert.ok(pushEmbed.fields.some((f) => f.name.includes("異動檔案")));
     assert.ok(pushEmbed.fields.some((f) => f.name.includes("檔案碰撞提醒")));
+    assert.ok(pushEmbed.fields.some((f) => f.name.includes("快捷連結")));
 
-    // human_confirm sends green embed
+    // human_confirm sends rich green embed with task title, status transition, progress summary
     await req(okEnv, "/api/tasks/T-001/verify", {
       method: "POST",
       pin: TEST_PIN,
@@ -719,6 +725,30 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
     const confirmEmbed = calls[calls.length - 1].body.embeds[0];
     assert.match(confirmEmbed.title, /人工驗收/);
     assert.equal(confirmEmbed.color, 0x16a34a);
+    assert.ok(confirmEmbed.fields.some((f) => f.name === "任務標題"));
+    assert.ok(confirmEmbed.fields.some((f) => f.name === "狀態變更"));
+    assert.ok(confirmEmbed.fields.some((f) => f.name === "全組進度"));
+
+    // post_handoff sends test_result, next_steps, and blockers
+    await req(okEnv, "/api/handoffs", {
+      method: "POST",
+      pin: TEST_PIN,
+      body: {
+        author: "Frank",
+        track: "backend-data",
+        task_id: "T-002",
+        summary: "完成資料庫連線重構與測試",
+        changed_files: ["server/db.py"],
+        test_result: "45/45 OK",
+        next_steps: "請組員確認 Android 端同步",
+        blockers: "待重建 drugs.db",
+      },
+    });
+    const handoffEmbed = calls[calls.length - 1].body.embeds[0];
+    assert.match(handoffEmbed.title, /交接紀錄/);
+    assert.ok(handoffEmbed.fields.some((f) => f.name === "測試結果" && f.value === "45/45 OK"));
+    assert.ok(handoffEmbed.fields.some((f) => f.name === "下一步"));
+    assert.ok(handoffEmbed.fields.some((f) => f.name === "卡點"));
 
     // Test endpoint succeeds
     const testOk = await req(okEnv, "/api/integrations/discord/test", { method: "POST", pin: TEST_PIN, body: { actor: "Frank" } });

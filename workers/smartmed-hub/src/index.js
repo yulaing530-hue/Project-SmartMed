@@ -1,6 +1,14 @@
-const SERVER_VERSION = "2.1.1";
+const SERVER_VERSION = "2.2.0";
 const SESSION_COOKIE_NAME = "smartmed_hub_session";
 const SESSION_TTL_SEC = 7 * 24 * 60 * 60;
+
+const TRACK_LABELS = {
+  "ai-vision": "AI 與辨識核心",
+  "backend-data": "後端 API 與資料庫",
+  "web-clinical": "家屬 Web 與臨床規則",
+  "android-app": "Android 長輩端 App",
+  all: "全專案／跨軌道",
+};
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -373,6 +381,64 @@ function inferTrackFromFiles(files) {
   return "all";
 }
 
+function normalizeCommitsList(input) {
+  let raw = [];
+  if (Array.isArray(input)) {
+    raw = input;
+  } else if (typeof input === "string" && input.trim()) {
+    raw = input.split(/\r?\n/);
+  }
+  const out = [];
+  for (const item of raw) {
+    if (!item) continue;
+    if (typeof item === "string") {
+      const line = item.trim();
+      if (!line) continue;
+      const parts = line.split("|");
+      if (parts.length >= 3) {
+        out.push({
+          sha: parts[0].trim().slice(0, 12),
+          author: parts[1].trim().slice(0, 40),
+          message: parts.slice(2).join("|").trim().slice(0, 140),
+        });
+      } else {
+        out.push({ sha: "", author: "", message: line.slice(0, 140) });
+      }
+    } else if (typeof item === "object") {
+      const msg = String(item.message || item.msg || "").trim().slice(0, 140);
+      if (!msg) continue;
+      out.push({
+        sha: String(item.sha || "").trim().slice(0, 12),
+        author: String(item.author || "").trim().slice(0, 40),
+        message: msg,
+      });
+    }
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
+async function getTaskProgressSummary(env) {
+  try {
+    const row = await env.DB.prepare(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN status = 'done' AND human_verified = 1 THEN 1 ELSE 0 END) AS done,
+              SUM(CASE WHEN status = 'pending_review' THEN 1 ELSE 0 END) AS pending_review,
+              SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress
+       FROM tasks`
+    ).first();
+    const total = Number(row?.total || 0);
+    if (!total) return "";
+    const done = Number(row?.done || 0);
+    const pending = Number(row?.pending_review || 0);
+    const inProg = Number(row?.in_progress || 0);
+    const pct = Math.round((done / total) * 100);
+    return `${done} / ${total} 已人工確認（${pct}%）· ${pending} 項待驗收 · ${inProg} 項進行中`;
+  } catch {
+    return "";
+  }
+}
+
 function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }) {
   const metaMap = {
     human_confirm: { title: "✅ 人工驗收通過", color: 0x16a34a },
@@ -391,26 +457,120 @@ function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }
     add_resource: { title: "🔗 新增共享資源", color: 0x0891b2 },
     delete_resource: { title: "🗑️ 移除共享資源", color: 0x0891b2 },
     sync_snapshot: { title: "🔄 快照已同步", color: 0x0891b2 },
+    announcement: { title: "📢 團隊協作公告", color: 0xd97706 },
     discord_test: { title: "🔔 Discord 通知連線測試", color: 0x16a34a },
   };
   const meta = metaMap[action] || { title: "📣 團隊動態", color: 0x4f46e5 };
   const safeActor = String(actor || "組員").slice(0, 60);
   const safeTarget = String(targetId || "-").slice(0, 80);
   const safeDetail = String(detail || "").slice(0, 900);
-  const fields = [
-    { name: "操作者", value: safeActor, inline: true },
-    { name: "目標", value: `\`${safeTarget}\``, inline: true },
-  ];
-  if (extra && extra.branch) {
-    const commitLabel = extra.commit ? ` @ \`${String(extra.commit).slice(0, 12)}\`` : "";
-    fields.push({ name: "分支", value: `\`${String(extra.branch).slice(0, 80)}\`${commitLabel}`, inline: true });
+  const trackLabel = extra?.track ? (TRACK_LABELS[extra.track] || String(extra.track)) : "";
+  const hubUrl = origin && isSafeHttpUrl(origin) ? origin.replace(/\/$/, "") : "";
+  let title = meta.title;
+  const fields = [];
+
+  if (action === "git_push") {
+    if (extra?.branch) title = `📦 Git 推送｜${String(extra.branch).slice(0, 40)}`;
+    fields.push({ name: "操作者", value: safeActor, inline: true });
+    const branchText = extra?.branch ? `\`${String(extra.branch).slice(0, 80)}\`` : `\`${safeTarget}\``;
+    const commitPart = extra?.commit ? ` @ \`${String(extra.commit).slice(0, 12)}\`` : "";
+    fields.push({ name: "分支 / Commit", value: `${branchText}${commitPart}`, inline: true });
+    if (trackLabel) fields.push({ name: "受影響軌道", value: trackLabel, inline: true });
+    if (extra?.diff_stat) fields.push({ name: "變更規模", value: String(extra.diff_stat).slice(0, 180), inline: false });
+    const commits = Array.isArray(extra?.commits) ? extra.commits : [];
+    if (commits.length) {
+      const lines = commits.slice(0, 5).map((c) => {
+        const sha = c.sha ? `\`${String(c.sha).slice(0, 10)}\` ` : "";
+        const who = c.author ? `（${String(c.author).slice(0, 24)}）` : "";
+        return `• ${sha}${String(c.message || "").slice(0, 110)}${who}`;
+      });
+      fields.push({ name: `Commit 清單（${commits.length}）`, value: lines.join("\n").slice(0, 1024), inline: false });
+    }
+    const changedFiles = Array.isArray(extra?.changed_files) ? extra.changed_files : [];
+    if (changedFiles.length) {
+      const shown = changedFiles.slice(0, 12).map((f) => `\`${String(f).slice(0, 100)}\``);
+      if (changedFiles.length > 12) shown.push(`…等 ${changedFiles.length} 檔`);
+      fields.push({ name: `異動檔案（${changedFiles.length}）`, value: shown.join("\n").slice(0, 1024), inline: false });
+    }
+  } else if (action === "pr_event") {
+    const prState = extra?.pr_action ? `（${String(extra.pr_action).slice(0, 20)}）` : "";
+    title = `🔀 Pull Request ${safeTarget.replace(/^PR\s*/i, "")}${prState}`;
+    fields.push({ name: "操作者", value: safeActor, inline: true });
+    const baseText = extra?.pr_base ? ` → \`${String(extra.pr_base).slice(0, 40)}\`` : "";
+    const branchText = extra?.branch ? `\`${String(extra.branch).slice(0, 50)}\`${baseText}` : `\`${safeTarget}\``;
+    fields.push({ name: "分支方向", value: branchText, inline: true });
+    if (trackLabel) fields.push({ name: "受影響軌道", value: trackLabel, inline: true });
+    if (extra?.diff_stat) fields.push({ name: "變更規模", value: String(extra.diff_stat).slice(0, 180), inline: false });
+    const commits = Array.isArray(extra?.commits) ? extra.commits : [];
+    if (commits.length) {
+      const lines = commits.slice(0, 5).map((c) => {
+        const sha = c.sha ? `\`${String(c.sha).slice(0, 10)}\` ` : "";
+        return `• ${sha}${String(c.message || "").slice(0, 110)}`;
+      });
+      fields.push({ name: `Commit 清單（${commits.length}）`, value: lines.join("\n").slice(0, 1024), inline: false });
+    }
+    const changedFiles = Array.isArray(extra?.changed_files) ? extra.changed_files : [];
+    if (changedFiles.length) {
+      const shown = changedFiles.slice(0, 12).map((f) => `\`${String(f).slice(0, 100)}\``);
+      if (changedFiles.length > 12) shown.push(`…等 ${changedFiles.length} 檔`);
+      fields.push({ name: `異動檔案（${changedFiles.length}）`, value: shown.join("\n").slice(0, 1024), inline: false });
+    }
+  } else if (action === "post_handoff") {
+    fields.push({ name: "交接人", value: safeActor, inline: true });
+    if (trackLabel) fields.push({ name: "軌道", value: trackLabel, inline: true });
+    if (safeTarget && safeTarget !== extra?.track) fields.push({ name: "關聯任務", value: `\`${safeTarget}\``, inline: true });
+    const changedFiles = Array.isArray(extra?.changed_files) ? extra.changed_files : [];
+    if (changedFiles.length) {
+      const shown = changedFiles.slice(0, 12).map((f) => `\`${String(f).slice(0, 100)}\``);
+      if (changedFiles.length > 12) shown.push(`…等 ${changedFiles.length} 檔`);
+      fields.push({ name: `異動檔案（${changedFiles.length}）`, value: shown.join("\n").slice(0, 1024), inline: false });
+    }
+    if (extra?.test_result) fields.push({ name: "測試結果", value: String(extra.test_result).slice(0, 300), inline: true });
+    if (extra?.next_steps) fields.push({ name: "下一步", value: String(extra.next_steps).slice(0, 400), inline: false });
+    if (extra?.blockers) fields.push({ name: "卡點", value: String(extra.blockers).slice(0, 300), inline: false });
+  } else if (
+    action === "human_confirm" || action === "request_changes" || action === "revert_review" ||
+    action === "create_task" || action === "update_task" || action === "claim_task" ||
+    action === "mcp_update" || action === "delete_task"
+  ) {
+    fields.push({ name: "操作者", value: safeActor, inline: true });
+    fields.push({ name: "任務", value: `\`${safeTarget}\``, inline: true });
+    if (extra?.status_transition) fields.push({ name: "狀態變更", value: String(extra.status_transition).slice(0, 120), inline: true });
+    if (extra?.task_title) fields.push({ name: "任務標題", value: String(extra.task_title).slice(0, 200), inline: false });
+    const metaParts = [];
+    if (trackLabel) metaParts.push(trackLabel);
+    if (extra?.priority) metaParts.push(String(extra.priority));
+    if (extra?.owner) metaParts.push(`負責：${String(extra.owner)}`);
+    if (metaParts.length) fields.push({ name: "軌道 / 優先級 / 負責人", value: metaParts.join(" · ").slice(0, 200), inline: false });
+    if (extra?.acceptance) fields.push({ name: "驗收標準", value: String(extra.acceptance).slice(0, 240), inline: false });
+    if (extra?.reason) fields.push({ name: "退回原因", value: String(extra.reason).slice(0, 300), inline: false });
+    else if (extra?.notes) fields.push({ name: "備註", value: String(extra.notes).slice(0, 300), inline: false });
+    const changedFiles = Array.isArray(extra?.changed_files) ? extra.changed_files : [];
+    if (changedFiles.length) {
+      const shown = changedFiles.slice(0, 8).map((f) => `\`${String(f).slice(0, 100)}\``);
+      if (changedFiles.length > 8) shown.push(`…等 ${changedFiles.length} 檔`);
+      fields.push({ name: `相關檔案（${changedFiles.length}）`, value: shown.join("\n").slice(0, 1024), inline: false });
+    }
+    if (extra?.progress_summary) fields.push({ name: "全組進度", value: String(extra.progress_summary).slice(0, 200), inline: false });
+  } else if (action === "add_decision" || action === "delete_decision") {
+    fields.push({ name: "提案 / 操作者", value: safeActor, inline: true });
+    fields.push({ name: "決策編號", value: `\`${safeTarget}\``, inline: true });
+    if (extra?.decision_summary) fields.push({ name: "決策摘要", value: String(extra.decision_summary).slice(0, 400), inline: false });
+    if (extra?.decision_reason) fields.push({ name: "原因", value: String(extra.decision_reason).slice(0, 400), inline: false });
+  } else if (action === "add_resource" || action === "delete_resource") {
+    fields.push({ name: "操作者", value: safeActor, inline: true });
+    fields.push({ name: "分類", value: `\`${safeTarget}\``, inline: true });
+    if (extra?.resource_target) fields.push({ name: "連結 / 指令", value: `\`${String(extra.resource_target).slice(0, 300)}\``, inline: false });
+    if (extra?.resource_desc) fields.push({ name: "說明", value: String(extra.resource_desc).slice(0, 300), inline: false });
+  } else {
+    fields.push({ name: "操作者", value: safeActor, inline: true });
+    fields.push({ name: "目標", value: `\`${safeTarget}\``, inline: true });
+    if (extra?.branch) {
+      const commitLabel = extra.commit ? ` @ \`${String(extra.commit).slice(0, 12)}\`` : "";
+      fields.push({ name: "分支", value: `\`${String(extra.branch).slice(0, 80)}\`${commitLabel}`, inline: true });
+    }
   }
-  const changedFiles = Array.isArray(extra?.changed_files) ? extra.changed_files : [];
-  if (changedFiles.length) {
-    const shown = changedFiles.slice(0, 8).map((f) => `\`${String(f).slice(0, 100)}\``);
-    if (changedFiles.length > 8) shown.push(`…等 ${changedFiles.length} 檔`);
-    fields.push({ name: `異動檔案（${changedFiles.length}）`, value: shown.join("\n").slice(0, 1024), inline: false });
-  }
+
   const conflicts = Array.isArray(extra?.conflicts) ? extra.conflicts : [];
   if (conflicts.length) {
     const lines = conflicts.slice(0, 5).map((c) => {
@@ -420,13 +580,21 @@ function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }
     if (conflicts.length > 5) lines.push(`…等 ${conflicts.length} 個任務`);
     fields.push({ name: "⚠️ 檔案碰撞提醒", value: lines.join("\n").slice(0, 1024), inline: false });
   }
+
+  const links = [];
+  if (extra?.compare_url && isSafeHttpUrl(extra.compare_url)) {
+    links.push(`[檢視 Diff / PR](${extra.compare_url.trim()})`);
+  }
+  if (hubUrl) links.push(`[開啟團隊 Hub](${hubUrl})`);
+  if (links.length) fields.push({ name: "快捷連結", value: links.join(" ｜ "), inline: false });
+
   const embed = {
-    title: meta.title,
+    title,
     description: safeDetail || "（無詳細內容）",
     color: meta.color,
-    fields,
+    fields: fields.slice(0, 25),
     timestamp: new Date().toISOString(),
-    footer: { text: origin ? `SmartMed Hub · ${origin}` : "SmartMed Hub" },
+    footer: { text: hubUrl ? `SmartMed Hub v${SERVER_VERSION} · ${hubUrl}` : `SmartMed Hub v${SERVER_VERSION}` },
   };
   if (extra?.compare_url && isSafeHttpUrl(extra.compare_url)) {
     embed.url = extra.compare_url.trim();
@@ -1553,7 +1721,18 @@ async function handleMcp(request, env, origin, ctx = null) {
       )
         .bind(owner, nextNotes, taipeiNowFull(), taskId)
         .run();
-      await logActivity(env, owner, "claim_task", taskId, `認領任務並切換為進行中`, ctx, { origin });
+      const progressSummary = await getTaskProgressSummary(env);
+      await logActivity(env, owner, "claim_task", taskId, `認領任務並切換為進行中`, ctx, {
+        origin,
+        task_title: existing.title,
+        track: existing.track,
+        priority: existing.priority,
+        owner,
+        status_transition: `${STATUS_LABELS[existing.status] || existing.status} → 進行中`,
+        acceptance: existing.acceptance,
+        changed_files: safeJsonParse(existing.files_json, []),
+        progress_summary: progressSummary,
+      });
       const conflicts = checkRequestedFilesConflicts(safeJsonParse(existing.files_json, []), state.tasks, taskId);
       return jsonRes({
         jsonrpc: "2.0",
@@ -1629,7 +1808,19 @@ async function handleMcp(request, env, origin, ctx = null) {
       )
         .bind(args.status, nextOwner, nextNotes, taipeiNowFull(), taskId)
         .run();
-      await logActivity(env, actor, "mcp_update", taskId, `狀態 → ${STATUS_LABELS[args.status] || args.status}${nextNotes ? `｜${nextNotes}` : ""}`, ctx, { origin });
+      const progressSummary = await getTaskProgressSummary(env);
+      await logActivity(env, actor, "mcp_update", taskId, `狀態 → ${STATUS_LABELS[args.status] || args.status}${nextNotes ? `｜${nextNotes}` : ""}`, ctx, {
+        origin,
+        task_title: existing.title,
+        track: existing.track,
+        priority: existing.priority,
+        owner: nextOwner,
+        status_transition: `${STATUS_LABELS[existing.status] || existing.status} → ${STATUS_LABELS[args.status] || args.status}`,
+        acceptance: existing.acceptance,
+        notes: nextNotes,
+        changed_files: safeJsonParse(existing.files_json, []),
+        progress_summary: progressSummary,
+      });
       return jsonRes({
         jsonrpc: "2.0",
         id,
@@ -1671,7 +1862,14 @@ async function handleMcp(request, env, origin, ctx = null) {
       )
         .bind(author, track, taskId, summary, JSON.stringify(changedFiles), testResult, nextSteps, blockers, now)
         .run();
-      await logActivity(env, author, "post_handoff", taskId || track, `提交交接：${summary.slice(0, 100)}`, ctx, { origin, changed_files: changedFiles });
+      await logActivity(env, author, "post_handoff", taskId || track, summary.slice(0, 500), ctx, {
+        origin,
+        track,
+        changed_files: changedFiles,
+        test_result: testResult,
+        next_steps: nextSteps,
+        blockers,
+      });
       return jsonRes({
         jsonrpc: "2.0",
         id,
@@ -1716,7 +1914,11 @@ async function handleMcp(request, env, origin, ctx = null) {
       )
         .bind(category, title, type, type === "link" ? urlVal : "", type === "link" ? "" : valText, desc, addedBy, now)
         .run();
-      await logActivity(env, addedBy, "add_resource", category, `新增資源：${title}`, ctx, { origin });
+      await logActivity(env, addedBy, "add_resource", category, `新增資源：${title}`, ctx, {
+        origin,
+        resource_target: type === "link" ? urlVal : valText,
+        resource_desc: desc,
+      });
       return jsonRes({
         jsonrpc: "2.0",
         id,
@@ -1904,7 +2106,19 @@ export default {
           )
           .run();
 
-        await logActivity(env, body.actor || "組員", "create_task", newId, `新增任務：${title.slice(0, 80)}`, ctx, { origin: url.origin, changed_files: files });
+        const progressSummary = await getTaskProgressSummary(env);
+        await logActivity(env, body.actor || "組員", "create_task", newId, `新增任務：${title.slice(0, 80)}`, ctx, {
+          origin: url.origin,
+          task_title: title.slice(0, 120),
+          track: rawTrack,
+          priority: pri,
+          owner: String(body.owner || "待認領").trim().slice(0, 40) || "待認領",
+          status_transition: `新增 → ${STATUS_LABELS[safeStatus] || safeStatus}`,
+          acceptance: String(body.acceptance || "").trim().slice(0, 300),
+          notes: String(body.notes || "").trim().slice(0, 400),
+          changed_files: files,
+          progress_summary: progressSummary,
+        });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, id: newId, state }, 201);
       }
@@ -1929,7 +2143,18 @@ export default {
           )
             .bind(reviewer, verifiedAt, now, taskId)
             .run();
-          await logActivity(env, reviewer, "human_confirm", taskId, `人工確認完成（${verifiedAt}）`, ctx, { origin: url.origin });
+          const progressSummary = await getTaskProgressSummary(env);
+          await logActivity(env, reviewer, "human_confirm", taskId, `人工確認完成（${verifiedAt}）`, ctx, {
+            origin: url.origin,
+            task_title: existing.title,
+            track: existing.track,
+            priority: existing.priority,
+            owner: existing.owner,
+            status_transition: `${STATUS_LABELS[existing.status] || existing.status} → 已人工確認完成`,
+            acceptance: existing.acceptance,
+            changed_files: safeJsonParse(existing.files_json, []),
+            progress_summary: progressSummary,
+          });
         } else if (body.action === "request_changes") {
           const reviewer = String(body.reviewer || body.actor || "").trim().slice(0, 40);
           const reason = String(body.reason || "").trim().slice(0, 240);
@@ -1942,7 +2167,19 @@ export default {
           )
             .bind(nextNotes, now, taskId)
             .run();
-          await logActivity(env, reviewer, "request_changes", taskId, `退回修改：${reason}`, ctx, { origin: url.origin });
+          const progressSummary = await getTaskProgressSummary(env);
+          await logActivity(env, reviewer, "request_changes", taskId, `退回修改：${reason}`, ctx, {
+            origin: url.origin,
+            task_title: existing.title,
+            track: existing.track,
+            priority: existing.priority,
+            owner: existing.owner,
+            status_transition: `${STATUS_LABELS[existing.status] || existing.status} → 進行中（退回修改）`,
+            acceptance: existing.acceptance,
+            reason,
+            changed_files: safeJsonParse(existing.files_json, []),
+            progress_summary: progressSummary,
+          });
         } else if (body.action === "revert") {
           const actor = String(body.actor || body.reviewer || "組員").trim().slice(0, 40);
           await env.DB.prepare(
@@ -1950,7 +2187,16 @@ export default {
           )
             .bind(now, taskId)
             .run();
-          await logActivity(env, actor, "revert_review", taskId, "退回待人工確認", ctx, { origin: url.origin });
+          const progressSummary = await getTaskProgressSummary(env);
+          await logActivity(env, actor, "revert_review", taskId, "退回待人工確認", ctx, {
+            origin: url.origin,
+            task_title: existing.title,
+            track: existing.track,
+            priority: existing.priority,
+            owner: existing.owner,
+            status_transition: `${STATUS_LABELS[existing.status] || existing.status} → 待人工確認`,
+            progress_summary: progressSummary,
+          });
         } else {
           return jsonRes({ error: "無效的 action（僅支援 confirm / request_changes / revert）" }, 400);
         }
@@ -2043,7 +2289,19 @@ export default {
         if (typeof body.notes === "string" && nextNotes !== existing.notes) {
           detailParts.push(`備註：${nextNotes}`);
         }
-        await logActivity(env, body.actor || "組員", "update_task", taskId, detailParts.join("｜") || "更新任務內容", ctx, { origin: url.origin });
+        const progressSummary = await getTaskProgressSummary(env);
+        await logActivity(env, body.actor || "組員", "update_task", taskId, detailParts.join("｜") || "更新任務內容", ctx, {
+          origin: url.origin,
+          task_title: nextTitle,
+          track: nextTrack,
+          priority: nextPriority,
+          owner: nextOwner,
+          status_transition: nextStatus !== existing.status ? `${STATUS_LABELS[existing.status] || existing.status} → ${STATUS_LABELS[nextStatus] || nextStatus}` : "",
+          acceptance: nextAcceptance,
+          notes: nextNotes,
+          changed_files: safeJsonParse(nextFilesJson, []),
+          progress_summary: progressSummary,
+        });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, task_id: taskId, forced_downgrade: forcedDowngrade, state });
       }
@@ -2057,7 +2315,15 @@ export default {
         if (!existing) return jsonRes({ error: `找不到任務：${taskId}` }, 404);
         const actor = String(url.searchParams.get("actor") || "組員").slice(0, 40);
         await env.DB.prepare("DELETE FROM tasks WHERE id = ?").bind(taskId).run();
-        await logActivity(env, actor, "delete_task", taskId, `刪除任務：${existing.title}`, ctx, { origin: url.origin });
+        const progressSummary = await getTaskProgressSummary(env);
+        await logActivity(env, actor, "delete_task", taskId, `刪除任務：${existing.title}`, ctx, {
+          origin: url.origin,
+          task_title: existing.title,
+          track: existing.track,
+          priority: existing.priority,
+          owner: existing.owner,
+          progress_summary: progressSummary,
+        });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, deleted_id: taskId, state });
       }
@@ -2087,7 +2353,14 @@ export default {
         )
           .bind(author, track, taskId, summary, JSON.stringify(changedFiles), testResult, nextSteps, blockers, now)
           .run();
-        await logActivity(env, author, "post_handoff", taskId || track, `提交交接：${summary.slice(0, 100)}`, ctx, { origin: url.origin, changed_files: changedFiles });
+        await logActivity(env, author, "post_handoff", taskId || track, summary.slice(0, 500), ctx, {
+          origin: url.origin,
+          track,
+          changed_files: changedFiles,
+          test_result: testResult,
+          next_steps: nextSteps,
+          blockers,
+        });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, id: ins.meta?.last_row_id || null, state }, 201);
       }
@@ -2137,7 +2410,11 @@ export default {
         )
           .bind(category, title, type, type === "link" ? urlVal : "", type === "link" ? "" : valText, desc, addedBy, now)
           .run();
-        await logActivity(env, addedBy, "add_resource", category, `新增資源：${title}`, ctx, { origin: url.origin });
+        await logActivity(env, addedBy, "add_resource", category, `新增資源：${title}`, ctx, {
+          origin: url.origin,
+          resource_target: type === "link" ? urlVal : valText,
+          resource_desc: desc,
+        });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, id: ins.meta?.last_row_id || null, state }, 201);
       }
@@ -2189,7 +2466,11 @@ export default {
         )
           .bind(adrId, title, summary, reason, proposedBy, now)
           .run();
-        await logActivity(env, proposedBy, "add_decision", adrId, `新增決策：${title}`, ctx, { origin: url.origin });
+        await logActivity(env, proposedBy, "add_decision", adrId, `新增決策：${title}`, ctx, {
+          origin: url.origin,
+          decision_summary: summary,
+          decision_reason: reason,
+        });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, id: adrId, state }, 201);
       }
@@ -2225,7 +2506,11 @@ export default {
         const prNumber = String(body.pr_number || "").trim().slice(0, 12);
         const prAction = String(body.pr_action || "").trim().slice(0, 30);
         const prTitle = String(body.pr_title || "").trim().slice(0, 200);
+        const prBase = String(body.pr_base || "main").trim().slice(0, 60);
+        const diffStat = String(body.diff_stat || "").trim().slice(0, 160);
+        const commits = normalizeCommitsList(body.commits);
         const changedFiles = normalizeFilesList(body.changed_files);
+        const track = inferTrackFromFiles(changedFiles);
 
         const curState = await buildLiveState(env, url.origin);
         const conflicts = checkRequestedFilesConflicts(changedFiles, curState.tasks);
@@ -2245,7 +2530,6 @@ export default {
             ? recentRows.some((r) => String(r.summary || "").includes(commitTag))
             : recentRows.some((r) => String(r.summary || "") === summary);
           if (!isDuplicate) {
-            const track = inferTrackFromFiles(changedFiles);
             const nextSteps = conflicts.length
               ? `請注意與 ${conflicts.map((c) => `${c.task_id}(${c.owner})`).join("、")} 修改重疊檔案，編輯前先協調。`
               : "";
@@ -2261,11 +2545,16 @@ export default {
 
         await logActivity(env, actor, action, targetId, detail, ctx, {
           origin: url.origin,
+          track,
           branch,
           commit,
           compare_url: compareUrl,
           changed_files: changedFiles,
           conflicts,
+          diff_stat: diffStat,
+          commits,
+          pr_action: prAction,
+          pr_base: prBase,
         });
 
         const state = await buildLiveState(env, url.origin);
