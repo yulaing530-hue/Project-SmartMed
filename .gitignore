@@ -1,4 +1,7 @@
 venv/
+.venv-cuda/
+.firebase/
+.impeccable/
 __pycache__/
 meds.db
 *.jpg
@@ -6,3 +9,8 @@ meds.db
 *.png
 data/*.csv
 data/*.db
+data/*.db-shm
+data/*.db-wal
+data/pill_cache/
+models/*.onnx
+models/*.pt
