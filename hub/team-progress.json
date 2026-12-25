@@ -76,28 +76,37 @@
       "title": "建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫",
       "track": "backend-data",
       "owner": "Frank",
-      "status": "pending_review",
+      "status": "in_progress",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
       "priority": "P0",
-      "files": ["data/drugs.db", "tools/bootstrap_kb.py", "server/clinical/kb.py"],
+      "files": [
+        "data/drugs.db",
+        "tools/bootstrap_kb.py",
+        "server/clinical/kb.py"
+      ],
       "acceptance": "66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料",
-      "notes": "已完成 8 執行緒並行下載，kb_integrity_ok=True。"
+      "notes": "[退回修改 - 王品翔] 範例資料混進正式資料庫。80 筆範例中，有的藥證字號對到別的藥（如 037563 範例是普拿疼，正式是 SAFELON 乳膏），匯入時沒清掉舊成分，乳膏會多出 PARACETAMOL。另有 20 筆範例仍留在庫中，正式資料可能沒有。匯入正式資料前應先清除範例藥品與成分。｜已完成 8 執行緒並行下載，kb_integrity_ok=True。"
     },
     {
       "id": "T-002",
       "title": "實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試",
       "track": "backend-data",
       "owner": "Frank / 組員 B",
-      "status": "pending_review",
-      "human_verified": false,
-      "verified_by": "",
-      "verified_at": "",
+      "status": "done",
+      "human_verified": true,
+      "verified_by": "王品翔",
+      "verified_at": "2026-12-25 22:49",
       "priority": "P0",
-      "files": ["server/main.py", "server/events.py", "server/db.py", "tests/test_smartmed_api.py"],
+      "files": [
+        "server/main.py",
+        "server/events.py",
+        "server/db.py",
+        "tests/test_smartmed_api.py"
+      ],
       "acceptance": "離線模式下 23/23 單元測試全通過，Tier 1 精選 DDI 優先於 Tier 2 不重複告警",
-      "notes": "已驗證 23/23 OK（2.1s）。"
+      "notes": "[退回修改 - 王品翔] 乾淨 clone 上 39 項測試有 1 項失敗（備援辨識顏色誤判）。修正在 PR #3，合併後重跑全過再送驗收。任務說明的「26 支端點、23 項測試」也請更新為目前的 28 支、40 項。｜已驗證 23/23 OK（2.1s）。"
     },
     {
       "id": "T-003",
@@ -109,7 +118,11 @@
       "verified_by": "",
       "verified_at": "",
       "priority": "P0",
-      "files": ["models/pill_detector.onnx", "models/training_metrics.json", "notebooks/SmartMed_YOLO11_Pill_Train.ipynb"],
+      "files": [
+        "models/pill_detector.onnx",
+        "models/training_metrics.json",
+        "notebooks/SmartMed_YOLO11_Pill_Train.ipynb"
+      ],
       "acceptance": "mAP50 ≥ 90%，CPU 單張推論 < 100ms，實拍 6 顆藥包精準 6/6",
       "notes": "mAP50=93.2%，6 顆藥包 CPU 推論 68.7ms。"
     },
@@ -123,7 +136,12 @@
       "verified_by": "",
       "verified_at": "",
       "priority": "P1",
-      "files": ["server/vision/pill_verify.py", "server/vision/pill_detector_onnx.py", "server/vision/pill_embedder.py", "server/vision/imprint_vlm.py"],
+      "files": [
+        "server/vision/pill_verify.py",
+        "server/vision/pill_detector_onnx.py",
+        "server/vision/pill_embedder.py",
+        "server/vision/imprint_vlm.py"
+      ],
       "acceptance": "支援 YOLO11s ONNX + OpenCV fallback + DINOv2-small + 選配 Gemini 2.5 Flash 刻字核對",
       "notes": "已附 per-pill 160x160 截圖與 TFDA 參考圖並排。"
     },
@@ -137,7 +155,12 @@
       "verified_by": "",
       "verified_at": "",
       "priority": "P1",
-      "files": ["hub/index.html", "hub/team-progress.json", "tools/sync_hub.py", "AGENTS.md"],
+      "files": [
+        "hub/index.html",
+        "hub/team-progress.json",
+        "tools/sync_hub.py",
+        "AGENTS.md"
+      ],
       "acceptance": "支援 GitHub Pages 自動部署、分角色 AI 開工 Prompt、llms.txt / llms-full.txt 同步與互動架構圖",
       "notes": "已完成並支援本機雙擊免伺服器開啟。"
     },
@@ -146,28 +169,34 @@
       "title": "修復 kb.py 品牌查詢污染（兩階段精確品牌優先）",
       "track": "backend-data",
       "owner": "Frank",
-      "status": "pending_review",
-      "human_verified": false,
-      "verified_by": "",
-      "verified_at": "",
+      "status": "done",
+      "human_verified": true,
+      "verified_by": "王品翔",
+      "verified_at": "2026-12-25 22:49",
       "priority": "P0",
-      "files": ["server/clinical/kb.py"],
+      "files": [
+        "server/clinical/kb.py"
+      ],
       "acceptance": "查詢 Scanol(500mg)、SUFOLIN、Voren 25 mg 均優先命中對應品牌 TFDA 藥證，不被學名蓋過",
-      "notes": "已完成 Phase A 品牌優先＋口服用藥與複方安全守衛＋Phase B 別名回退；實測 drugs.db 12/12 筆精準命中（Scanol/SUFOLIN/Ciprocin 鎖定、@Panadol 無複方污染）。待人工驗收。"
+      "notes": "[退回修改 - 王品翔] 完整資料庫實測：Scanol、SUFOLIN 正確，但「Voren 25 mg」被直接鎖定成 VOREN-K（045305）。020333 腸溶錠因正式資料沒寫劑量而被排除。劑量不明的候選應保留，且不要直接鎖定。｜BRAND_ALIASES 僅在第一階段查無精確品牌時才注入。"
     },
     {
       "id": "T-007",
       "title": "實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分",
       "track": "backend-data",
       "owner": "Frank",
-      "status": "pending_review",
-      "human_verified": false,
-      "verified_by": "",
-      "verified_at": "",
+      "status": "done",
+      "human_verified": true,
+      "verified_by": "王品翔",
+      "verified_at": "2026-12-25 22:50",
       "priority": "P0",
-      "files": ["server/clinical/kb.py", "tools/bootstrap_kb.py", "server/db.py"],
+      "files": [
+        "server/clinical/kb.py",
+        "tools/bootstrap_kb.py",
+        "server/db.py"
+      ],
       "acceptance": "10 碼健保碼 [A/B/N]+5 碼直接涵蓋 19,675+ 活躍藥證；prescription_meds 保存 appearance_candidates_json",
-      "notes": "已支援 [ABNK] 10 碼健保碼解碼、;;; 拆分、擴充 _map_color/_map_shape、db.py 冪等 ALTER TABLE 遷移與 main.py 寫入 appearance_candidates_json；bootstrap_kb.py 匯入 InfoId=42 前先清空舊種子外觀。待人工驗收。"
+      "notes": "需同步清理 seed_clinical_kb.json 舊外觀殘留。"
     },
     {
       "id": "T-008",
@@ -179,9 +208,12 @@
       "verified_by": "",
       "verified_at": "",
       "priority": "P0",
-      "files": ["server/vision/pill_verify.py", "server/requirements.txt"],
+      "files": [
+        "server/vision/pill_verify.py",
+        "server/requirements.txt"
+      ],
       "acceptance": "dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot",
-      "notes": "已實作顆次級槽位展開、scipy linear_sum_assignment 全域指派、UNKNOWN_FOREIGN 與 missing_pills；補 scipy>=1.13.0。實拍 #5 淡藍 GB 半錠 Lab=[216,124,123] 受 b<122 門檻影響判為白，建議後續改用相對紙色差或 Stage 2 分割遮罩修正。待人工驗收。"
+      "notes": "已實作顆次級槽位展開、scipy linear_sum_assignment 全域指派、UNKNOWN_FOREIGN 與 missing_pills；補 scipy>=1.13.0。實拍 #5 淡藍 GB 半錠已於 Stage 3 相對色差修正判為 blue。待人工驗收。"
     },
     {
       "id": "T-009",
@@ -193,7 +225,10 @@
       "verified_by": "",
       "verified_at": "",
       "priority": "P1",
-      "files": ["server/vision/pill_embedder.py", "server/vision/pill_detector_onnx.py"],
+      "files": [
+        "server/vision/pill_embedder.py",
+        "server/vision/pill_detector_onnx.py"
+      ],
       "acceptance": "自動裁除 TFDA 尺規、拆分正反面雙視角，以長軸比例取代 sqrt(area)",
       "notes": "已完成 RGB(128) 雙域灰底正規化、TFDA 尺規剔除與正反雙視角快取（v2_gray_*.npy）、多許可證取最大相似度與 major_axis_px；實拍熱快取 12.94s，Mylanta 0.59 / Famotidine 0.561 / Scanol 0.535。待人工驗收。"
     },
@@ -207,9 +242,16 @@
       "verified_by": "",
       "verified_at": "",
       "priority": "P1",
-      "files": ["tools/train_yolo_seg.py", "tools/train_dinov2_lora.py", "server/vision/pill_detector_onnx.py", "server/vision/pill_embedder.py", "models/training_metrics_seg.json", "models/embedder_metrics.json"],
+      "files": [
+        "tools/train_yolo_seg.py",
+        "tools/train_dinov2_lora.py",
+        "server/vision/pill_detector_onnx.py",
+        "server/vision/pill_embedder.py",
+        "models/training_metrics_seg.json",
+        "models/embedder_metrics.json"
+      ],
       "acceptance": "改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規",
-      "notes": "已於本機 RTX 4070 8GB（.venv-cuda / torch 2.11.0+cu128）完成雙模型訓練並匯出 ONNX：YOLO11s-seg box_mAP50=0.9612, mask_mAP50=0.9501, precision=0.9425, recall=0.9640, hard_neg_fpr=0.0, cpu=138.37ms；DINOv2-LoRA (ePillID 816 train / 144 unseen val) Top-1 0.4157→0.7687 (+35.3%), Top-5 0.6870→0.9374, 白/中性藥 margin -0.0172→+0.0845, onnx_max_abs_diff=0.0, cpu=220.35ms。實拍 6 顆端到端本地 747.4ms、白藥相似度拉開至 0.142–0.523、平直切邊分數精準區分半錠/方錠（0.238–0.249 vs 圓錠 0.169–0.195）。待人工驗收。"
+      "notes": "已於本機 RTX 4070 8GB（.venv-cuda / torch 2.11.0+cu128）完成雙模型訓練並匯出 ONNX：YOLO11s-seg box_mAP50=0.9612, mask_mAP50=0.9501, precision=0.9425, recall=0.9640, hard_neg_fpr=0.0, cpu=138.37ms；DINOv2-LoRA (ePillID 816 train / 144 unseen val) Top-1 0.4157→0.7687 (+35.3%), Top-5 0.6870→0.9374, 白/中性藥 margin -0.0172→+0.0845, onnx_max_abs_diff=0.0, cpu=220.35ms。待人工驗收。"
     },
     {
       "id": "T-011",
@@ -221,9 +263,17 @@
       "verified_by": "",
       "verified_at": "",
       "priority": "P2",
-      "files": ["server/vision/aruco_mat.py", "server/vision/conformal_guard.py", "server/vision/imprint_local.py", "server/vision/multi_packet.py", "server/vision/pill_verify.py", "server/main.py", "tests/test_smartmed_api.py"],
+      "files": [
+        "server/vision/aruco_mat.py",
+        "server/vision/conformal_guard.py",
+        "server/vision/imprint_local.py",
+        "server/vision/multi_packet.py",
+        "server/vision/pill_verify.py",
+        "server/main.py",
+        "tests/test_smartmed_api.py"
+      ],
       "acceptance": "False Pass ≤ 2%，雙胞胎白圓錠主動提示翻面確認刻字",
-      "notes": "已完成 4 大模組與 API 整合（GET /api/v2/pills/aruco-mat.png、POST /api/v2/pills/multi-packet-enroll）；imprint_local 採 2×2 拼圖單次 OCR＋中央 68% 內圈 rec-only，實拍 6 顆熱機總耗時 3038.7ms（冷機原約 21s 刻字耗時已大幅壓降），#5 淡藍 GB 半錠精準判為 blue，#1/#6 無字面觸發 flip=True，視覺去偏置修正 #3 落回 YELLOW。離線單元測試 39/39 全過。待人工驗收。"
+      "notes": "已完成 4 大模組與 API 整合（GET /api/v2/pills/aruco-mat.png、POST /api/v2/pills/multi-packet-enroll）；imprint_local 採 2×2 拼圖單次 OCR＋中央 68% 內圈 rec-only，實拍 6 顆熱機總耗時 3038.7ms，#5 淡藍 GB 半錠判為 blue，#1/#6 觸發 flip=True，視覺去偏置修正 #3 落回 YELLOW。待人工驗收。"
     },
     {
       "id": "T-012",
@@ -235,9 +285,14 @@
       "verified_by": "",
       "verified_at": "",
       "priority": "P1",
-      "files": ["server/web/index.html", "server/web/app.js", "server/web/styles.css", "DESIGN.md"],
+      "files": [
+        "server/web/index.html",
+        "server/web/app.js",
+        "server/web/styles.css",
+        "DESIGN.md"
+      ],
       "acceptance": "桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語",
-      "notes": "已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構（預設進家屬照護總覽、第二頁用藥與藥丸核對、第三頁藥箱與長輩設定）；補齊藥箱處方管理與軟刪除封存、診所慣用外觀記憶、手動輸入／增刪藥單草稿、完整長輩資料／自訂過敏／家屬與藥局聯絡直撥、即時倒數 6 位數配對碼、安全提醒篩選與漸進折疊＋一鍵複製問藥師話術、相似外觀藥丸提醒、帶「今天」基準線的跨院時間軸、必要時備用藥專區、圖片放大燈箱，並強化正式上線穩定度（localStorage 憑證、指數退避＋抖動即時重連、401 過期優雅中止、離線／分頁回復偵測、429 頻率限制倒數、防重複送出與前端檔案預檢）。離線測試 39/39 全過、impeccable first-viewport 雙斷點全 ok、無頭瀏覽器全流程 E2E（含配對、藥丸核對、409 過敏彈窗、封存）實測 0 console/page error、0 英文術語外洩、1440×900 與 390×844 零水平溢位。待人工驗收。"
+      "notes": "已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構、藥箱封存、診所慣用外觀記憶、手動輸入藥單草稿、自訂過敏、直撥聯絡、倒數 6 位數配對碼、問藥師話術複製、跨院時間軸、燈箱與正式上線穩定度強化；Edge CDP 13/13 E2E 與 1440×900 / 390×844 雙斷點驗證通過。待人工驗收。"
     },
     {
       "id": "T-013",
@@ -249,7 +304,10 @@
       "verified_by": "",
       "verified_at": "",
       "priority": "P1",
-      "files": ["App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java", "App/app/src/main/java/com/example/smartmed/MainActivity.java"],
+      "files": [
+        "App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java",
+        "App/app/src/main/java/com/example/smartmed/MainActivity.java"
+      ],
       "acceptance": "保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知",
       "notes": "動手前先檢查 git diff App/，避免覆蓋未提交版面。"
     },
@@ -263,7 +321,10 @@
       "verified_by": "",
       "verified_at": "",
       "priority": "P2",
-      "files": ["tools/eval_pill_verify.py", "docs/smartmed_v2_team_proposal.md"],
+      "files": [
+        "tools/eval_pill_verify.py",
+        "docs/smartmed_v2_team_proposal.md"
+      ],
       "acceptance": "50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s",
       "notes": "切勿將個人真實病患個資照片放進 Git。"
     }
@@ -420,12 +481,12 @@
     }
   ],
   "ai_rules": [
-    "先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。",
+    "雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。",
+    "程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。",
     "禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。",
     "禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。",
     "修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。",
     "修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。",
-    "任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。",
     "所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。",
     "AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。",
     "ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。"

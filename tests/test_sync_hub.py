@@ -141,6 +141,25 @@ class TestSyncHub(unittest.TestCase):
         self.assertEqual(len(conflicts), 1)
         self.assertEqual(conflicts[0]["file"], "server/clinical/kb.py")
 
+    def test_classify_route_maps_pills_endpoints(self):
+        self.assertEqual(sync_hub._classify_route("/api/v2/pills/aruco-mat.png"), "診所記憶與藥丸核對")
+        self.assertEqual(sync_hub._classify_route("/api/v2/pills/multi-packet-enroll"), "診所記憶與藥丸核對")
+
+    def test_build_git_event_payload_normalizes_and_dedups_files(self):
+        payload = sync_hub.build_git_event_payload(
+            event_type="push",
+            actor="teammate-b",
+            branch="feat/test",
+            commit="abcdef123456789",
+            commit_msg="update pill verifier",
+            compare_url="https://github.com/example/repo/compare/a..b",
+            changed_files="./server\\vision\\pill_verify.py\nserver/vision/pill_verify.py,server/main.py",
+        )
+        self.assertEqual(payload["event_type"], "push")
+        self.assertEqual(payload["commit"], "abcdef123456")
+        self.assertEqual(payload["changed_files"], ["server/vision/pill_verify.py", "server/main.py"])
+        self.assertTrue(payload["create_handoff"])
+
 
 if __name__ == "__main__":
     unittest.main()

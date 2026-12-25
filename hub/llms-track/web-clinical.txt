@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【家屬 Web 與臨床規則】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/web-clinical.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-25 22:14 +08:00 ｜ Git：frank @ c3c65c6
+生成時間：2026-12-25 23:06 +08:00 ｜ Git：frank @ f29cdde
 負責範圍：4 層臨床安全規則校對、正式家屬 Web 儀表板改版
 
 ## 1. 本軌道未完成任務（3 項｜已確認完成 0 項）
@@ -12,7 +12,7 @@
 - [T-012] (P1 / 待人工確認 / 負責：Frank) 正式改版家屬 Web 戰情室（汰換測試原型）
   - 檔案：server/web/index.html, server/web/app.js, server/web/styles.css, DESIGN.md
   - 驗收：桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語
-  - 備註：已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構（預設進家屬照護總覽、第二頁用藥與藥丸核對、第三頁藥箱與長輩設定）；補齊藥箱處方管理與軟刪除封存、診所慣用外觀記憶、手動輸入／增刪藥單草稿、完整長輩資料／自訂過敏／家屬與藥局聯絡直撥、即時倒數 6 位數配對碼、安全提醒篩選與漸進折疊＋一鍵複製問藥師話術、相似外觀藥丸提醒、帶「今天」基準線的跨院時間軸、必要時備用藥專區、圖片放大燈箱，並強化正式上線穩定度（localStorage 憑證、指數退避＋抖動即時重連、401 過期優雅中止、離線／分頁回復偵測、429 頻率限制倒數、防重複送出與前端檔案預檢）。離線測試 39/39 全過、impeccable first-viewport 雙斷點全 ok、無頭瀏覽器全流程 E2E（含配對、藥丸核對、409 過敏彈窗、封存）實測 0 console/page error、0 英文術語外洩、1440×900 與 390×844 零水平溢位。待人工驗收。
+  - 備註：已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構、藥箱封存、診所慣用外觀記憶、手動輸入藥單草稿、自訂過敏、直撥聯絡、倒數 6 位數配對碼、問藥師話術複製、跨院時間軸、燈箱與正式上線穩定度強化；Edge CDP 13/13 E2E 與 1440×900 / 390×844 雙斷點驗證通過。待人工驗收。
 - [T-014] (P2 / 待開始 / 負責：全組) 建立 150 張評測集與 3 分鐘雙螢幕 Demo 彩排
   - 檔案：tools/eval_pill_verify.py, docs/smartmed_v2_team_proposal.md
   - 驗收：50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s
@@ -26,12 +26,12 @@
 - **ADR-05 server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。
 
 ## 5. 必守規則與禁區
-- 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
+- 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
 - 修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。
 - 修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。
-- 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
 - 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
 - AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。
 - ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。

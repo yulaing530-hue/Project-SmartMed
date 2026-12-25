@@ -3,15 +3,9 @@ name: Deploy SmartMed Team & AI Sync Hub
 on:
   push:
     branches:
-      - main
-      - frank
-    paths:
-      - "hub/**"
-      - "tools/sync_hub.py"
-      - "server/main.py"
-      - "docs/**"
-      - "tests/test_*.py"
-      - ".github/workflows/deploy-hub.yml"
+      - "**"
+  pull_request:
+    types: [opened, reopened, closed]
   workflow_dispatch:
 
 permissions:
@@ -20,12 +14,122 @@ permissions:
   id-token: write
 
 concurrency:
-  group: "smartmed-hub-pages"
-  cancel-in-progress: true
+  group: "smartmed-hub-${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: false
+
+env:
+  HUB_URL: "https://smartmed-hub.yoyo-labs.workers.dev"
 
 jobs:
-  build:
+  sync-cloudflare-hub:
+    name: Sync Code & Git Events to Cloudflare Hub
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check SMARTMED_HUB_PIN secret
+        id: check_pin
+        env:
+          SMARTMED_HUB_PIN: ${{ secrets.SMARTMED_HUB_PIN }}
+        run: |
+          if [ -n "$SMARTMED_HUB_PIN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SMARTMED_HUB_PIN secret is not configured; skipping Cloudflare Hub sync."
+          fi
+
+      - name: Sync code snapshot on main/frank or manual dispatch
+        if: >-
+          steps.check_pin.outputs.configured == 'true' &&
+          (github.event_name == 'workflow_dispatch' ||
+           (github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'frank')))
+        env:
+          SMARTMED_HUB_PIN: ${{ secrets.SMARTMED_HUB_PIN }}
+        run: |
+          python tools/sync_hub.py --ci \
+            --pull "${HUB_URL}" \
+            --base-url "${HUB_URL}/" \
+            --push "${HUB_URL}" \
+            --silent-notify
+
+      - name: Report push event to Cloudflare Hub
+        if: steps.check_pin.outputs.configured == 'true' && github.event_name == 'push'
+        env:
+          SMARTMED_HUB_PIN: ${{ secrets.SMARTMED_HUB_PIN }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          ACTOR_NAME: ${{ github.actor }}
+          COMPARE_URL: ${{ github.event.compare }}
+        run: |
+          if [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            CHANGED_FILES="$(git diff-tree --no-commit-id --name-only -r "$AFTER_SHA" | head -n 30)"
+          else
+            CHANGED_FILES="$(git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" | head -n 30)"
+          fi
+          SHORT_SHA="$(git rev-parse --short "$AFTER_SHA")"
+          COMMIT_MSG="$(git log -1 --format=%s "$AFTER_SHA")"
+          python tools/sync_hub.py \
+            --git-event "${HUB_URL}" \
+            --event-type push \
+            --actor "$ACTOR_NAME" \
+            --branch "$BRANCH_NAME" \
+            --commit "$SHORT_SHA" \
+            --commit-msg "$COMMIT_MSG" \
+            --compare-url "$COMPARE_URL" \
+            --changed-files "$CHANGED_FILES"
+
+      - name: Report pull request event to Cloudflare Hub
+        if: steps.check_pin.outputs.configured == 'true' && github.event_name == 'pull_request'
+        env:
+          SMARTMED_HUB_PIN: ${{ secrets.SMARTMED_HUB_PIN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_ACTION: ${{ github.event.action }}
+          PR_MERGED: ${{ github.event.pull_request.merged }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
+          ACTOR_NAME: ${{ github.event.sender.login }}
+        run: |
+          if [ "$PR_ACTION" = "closed" ] && [ "$PR_MERGED" = "true" ]; then
+            EFFECTIVE_ACTION="merged"
+          else
+            EFFECTIVE_ACTION="$PR_ACTION"
+          fi
+          CHANGED_FILES="$(git diff --name-only "$PR_BASE...$PR_HEAD" 2>/dev/null | head -n 30 || true)"
+          SHORT_SHA="$(echo "$PR_HEAD" | cut -c1-7)"
+          python tools/sync_hub.py \
+            --git-event "${HUB_URL}" \
+            --event-type pull_request \
+            --actor "$ACTOR_NAME" \
+            --branch "$BRANCH_NAME" \
+            --commit "$SHORT_SHA" \
+            --compare-url "$PR_URL" \
+            --changed-files "$CHANGED_FILES" \
+            --pr-number "$PR_NUMBER" \
+            --pr-action "$EFFECTIVE_ACTION" \
+            --pr-title "$PR_TITLE"
+
+  deploy-github-pages:
+    name: Deploy Static Backup to GitHub Pages
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'frank'))
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,20 +140,19 @@ jobs:
           python-version: "3.12"
 
       - name: Regenerate Hub & AI Context files
-        run: python tools/sync_hub.py --ci
+        run: |
+          python tools/sync_hub.py --ci --pull "${HUB_URL}" --base-url "${HUB_URL}/" || python tools/sync_hub.py --ci --base-url "${HUB_URL}/"
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./hub
 
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          preview: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}

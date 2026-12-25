@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2026-12-25 22:14 +08:00
-Git：frank @ c3c65c6 (fix(vision): 修正備援辨識把小顆藥丸誤判成棕色)
+生成時間：2026-12-25 23:06 +08:00
+Git：frank @ f29cdde (feat(hub): upgrade to Hub 2.1 with multi-branch git sync, Discord webhooks, and cloud-first source of truth)
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
@@ -13,16 +13,16 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - TFDA 藥證：66,610；外觀紀錄：6,558
 - DDI 規則：63,144（Tier 1 中文精選 33；Tier 2 DDInter 2.0 63,111）
 - YOLO11s ONNX mAP50：93.2%
-- 單元測試數：41
-- 已人工確認任務：0/14 (0%) · 12 項待人工確認
+- 單元測試數：45
+- 已人工確認任務：3/14 (21%) · 8 項待人工確認
 
 ## 2. 團隊必守 AI 規則與禁區
-- 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
+- 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
 - 修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。
 - 修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。
-- 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
 - 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
 - AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。
 - ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。
@@ -35,24 +35,13 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - **ADR-05｜server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。（原因：避免組員誤認現有原型為最終設計而綁死 UI 結構。）
 
 ## 5. 檔案重疊碰撞警告
-- [HIGH] `server/clinical/kb.py` → T-001(Frank)、T-006(Frank)、T-007(Frank)
-- [HIGH] `server/db.py` → T-002(Frank / 組員 B)、T-007(Frank)
-- [HIGH] `server/main.py` → T-002(Frank / 組員 B)、T-011(Frank)
 - [HIGH] `server/vision/pill_detector_onnx.py` → T-004(Frank)、T-009(Frank)、T-010(Frank)
 - [HIGH] `server/vision/pill_embedder.py` → T-004(Frank)、T-009(Frank)、T-010(Frank)
 - [HIGH] `server/vision/pill_verify.py` → T-004(Frank)、T-008(Frank)、T-011(Frank)
-- [HIGH] `tests/test_smartmed_api.py` → T-002(Frank / 組員 B)、T-011(Frank)
-- [HIGH] `tools/bootstrap_kb.py` → T-001(Frank)、T-007(Frank)
 
 ## 6. 分工軌道與目前待辦任務
 
-### 待人工確認（12）
-- [T-001] (P0 / 後端 API 與資料庫 / 負責：Frank) 建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫
-  - 相關檔案：data/drugs.db, tools/bootstrap_kb.py, server/clinical/kb.py
-  - 驗收：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料
-- [T-002] (P0 / 後端 API 與資料庫 / 負責：Frank / 組員 B) 實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試
-  - 相關檔案：server/main.py, server/events.py, server/db.py, tests/test_smartmed_api.py
-  - 驗收：離線模式下 23/23 單元測試全通過，Tier 1 精選 DDI 優先於 Tier 2 不重複告警
+### 待人工確認（8）
 - [T-003] (P0 / AI 與辨識核心 / 負責：Frank) Colab T4 訓練 YOLO11s 藥丸偵測並匯出 ONNX
   - 相關檔案：models/pill_detector.onnx, models/training_metrics.json, notebooks/SmartMed_YOLO11_Pill_Train.ipynb
   - 驗收：mAP50 ≥ 90%，CPU 單張推論 < 100ms，實拍 6 顆藥包精準 6/6
@@ -62,12 +51,6 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [T-005] (P1 / 家屬 Web 與臨床規則 / 負責：Frank) 建立雲端團隊協作與 AI 同步中樞（Team & AI Sync Hub）
   - 相關檔案：hub/index.html, hub/team-progress.json, tools/sync_hub.py, AGENTS.md
   - 驗收：支援 GitHub Pages 自動部署、分角色 AI 開工 Prompt、llms.txt / llms-full.txt 同步與互動架構圖
-- [T-006] (P0 / 後端 API 與資料庫 / 負責：Frank) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）
-  - 相關檔案：server/clinical/kb.py
-  - 驗收：查詢 Scanol(500mg)、SUFOLIN、Voren 25 mg 均優先命中對應品牌 TFDA 藥證，不被學名蓋過
-- [T-007] (P0 / 後端 API 與資料庫 / 負責：Frank) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分
-  - 相關檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
-  - 驗收：10 碼健保碼 [A/B/N]+5 碼直接涵蓋 19,675+ 活躍藥證；prescription_meds 保存 appearance_candidates_json
 - [T-008] (P0 / AI 與辨識核心 / 負責：Frank) 修正多顆同藥 slot 與加入匈牙利最佳指派
   - 相關檔案：server/vision/pill_verify.py, server/requirements.txt
   - 驗收：dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot
@@ -84,7 +67,10 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
   - 相關檔案：server/web/index.html, server/web/app.js, server/web/styles.css, DESIGN.md
   - 驗收：桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語
 
-### 進行中（1）
+### 進行中（2）
+- [T-001] (P0 / 後端 API 與資料庫 / 負責：Frank) 建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫
+  - 相關檔案：data/drugs.db, tools/bootstrap_kb.py, server/clinical/kb.py
+  - 驗收：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料
 - [T-013] (P1 / Android 長輩端 App / 負責：Android 組員) Android 長輩端接通 v2 API 與藥丸核對流程
   - 相關檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
   - 驗收：保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知
@@ -93,6 +79,17 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [T-014] (P2 / 家屬 Web 與臨床規則 / 負責：全組) 建立 150 張評測集與 3 分鐘雙螢幕 Demo 彩排
   - 相關檔案：tools/eval_pill_verify.py, docs/smartmed_v2_team_proposal.md
   - 驗收：50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s
+
+### 已人工確認完成（3）
+- [T-002] (P0 / 後端 API 與資料庫 / 負責：Frank / 組員 B) 實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試｜已由 王品翔 於 2026-12-25 22:49 確認
+  - 相關檔案：server/main.py, server/events.py, server/db.py, tests/test_smartmed_api.py
+  - 驗收：離線模式下 23/23 單元測試全通過，Tier 1 精選 DDI 優先於 Tier 2 不重複告警
+- [T-006] (P0 / 後端 API 與資料庫 / 負責：Frank) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）｜已由 王品翔 於 2026-12-25 22:49 確認
+  - 相關檔案：server/clinical/kb.py
+  - 驗收：查詢 Scanol(500mg)、SUFOLIN、Voren 25 mg 均優先命中對應品牌 TFDA 藥證，不被學名蓋過
+- [T-007] (P0 / 後端 API 與資料庫 / 負責：Frank) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分｜已由 王品翔 於 2026-12-25 22:50 確認
+  - 相關檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
+  - 驗收：10 碼健保碼 [A/B/N]+5 碼直接涵蓋 19,675+ 活躍藥證；prescription_meds 保存 appearance_candidates_json
 
 ## 7. 系統模組地圖
 - [done] 2. 後端 API 與事件層 / FastAPI 核心與 SSE 推播：26 支端點，串接藥單掃描、安全檢查、藥丸核對、排程與家屬即時通知。｜路徑：server/main.py, server/events.py, server/db.py, server/schemas.py, server/config.py, server/demo_seed.py, server/Dockerfile, server/requirements.txt
@@ -132,14 +129,12 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - `GET /api/v2/prescriptions`
 - `DELETE /api/v2/prescriptions/{prescription_id}`
 
-### 診所記憶與藥丸核對（3）
+### 診所記憶與藥丸核對（5）
 - `POST /api/v2/clinic-memory`
 - `POST /api/v2/prescriptions/meds/{med_id}/reference-pill`
-- `POST /api/v2/pills/verify`
-
-### 其他（2）
 - `GET /api/v2/pills/aruco-mat.png`
 - `POST /api/v2/pills/multi-packet-enroll`
+- `POST /api/v2/pills/verify`
 
 ### 排程與用藥依從（3）
 - `GET /api/v2/schedule/today`

@@ -350,7 +350,7 @@ test("dynamic llms.txt, llms-full.txt, per-track llms-track/*.txt, health, and v
 
   const health = await (await req(env, "/api/health")).json();
   assert.equal(health.ok, true);
-  assert.equal(health.server_version, "2.0.0");
+  assert.equal(health.server_version, "2.1.0");
 
   const ver = await (await req(env, "/api/version")).json();
   assert.ok(ver.version.startsWith("v2:"));
@@ -390,7 +390,7 @@ test("MCP 2.0 protocol: GET discovery, initialize, 11 tools, 6 resources, 3 prom
   };
 
   const init = await mcpCall("initialize");
-  assert.equal(init.result.serverInfo.version, "2.0.0");
+  assert.equal(init.result.serverInfo.version, "2.1.0");
   assert.ok(init.result.capabilities.prompts);
 
   const toolsList = await mcpCall("tools/list");
@@ -568,4 +568,172 @@ test("regression guards: MCP null params/notifications, AI cannot overwrite huma
   assert.equal(delDec.status, 200);
   const vAfterDecDel = (await (await req(env, "/api/version")).json()).version;
   assert.notEqual(vBeforeDecDel, vAfterDecDel);
+});
+
+test("POST /api/git-event: auth, conflict detection, auto-handoff, dedup, and PR events", async () => {
+  const env = makeEnv();
+  await seedSnapshot(env);
+
+  // Unauthenticated rejected
+  const unauth = await req(env, "/api/git-event", {
+    method: "POST",
+    body: { event_type: "push", branch: "feat/x" },
+  });
+  assert.equal(unauth.status, 401);
+
+  // Push touching server/clinical/kb.py triggers conflict detection and auto-handoff
+  const pushRes = await req(env, "/api/git-event", {
+    method: "POST",
+    pin: TEST_PIN,
+    body: {
+      event_type: "push",
+      actor: "teammate-b",
+      branch: "feat/kb-fix",
+      commit: "def5678",
+      commit_msg: "fix brand lookup edge case",
+      compare_url: "https://github.com/example/repo/compare/abc..def",
+      changed_files: ["./server\\clinical\\kb.py"],
+    },
+  });
+  assert.equal(pushRes.status, 201);
+  const pushJson = await pushRes.json();
+  assert.equal(pushJson.action, "git_push");
+  assert.equal(pushJson.handoff_created, true);
+  assert.equal(pushJson.conflicts.length, 2);
+  assert.equal(pushJson.state.handoffs.length, 1);
+  assert.equal(pushJson.state.handoffs[0].track, "backend-data");
+  assert.match(pushJson.state.handoffs[0].summary, /feat\/kb-fix@def5678/);
+
+  // Same commit re-sent does NOT create duplicate handoff
+  const dupRes = await req(env, "/api/git-event", {
+    method: "POST",
+    pin: TEST_PIN,
+    body: {
+      event_type: "push",
+      actor: "teammate-b",
+      branch: "feat/kb-fix",
+      commit: "def5678",
+      commit_msg: "fix brand lookup edge case",
+      changed_files: ["server/clinical/kb.py"],
+    },
+  });
+  assert.equal(dupRes.status, 201);
+  const dupJson = await dupRes.json();
+  assert.equal(dupJson.handoff_created, false);
+  assert.equal(dupJson.state.handoffs.length, 1);
+
+  // PR event logs pr_event with target_id PR #7
+  const prRes = await req(env, "/api/git-event", {
+    method: "POST",
+    pin: TEST_PIN,
+    body: {
+      event_type: "pull_request",
+      actor: "teammate-c",
+      branch: "fix/android-nav",
+      commit: "aaa1111",
+      pr_number: "7",
+      pr_action: "merged",
+      pr_title: "fix Android back navigation",
+      changed_files: ["App/app/src/main/java/com/example/smartmed/MainActivity.java"],
+    },
+  });
+  assert.equal(prRes.status, 201);
+  const prJson = await prRes.json();
+  assert.equal(prJson.action, "pr_event");
+  assert.equal(prJson.handoff_created, true);
+  assert.equal(prJson.state.activity_logs[0].target_id, "PR #7");
+  assert.equal(prJson.state.handoffs[0].track, "android-app");
+});
+
+test("Discord webhook notifications: embed content, SSRF guard, graceful failure, silent_notify, and test endpoint", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  let mockStatus = 204;
+  let shouldThrow = false;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    if (shouldThrow) throw new Error("network down");
+    return new Response(mockStatus === 204 ? null : "", { status: mockStatus });
+  };
+
+  try {
+    // 1. Invalid URL rejected -> health reports false, test endpoint returns 400, no fetch fired
+    const badEnv = { ...makeEnv(), DISCORD_WEBHOOK_URL: "https://evil.example.com/api/webhooks/1/2", __AWAIT_WEBHOOK_FOR_TEST: true };
+    await seedSnapshot(badEnv);
+    const badHealth = await (await req(badEnv, "/api/health")).json();
+    assert.equal(badHealth.server_version, "2.1.0");
+    assert.equal(badHealth.discord_configured, false);
+    const badTest = await req(badEnv, "/api/integrations/discord/test", { method: "POST", pin: TEST_PIN });
+    assert.equal(badTest.status, 400);
+    assert.equal(calls.length, 0);
+
+    // 2. Valid Discord webhook fires embed for git_push (with files + conflicts) and human_confirm
+    const okEnv = {
+      ...makeEnv(),
+      DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/123456789/abcdef-token",
+      __AWAIT_WEBHOOK_FOR_TEST: true,
+    };
+    await seedSnapshot(okEnv);
+    // seedSnapshot above sends sync_snapshot without silent_notify -> 1 call
+    assert.equal(calls.length, 1);
+
+    const okHealth = await (await req(okEnv, "/api/health")).json();
+    assert.equal(okHealth.discord_configured, true);
+    assert.equal(okHealth.discord_webhook_url, undefined);
+
+    // silent_notify suppresses webhook on sync-snapshot
+    const beforeSilent = calls.length;
+    await req(okEnv, "/api/sync-snapshot", {
+      method: "POST",
+      pin: TEST_PIN,
+      body: { silent_notify: true, routes: [], tasks: [] },
+    });
+    assert.equal(calls.length, beforeSilent);
+
+    // git_push includes changed files & conflicts in embed
+    await req(okEnv, "/api/git-event", {
+      method: "POST",
+      pin: TEST_PIN,
+      body: {
+        event_type: "push",
+        actor: "Frank",
+        branch: "frank",
+        commit: "abc9999",
+        commit_msg: "update kb",
+        compare_url: "https://github.com/example/repo/compare/1..2",
+        changed_files: ["server/clinical/kb.py"],
+      },
+    });
+    const pushEmbed = calls[calls.length - 1].body.embeds[0];
+    assert.match(pushEmbed.title, /Git 推送/);
+    assert.equal(pushEmbed.url, "https://github.com/example/repo/compare/1..2");
+    assert.ok(pushEmbed.fields.some((f) => f.name.includes("異動檔案")));
+    assert.ok(pushEmbed.fields.some((f) => f.name.includes("檔案碰撞提醒")));
+
+    // human_confirm sends green embed
+    await req(okEnv, "/api/tasks/T-001/verify", {
+      method: "POST",
+      pin: TEST_PIN,
+      body: { action: "confirm", reviewer: "王品翔" },
+    });
+    const confirmEmbed = calls[calls.length - 1].body.embeds[0];
+    assert.match(confirmEmbed.title, /人工驗收/);
+    assert.equal(confirmEmbed.color, 0x16a34a);
+
+    // Test endpoint succeeds
+    const testOk = await req(okEnv, "/api/integrations/discord/test", { method: "POST", pin: TEST_PIN, body: { actor: "Frank" } });
+    assert.equal(testOk.status, 200);
+    assert.equal((await testOk.json()).ok, true);
+
+    // 3. Webhook 500 or thrown network error MUST NOT fail primary API call
+    mockStatus = 500;
+    const res500 = await req(okEnv, "/api/tasks", { method: "POST", pin: TEST_PIN, body: { title: "Survives 500" } });
+    assert.equal(res500.status, 201);
+
+    shouldThrow = true;
+    const resThrow = await req(okEnv, "/api/tasks", { method: "POST", pin: TEST_PIN, body: { title: "Survives throw" } });
+    assert.equal(resThrow.status, 201);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

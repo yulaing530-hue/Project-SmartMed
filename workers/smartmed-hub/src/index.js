@@ -1,4 +1,4 @@
-const SERVER_VERSION = "2.0.0";
+const SERVER_VERSION = "2.1.0";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -251,18 +251,157 @@ async function safeQueryAll(env, sql, ...binds) {
   }
 }
 
-async function logActivity(env, actor, action, targetId, detail) {
+function isValidDiscordWebhookUrl(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return false;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    const allowedHosts = new Set(["discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"]);
+    if (!allowedHosts.has(host)) return false;
+    return parsed.pathname.startsWith("/api/webhooks/");
+  } catch {
+    return false;
+  }
+}
+
+function inferTrackFromFiles(files) {
+  const counts = new Map();
+  for (const raw of files || []) {
+    const f = normalizeFilePath(raw).toLowerCase();
+    let track = "";
+    if (f.startsWith("app/")) track = "android-app";
+    else if (f.startsWith("server/vision/") || f.startsWith("models/") || f.startsWith("notebooks/")) track = "ai-vision";
+    else if (f.startsWith("server/web/")) track = "web-clinical";
+    else if (f.startsWith("server/clinical/") || f === "server/main.py" || f === "server/db.py" || f.startsWith("data/")) track = "backend-data";
+    if (track) counts.set(track, (counts.get(track) || 0) + 1);
+  }
+  if (counts.size === 1) return [...counts.keys()][0];
+  return "all";
+}
+
+function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }) {
+  const metaMap = {
+    human_confirm: { title: "✅ 人工驗收通過", color: 0x16a34a },
+    request_changes: { title: "↩️ 退回修改", color: 0xdc2626 },
+    revert_review: { title: "↩️ 退回待驗收", color: 0xdc2626 },
+    post_handoff: { title: "📝 新增交接紀錄", color: 0x0d9488 },
+    git_push: { title: "📦 Git 推送動態", color: 0x2563eb },
+    pr_event: { title: "🔀 Pull Request 動態", color: 0x2563eb },
+    create_task: { title: "🆕 新增任務", color: 0x4f46e5 },
+    update_task: { title: "🛠️ 更新任務", color: 0x4f46e5 },
+    claim_task: { title: "🙋 認領任務", color: 0x4f46e5 },
+    mcp_update: { title: "🤖 AI 更新任務", color: 0x4f46e5 },
+    delete_task: { title: "🗑️ 刪除任務", color: 0x4f46e5 },
+    add_decision: { title: "📌 新增架構決策", color: 0x7c3aed },
+    delete_decision: { title: "🗑️ 移除架構決策", color: 0x7c3aed },
+    add_resource: { title: "🔗 新增共享資源", color: 0x0891b2 },
+    delete_resource: { title: "🗑️ 移除共享資源", color: 0x0891b2 },
+    sync_snapshot: { title: "🔄 快照已同步", color: 0x0891b2 },
+    discord_test: { title: "🔔 Discord 通知連線測試", color: 0x16a34a },
+  };
+  const meta = metaMap[action] || { title: "📣 團隊動態", color: 0x4f46e5 };
+  const safeActor = String(actor || "組員").slice(0, 60);
+  const safeTarget = String(targetId || "-").slice(0, 80);
+  const safeDetail = String(detail || "").slice(0, 900);
+  const fields = [
+    { name: "操作者", value: safeActor, inline: true },
+    { name: "目標", value: `\`${safeTarget}\``, inline: true },
+  ];
+  if (extra && extra.branch) {
+    const commitLabel = extra.commit ? ` @ \`${String(extra.commit).slice(0, 12)}\`` : "";
+    fields.push({ name: "分支", value: `\`${String(extra.branch).slice(0, 80)}\`${commitLabel}`, inline: true });
+  }
+  const changedFiles = Array.isArray(extra?.changed_files) ? extra.changed_files : [];
+  if (changedFiles.length) {
+    const shown = changedFiles.slice(0, 8).map((f) => `\`${String(f).slice(0, 100)}\``);
+    if (changedFiles.length > 8) shown.push(`…等 ${changedFiles.length} 檔`);
+    fields.push({ name: `異動檔案（${changedFiles.length}）`, value: shown.join("\n").slice(0, 1024), inline: false });
+  }
+  const conflicts = Array.isArray(extra?.conflicts) ? extra.conflicts : [];
+  if (conflicts.length) {
+    const lines = conflicts.slice(0, 5).map((c) => {
+      const filesText = Array.isArray(c.overlapping_files) ? c.overlapping_files.join(", ") : "";
+      return `• **${c.task_id}**（${c.owner || "待認領"}）：\`${filesText}\``;
+    });
+    if (conflicts.length > 5) lines.push(`…等 ${conflicts.length} 個任務`);
+    fields.push({ name: "⚠️ 檔案碰撞提醒", value: lines.join("\n").slice(0, 1024), inline: false });
+  }
+  const embed = {
+    title: meta.title,
+    description: safeDetail || "（無詳細內容）",
+    color: meta.color,
+    fields,
+    timestamp: new Date().toISOString(),
+    footer: { text: origin ? `SmartMed Hub · ${origin}` : "SmartMed Hub" },
+  };
+  if (extra?.compare_url && isSafeHttpUrl(extra.compare_url)) {
+    embed.url = extra.compare_url.trim();
+  }
+  return {
+    username: "SmartMed Hub",
+    embeds: [embed],
+  };
+}
+
+async function dispatchDiscordNotification(env, ctx, payload) {
+  const webhookUrl = typeof env.DISCORD_WEBHOOK_URL === "string" ? env.DISCORD_WEBHOOK_URL.trim() : "";
+  if (!isValidDiscordWebhookUrl(webhookUrl)) {
+    return { sent: false, configured: false, status: 0 };
+  }
+  const run = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const resp = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        console.error(JSON.stringify({ message: "discord_webhook_non_ok", status: resp.status }));
+      }
+      return { sent: resp.ok, configured: true, status: resp.status };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(JSON.stringify({ message: "discord_webhook_error", error: msg }));
+      return { sent: false, configured: true, status: 0, error: msg };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  if (env.__AWAIT_WEBHOOK_FOR_TEST === true) {
+    return await run();
+  }
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(run());
+    return { sent: true, configured: true, status: 0, queued: true };
+  }
+  return await run();
+}
+
+async function logActivity(env, actor, action, targetId, detail, ctx = null, extra = null) {
+  const safeActor = String(actor || "組員").slice(0, 40);
+  const safeAction = String(action || "update").slice(0, 40);
+  const safeTarget = String(targetId || "-").slice(0, 40);
+  const safeDetail = String(detail || "").slice(0, 300);
   await env.DB.prepare(
     "INSERT INTO activity_logs (actor, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?)"
   )
-    .bind(
-      String(actor || "組員").slice(0, 40),
-      String(action || "update").slice(0, 40),
-      String(targetId || "-").slice(0, 40),
-      String(detail || "").slice(0, 300),
-      taipeiNowFull()
-    )
+    .bind(safeActor, safeAction, safeTarget, safeDetail, taipeiNowFull())
     .run();
+  if (extra?.silent_notify !== true && isValidDiscordWebhookUrl(env.DISCORD_WEBHOOK_URL)) {
+    const payload = formatDiscordPayload({
+      actor: safeActor,
+      action: safeAction,
+      targetId: safeTarget,
+      detail: safeDetail,
+      extra,
+      origin: extra?.origin || "",
+    });
+    await dispatchDiscordNotification(env, ctx, payload);
+  }
 }
 
 async function readBoundedJson(request, maxBytes = 256 * 1024) {
@@ -947,7 +1086,7 @@ const MCP_PROMPTS = [
   },
 ];
 
-async function handleMcp(request, env, origin) {
+async function handleMcp(request, env, origin, ctx = null) {
   let msg;
   try {
     msg = await readBoundedJson(request);
@@ -1321,7 +1460,7 @@ async function handleMcp(request, env, origin) {
       )
         .bind(owner, nextNotes, taipeiNowFull(), taskId)
         .run();
-      await logActivity(env, owner, "claim_task", taskId, `認領任務並切換為進行中`);
+      await logActivity(env, owner, "claim_task", taskId, `認領任務並切換為進行中`, ctx, { origin });
       const conflicts = checkRequestedFilesConflicts(safeJsonParse(existing.files_json, []), state.tasks, taskId);
       return jsonRes({
         jsonrpc: "2.0",
@@ -1397,7 +1536,7 @@ async function handleMcp(request, env, origin) {
       )
         .bind(args.status, nextOwner, nextNotes, taipeiNowFull(), taskId)
         .run();
-      await logActivity(env, actor, "mcp_update", taskId, `狀態 → ${STATUS_LABELS[args.status] || args.status}${nextNotes ? `｜${nextNotes}` : ""}`);
+      await logActivity(env, actor, "mcp_update", taskId, `狀態 → ${STATUS_LABELS[args.status] || args.status}${nextNotes ? `｜${nextNotes}` : ""}`, ctx, { origin });
       return jsonRes({
         jsonrpc: "2.0",
         id,
@@ -1439,7 +1578,7 @@ async function handleMcp(request, env, origin) {
       )
         .bind(author, track, taskId, summary, JSON.stringify(changedFiles), testResult, nextSteps, blockers, now)
         .run();
-      await logActivity(env, author, "post_handoff", taskId || track, `提交交接：${summary.slice(0, 100)}`);
+      await logActivity(env, author, "post_handoff", taskId || track, `提交交接：${summary.slice(0, 100)}`, ctx, { origin, changed_files: changedFiles });
       return jsonRes({
         jsonrpc: "2.0",
         id,
@@ -1484,7 +1623,7 @@ async function handleMcp(request, env, origin) {
       )
         .bind(category, title, type, type === "link" ? urlVal : "", type === "link" ? "" : valText, desc, addedBy, now)
         .run();
-      await logActivity(env, addedBy, "add_resource", category, `新增資源：${title}`);
+      await logActivity(env, addedBy, "add_resource", category, `新增資源：${title}`, ctx, { origin });
       return jsonRes({
         jsonrpc: "2.0",
         id,
@@ -1501,7 +1640,7 @@ async function handleMcp(request, env, origin) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
 
@@ -1523,7 +1662,7 @@ export default {
       }
 
       if (pathname === "/mcp" && request.method === "POST") {
-        return await handleMcp(request, env, url.origin);
+        return await handleMcp(request, env, url.origin, ctx);
       }
 
       if ((pathname === "/" || pathname === "/index.html") && request.method === "GET") {
@@ -1541,6 +1680,7 @@ export default {
           service: "smartmed-team-hub",
           server_version: SERVER_VERSION,
           storage: "cloudflare_d1",
+          discord_configured: isValidDiscordWebhookUrl(env.DISCORD_WEBHOOK_URL),
           ...ver,
         });
       }
@@ -1651,7 +1791,7 @@ export default {
           )
           .run();
 
-        await logActivity(env, body.actor || "組員", "create_task", newId, `新增任務：${title.slice(0, 80)}`);
+        await logActivity(env, body.actor || "組員", "create_task", newId, `新增任務：${title.slice(0, 80)}`, ctx, { origin: url.origin, changed_files: files });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, id: newId, state }, 201);
       }
@@ -1676,7 +1816,7 @@ export default {
           )
             .bind(reviewer, verifiedAt, now, taskId)
             .run();
-          await logActivity(env, reviewer, "human_confirm", taskId, `人工確認完成（${verifiedAt}）`);
+          await logActivity(env, reviewer, "human_confirm", taskId, `人工確認完成（${verifiedAt}）`, ctx, { origin: url.origin });
         } else if (body.action === "request_changes") {
           const reviewer = String(body.reviewer || body.actor || "").trim().slice(0, 40);
           const reason = String(body.reason || "").trim().slice(0, 240);
@@ -1689,7 +1829,7 @@ export default {
           )
             .bind(nextNotes, now, taskId)
             .run();
-          await logActivity(env, reviewer, "request_changes", taskId, `退回修改：${reason}`);
+          await logActivity(env, reviewer, "request_changes", taskId, `退回修改：${reason}`, ctx, { origin: url.origin });
         } else if (body.action === "revert") {
           const actor = String(body.actor || body.reviewer || "組員").trim().slice(0, 40);
           await env.DB.prepare(
@@ -1697,7 +1837,7 @@ export default {
           )
             .bind(now, taskId)
             .run();
-          await logActivity(env, actor, "revert_review", taskId, "退回待人工確認");
+          await logActivity(env, actor, "revert_review", taskId, "退回待人工確認", ctx, { origin: url.origin });
         } else {
           return jsonRes({ error: "無效的 action（僅支援 confirm / request_changes / revert）" }, 400);
         }
@@ -1790,7 +1930,7 @@ export default {
         if (typeof body.notes === "string" && nextNotes !== existing.notes) {
           detailParts.push(`備註：${nextNotes}`);
         }
-        await logActivity(env, body.actor || "組員", "update_task", taskId, detailParts.join("｜") || "更新任務內容");
+        await logActivity(env, body.actor || "組員", "update_task", taskId, detailParts.join("｜") || "更新任務內容", ctx, { origin: url.origin });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, task_id: taskId, forced_downgrade: forcedDowngrade, state });
       }
@@ -1804,7 +1944,7 @@ export default {
         if (!existing) return jsonRes({ error: `找不到任務：${taskId}` }, 404);
         const actor = String(url.searchParams.get("actor") || "組員").slice(0, 40);
         await env.DB.prepare("DELETE FROM tasks WHERE id = ?").bind(taskId).run();
-        await logActivity(env, actor, "delete_task", taskId, `刪除任務：${existing.title}`);
+        await logActivity(env, actor, "delete_task", taskId, `刪除任務：${existing.title}`, ctx, { origin: url.origin });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, deleted_id: taskId, state });
       }
@@ -1834,7 +1974,7 @@ export default {
         )
           .bind(author, track, taskId, summary, JSON.stringify(changedFiles), testResult, nextSteps, blockers, now)
           .run();
-        await logActivity(env, author, "post_handoff", taskId || track, `提交交接：${summary.slice(0, 100)}`);
+        await logActivity(env, author, "post_handoff", taskId || track, `提交交接：${summary.slice(0, 100)}`, ctx, { origin: url.origin, changed_files: changedFiles });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, id: ins.meta?.last_row_id || null, state }, 201);
       }
@@ -1850,7 +1990,7 @@ export default {
         if (!existing) return jsonRes({ error: "找不到該筆交接紀錄" }, 404);
         await env.DB.prepare("DELETE FROM handoffs WHERE id = ?").bind(hid).run();
         const actor = String(url.searchParams.get("actor") || "組員").slice(0, 40);
-        await logActivity(env, actor, "delete_handoff", existing.task_id || `#${hid}`, `移除交接紀錄：${String(existing.summary || "").slice(0, 60)}`);
+        await logActivity(env, actor, "delete_handoff", existing.task_id || `#${hid}`, `移除交接紀錄：${String(existing.summary || "").slice(0, 60)}`, ctx, { origin: url.origin });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, deleted_id: hid, state });
       }
@@ -1884,7 +2024,7 @@ export default {
         )
           .bind(category, title, type, type === "link" ? urlVal : "", type === "link" ? "" : valText, desc, addedBy, now)
           .run();
-        await logActivity(env, addedBy, "add_resource", category, `新增資源：${title}`);
+        await logActivity(env, addedBy, "add_resource", category, `新增資源：${title}`, ctx, { origin: url.origin });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, id: ins.meta?.last_row_id || null, state }, 201);
       }
@@ -1900,7 +2040,7 @@ export default {
         if (!existing) return jsonRes({ error: "找不到該筆雲端資源" }, 404);
         await env.DB.prepare("DELETE FROM shared_resources WHERE id = ?").bind(rid).run();
         const actor = String(url.searchParams.get("actor") || "組員").slice(0, 40);
-        await logActivity(env, actor, "delete_resource", existing.category || `#${rid}`, `移除雲端資源：${existing.title || ""}`);
+        await logActivity(env, actor, "delete_resource", existing.category || `#${rid}`, `移除雲端資源：${existing.title || ""}`, ctx, { origin: url.origin });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, deleted_id: rid, state });
       }
@@ -1936,7 +2076,7 @@ export default {
         )
           .bind(adrId, title, summary, reason, proposedBy, now)
           .run();
-        await logActivity(env, proposedBy, "add_decision", adrId, `新增決策：${title}`);
+        await logActivity(env, proposedBy, "add_decision", adrId, `新增決策：${title}`, ctx, { origin: url.origin });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, id: adrId, state }, 201);
       }
@@ -1952,9 +2092,100 @@ export default {
         if (!existing) return jsonRes({ error: "找不到該筆雲端決策（內建鎖定決策請透過 Git 調整）" }, 404);
         await env.DB.prepare("DELETE FROM decisions WHERE id = ?").bind(did).run();
         const actor = String(url.searchParams.get("actor") || "組員").slice(0, 40);
-        await logActivity(env, actor, "delete_decision", did, `移除雲端決策：${existing.title || did}`);
+        await logActivity(env, actor, "delete_decision", did, `移除雲端決策：${existing.title || did}`, ctx, { origin: url.origin });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, deleted_id: did, state });
+      }
+
+      if (pathname === "/api/git-event" && request.method === "POST") {
+        if (!(await verifyPin(request, env))) {
+          return jsonRes({ error: "需要有效的團隊口令" }, 401);
+        }
+        const body = await readBoundedJson(request);
+        const eventType = body.event_type === "pull_request" ? "pull_request" : "push";
+        const action = eventType === "pull_request" ? "pr_event" : "git_push";
+        const actor = String(body.actor || "GitHub Actions").trim().slice(0, 40) || "GitHub Actions";
+        const branch = String(body.branch || "unknown").trim().slice(0, 80) || "unknown";
+        const commit = String(body.commit || "").trim().slice(0, 12);
+        const commitMsg = String(body.commit_msg || "").trim().slice(0, 200);
+        const compareUrl = isSafeHttpUrl(body.compare_url) ? String(body.compare_url).trim().slice(0, 500) : "";
+        const prNumber = String(body.pr_number || "").trim().slice(0, 12);
+        const prAction = String(body.pr_action || "").trim().slice(0, 30);
+        const prTitle = String(body.pr_title || "").trim().slice(0, 200);
+        const changedFiles = normalizeFilesList(body.changed_files);
+
+        const curState = await buildLiveState(env, url.origin);
+        const conflicts = checkRequestedFilesConflicts(changedFiles, curState.tasks);
+
+        const targetId = eventType === "pull_request" && prNumber ? `PR #${prNumber}` : branch;
+        const summary = eventType === "pull_request"
+          ? `[PR #${prNumber || "?"} ${prAction || "update"}] ${prTitle || commitMsg || "更新"}`
+          : `[${branch}${commit ? `@${commit}` : ""}] ${commitMsg || "推送程式碼"}`;
+        const detail = `${summary}${changedFiles.length ? `（${changedFiles.length} 檔）` : ""}${conflicts.length ? ` · ⚠️ 與 ${conflicts.map((c) => c.task_id).join("/")} 撞檔` : ""}`.slice(0, 300);
+
+        let handoffCreated = false;
+        if (body.create_handoff !== false && changedFiles.length > 0) {
+          await ensureBoostTables(env);
+          const recentRows = await safeQueryAll(env, "SELECT summary FROM handoffs ORDER BY id DESC LIMIT 10");
+          const commitTag = commit ? `@${commit}` : "";
+          const isDuplicate = commitTag
+            ? recentRows.some((r) => String(r.summary || "").includes(commitTag))
+            : recentRows.some((r) => String(r.summary || "") === summary);
+          if (!isDuplicate) {
+            const track = inferTrackFromFiles(changedFiles);
+            const nextSteps = conflicts.length
+              ? `請注意與 ${conflicts.map((c) => `${c.task_id}(${c.owner})`).join("、")} 修改重疊檔案，編輯前先協調。`
+              : "";
+            await env.DB.prepare(
+              `INSERT INTO handoffs (author, track, task_id, summary, changed_files_json, test_result, next_steps, blockers, created_at)
+               VALUES (?, ?, ?, ?, ?, '', ?, '', ?)`
+            )
+              .bind(actor, track, eventType === "pull_request" && prNumber ? `PR#${prNumber}` : "", summary.slice(0, 500), JSON.stringify(changedFiles), nextSteps.slice(0, 400), taipeiNowFull())
+              .run();
+            handoffCreated = true;
+          }
+        }
+
+        await logActivity(env, actor, action, targetId, detail, ctx, {
+          origin: url.origin,
+          branch,
+          commit,
+          compare_url: compareUrl,
+          changed_files: changedFiles,
+          conflicts,
+        });
+
+        const state = await buildLiveState(env, url.origin);
+        return jsonRes({
+          ok: true,
+          action,
+          branch,
+          conflicts,
+          handoff_created: handoffCreated,
+          state,
+        }, 201);
+      }
+
+      if (pathname === "/api/integrations/discord/test" && request.method === "POST") {
+        if (!(await verifyPin(request, env))) {
+          return jsonRes({ error: "需要有效的團隊口令" }, 401);
+        }
+        const configured = isValidDiscordWebhookUrl(env.DISCORD_WEBHOOK_URL);
+        if (!configured) {
+          return jsonRes({ ok: false, configured: false, error: "尚未設定 DISCORD_WEBHOOK_URL Secret" }, 400);
+        }
+        const body = await readBoundedJson(request).catch(() => ({}));
+        const actor = String(body.actor || "團隊成員").trim().slice(0, 40) || "團隊成員";
+        const payload = formatDiscordPayload({
+          actor,
+          action: "discord_test",
+          targetId: "HUB",
+          detail: "SmartMed Hub 即時通知連線正常！之後驗收、推送程式、PR 動態與撞檔提醒都會自動推到這裡。",
+          extra: { origin: url.origin },
+          origin: url.origin,
+        });
+        const res = await dispatchDiscordNotification({ ...env, __AWAIT_WEBHOOK_FOR_TEST: true }, null, payload);
+        return jsonRes({ ok: Boolean(res.sent), configured: true, status: res.status || 0 }, res.sent ? 200 : 502);
       }
 
       if (pathname === "/api/sync-snapshot" && request.method === "POST") {
@@ -2015,7 +2246,7 @@ export default {
           if (res.meta && res.meta.changes > 0) insertedCount++;
         }
 
-        await logActivity(env, "sync_hub.py", "sync_snapshot", "HUB", `更新程式碼快照（新增 ${insertedCount} 筆任務，頁面更新=${htmlUpdated}，保留雲端既有任務狀態）`);
+        await logActivity(env, "sync_hub.py", "sync_snapshot", "HUB", `更新程式碼快照（新增 ${insertedCount} 筆任務，頁面更新=${htmlUpdated}，保留雲端既有任務狀態）`, ctx, { origin: url.origin, silent_notify: body.silent_notify === true });
         const state = await buildLiveState(env, url.origin);
         return jsonRes({ ok: true, inserted_tasks: insertedCount, html_updated: htmlUpdated, state });
       }

@@ -1,29 +1,29 @@
 # AGENTS.md — 智藥管家 SmartMed 2.0 團隊 AI 共同守則
 
-> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2026-12-25 22:14 +08:00）。
+> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2026-12-25 23:06 +08:00）。
 > 所有使用 Cursor / Claude Code / Codex / Antigravity / Copilot 的組員，AI 啟動後請一律先遵守本檔。
 
-## 開工必讀（單一真相來源）
+## 開工必讀（雲端 Hub 為單一真相來源）
 
-1. 完整上下文包：`hub/llms-full.txt`（或雲端即時版 `https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt`）
-2. 分軌道低 token 上下文：`hub/llms-track/<track>.txt`（`ai-vision` / `backend-data` / `web-clinical` / `android-app`）
-3. 遠端 MCP 2.0 端點：`https://smartmed-hub.yoyo-labs.workers.dev/mcp`（11 支工具：查詢任務、DB Schema、檔案碰撞檢查、交接記憶）
-4. 團隊進度與決策：`hub/team-progress.json`｜架構圖：`docs/architecture.md`
+1. **任務狀態、人工驗收與交接紀錄一律以雲端 Hub（Cloudflare D1）為單一真相**：開工先讀 `https://smartmed-hub.yoyo-labs.workers.dev/mcp`（`get_role_context` / `check_file_conflicts`）或 `https://smartmed-hub.yoyo-labs.workers.dev/llms-track/<track>.txt`；完工透過 MCP `submit_task_update`（限填 `pending_review`）與 `post_handoff` 直接回報至雲端 Hub，不再手改本機 `hub/team-progress.json` 當任務狀態真相。
+2. 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（含 Discord 即時通知與撞檔提醒）。
+3. 完整上下文包：`https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt`（離線備援：`hub/llms-full.txt`）｜架構圖：`docs/architecture.md`
+4. 分軌道低 token 上下文：`hub/llms-track/<track>.txt`（`ai-vision` / `backend-data` / `web-clinical` / `android-app`）
 
 ## 專案關鍵現況
 
 - 階段：Pill-Graph 2.0 Stage 3 完成（待人工驗收）· 準備啟動 Stage 4
-- 實測指標：28 支 API｜21 張資料表｜63,144 條 DDI 規則｜YOLO11s mAP50 = 93.2%｜41 項測試
-- 已人工確認任務：0 / 14（0%）· 12 項待人工確認
+- 實測指標：28 支 API｜21 張資料表｜63,144 條 DDI 規則｜YOLO11s mAP50 = 93.2%｜45 項測試
+- 已人工確認任務：3 / 14（21%）· 8 項待人工確認
 
 ## 硬性規範與禁區
 
-- 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
+- 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
 - 修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。
 - 修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。
-- 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
 - 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
 - AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。
 - ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。

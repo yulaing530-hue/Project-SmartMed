@@ -113,3 +113,30 @@ $env:SMARTMED_ENABLE_DINOV2='0'; $env:SMARTMED_ENABLE_VLM='0'; python -m unittes
 # Cloudflare Worker + D1 + MCP 2.0 測試（Node 24 內建 SQLite，免外部依賴）
 node --test workers/smartmed-hub/test/worker.test.mjs
 ```
+
+---
+
+## 四、自動化同步與 Discord 即時通知設定（一次性）
+
+Hub 2.1 以 **Cloudflare D1** 為任務狀態與交接的單一真相中心，並由 **GitHub Actions** 自動同步所有分支的程式碼變動與 PR 動態（零手動 `--push`）：
+
+1. **GitHub Actions 自動推播到雲端 Hub**
+   - 到 GitHub Repo **Settings → Secrets and variables → Actions → New repository secret**
+   - 名稱：`SMARTMED_HUB_PIN`
+   - 值：團隊口令（與 Cloudflare Worker Secret `TEAM_PIN` 相同）
+   - 設定完成後：
+     - 推送到任意分支 → 自動呼叫 `POST /api/git-event` 記錄推送者、異動檔案、撞檔提醒與 AI 交接紀錄
+     - 開啟／重開／合併 PR → 自動記錄 PR 動態
+     - 推送到 `main` / `frank` → 額外自動更新雲端快照（API、資料表、測試數與網頁介面）且保留所有已人工確認的任務狀態
+
+2. **Discord 頻道即時通知**
+   - 在 Discord 頻道「編輯頻道 → 整合 → Webhooks → 新增 Webhook」複製 Webhook 網址
+   - 設定進 Cloudflare Worker Secret `DISCORD_WEBHOOK_URL`（勿貼進 Git 或公開群組）
+   - 驗證通知連線：
+
+```powershell
+$env:SMARTMED_HUB_PIN = "<團隊口令>"
+Invoke-RestMethod -Method Post -Uri "https://smartmed-hub.yoyo-labs.workers.dev/api/integrations/discord/test" -Headers @{ "X-Team-Pin" = $env:SMARTMED_HUB_PIN } -ContentType "application/json" -Body '{"actor":"測試"}'
+```
+
+> 網頁上方也會依 `GET /api/health` 的 `discord_configured` 顯示「Discord 通知：已連線 / 未設定」（絕不會外洩 Webhook 網址）。

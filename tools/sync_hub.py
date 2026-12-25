@@ -92,7 +92,7 @@ def _classify_route(path: str) -> str:
         return "系統與裝置認證"
     if path.startswith("/api/v2/prescriptions") and "reference-pill" not in path:
         return "藥單掃描與管理"
-    if "clinic-memory" in path or "reference-pill" in path or "pills/verify" in path:
+    if "clinic-memory" in path or "reference-pill" in path or "pills/verify" in path or path.startswith("/api/v2/pills/"):
         return "診所記憶與藥丸核對"
     if "schedule/" in path or "adherence/" in path:
         return "排程與用藥依從"
@@ -902,12 +902,12 @@ def render_agents_md(state: dict[str, Any]) -> str:
         f"> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：{state['generated_at']}）。",
         "> 所有使用 Cursor / Claude Code / Codex / Antigravity / Copilot 的組員，AI 啟動後請一律先遵守本檔。",
         "",
-        "## 開工必讀（單一真相來源）",
+        "## 開工必讀（雲端 Hub 為單一真相來源）",
         "",
-        "1. 完整上下文包：`hub/llms-full.txt`（或雲端即時版 `" + base + "/llms-full.txt`）",
-        "2. 分軌道低 token 上下文：`hub/llms-track/<track>.txt`（`ai-vision` / `backend-data` / `web-clinical` / `android-app`）",
-        "3. 遠端 MCP 2.0 端點：`" + base + "/mcp`（11 支工具：查詢任務、DB Schema、檔案碰撞檢查、交接記憶）",
-        "4. 團隊進度與決策：`hub/team-progress.json`｜架構圖：`docs/architecture.md`",
+        "1. **任務狀態、人工驗收與交接紀錄一律以雲端 Hub（Cloudflare D1）為單一真相**：開工先讀 `" + base + "/mcp`（`get_role_context` / `check_file_conflicts`）或 `" + base + "/llms-track/<track>.txt`；完工透過 MCP `submit_task_update`（限填 `pending_review`）與 `post_handoff` 直接回報至雲端 Hub，不再手改本機 `hub/team-progress.json` 當任務狀態真相。",
+        "2. 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（含 Discord 即時通知與撞檔提醒）。",
+        "3. 完整上下文包：`" + base + "/llms-full.txt`（離線備援：`hub/llms-full.txt`）｜架構圖：`docs/architecture.md`",
+        "4. 分軌道低 token 上下文：`hub/llms-track/<track>.txt`（`ai-vision` / `backend-data` / `web-clinical` / `android-app`）",
         "",
         "## 專案關鍵現況",
         "",
@@ -984,12 +984,90 @@ def pull_state_from_worker(worker_url: str) -> dict[str, Any]:
         raise SystemExit(f"錯誤：無法連線至雲端中樞（{endpoint}）：{exc.reason}") from exc
 
 
-def push_snapshot_to_worker(worker_url: str, state: dict[str, Any]) -> None:
+def build_git_event_payload(
+    *,
+    event_type: str = "push",
+    actor: str = "GitHub Actions",
+    branch: str = "unknown",
+    commit: str = "",
+    commit_msg: str = "",
+    compare_url: str = "",
+    changed_files: str | list[str] = "",
+    pr_number: str = "",
+    pr_action: str = "",
+    pr_title: str = "",
+    create_handoff: bool = True,
+) -> dict[str, Any]:
+    if isinstance(changed_files, str):
+        raw_parts = re.split(r"[\r\n,]+", changed_files)
+    else:
+        raw_parts = [str(x) for x in changed_files]
+    seen: set[str] = set()
+    files: list[str] = []
+    for item in raw_parts:
+        norm = _normalize_file_path(item)
+        if not norm:
+            continue
+        key = norm.lower()
+        if key not in seen:
+            seen.add(key)
+            files.append(norm)
+        if len(files) >= 30:
+            break
+    return {
+        "event_type": "pull_request" if event_type == "pull_request" else "push",
+        "actor": str(actor or "GitHub Actions").strip()[:40],
+        "branch": str(branch or "unknown").strip()[:80],
+        "commit": str(commit or "").strip()[:12],
+        "commit_msg": str(commit_msg or "").strip()[:200],
+        "compare_url": str(compare_url or "").strip()[:500],
+        "changed_files": files,
+        "pr_number": str(pr_number or "").strip()[:12],
+        "pr_action": str(pr_action or "").strip()[:30],
+        "pr_title": str(pr_title or "").strip()[:200],
+        "create_handoff": bool(create_handoff),
+    }
+
+
+def post_git_event_to_worker(worker_url: str, event_payload: dict[str, Any]) -> None:
+    pin = os.environ.get("SMARTMED_HUB_PIN", "").strip()
+    if not pin:
+        raise SystemExit("錯誤：使用 --git-event 必須先設定環境變數 SMARTMED_HUB_PIN（團隊口令）。")
+    endpoint = worker_url.rstrip("/") + "/api/git-event"
+    payload = json.dumps(event_payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint,
+        data=payload,
+        method="POST",
+        headers={
+            "Content-Type": "application/json; charset=utf-8",
+            "X-Team-Pin": pin,
+            "User-Agent": "SmartMed-SyncHub/2.1",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            res_data = json.loads(resp.read().decode("utf-8"))
+            print(
+                f"[sync_hub:git-event] status={resp.status} action={res_data.get('action')} "
+                f"branch={res_data.get('branch')} handoff_created={res_data.get('handoff_created')} "
+                f"conflicts={len(res_data.get('conflicts') or [])} url={endpoint}"
+            )
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="ignore")[:200]
+        raise SystemExit(f"錯誤：回報 Git 事件失敗（HTTP {exc.code}，{endpoint}）：{body}") from exc
+    except urllib.error.URLError as exc:
+        raise SystemExit(f"錯誤：無法連線至雲端中樞（{endpoint}）：{exc.reason}") from exc
+
+
+def push_snapshot_to_worker(worker_url: str, state: dict[str, Any], *, silent_notify: bool = False) -> None:
     pin = os.environ.get("SMARTMED_HUB_PIN", "").strip()
     if not pin:
         raise SystemExit("錯誤：使用 --push 必須先設定環境變數 SMARTMED_HUB_PIN（團隊口令）。")
     endpoint = worker_url.rstrip("/") + "/api/sync-snapshot"
     push_body = dict(state)
+    if silent_notify:
+        push_body["silent_notify"] = True
     if INDEX_HTML_PATH.exists():
         push_body["html_page"] = INDEX_HTML_PATH.read_text(encoding="utf-8")
     payload = json.dumps(push_body, ensure_ascii=False).encode("utf-8")
@@ -1000,7 +1078,7 @@ def push_snapshot_to_worker(worker_url: str, state: dict[str, Any]) -> None:
         headers={
             "Content-Type": "application/json; charset=utf-8",
             "X-Team-Pin": pin,
-            "User-Agent": "SmartMed-SyncHub/2.0",
+            "User-Agent": "SmartMed-SyncHub/2.1",
         },
     )
     try:
@@ -1024,7 +1102,37 @@ def main() -> None:
     parser.add_argument("--pull", default="", help="從 Cloudflare Worker 拉回最新雲端任務確認狀態、資源、決策與交接紀錄")
     parser.add_argument("--pull-overwrite", action="store_true", help="搭配 --pull 使用：以雲端任務完全覆寫本機（不保留本機尚未推送的新任務）")
     parser.add_argument("--push", default="", help="推送最新程式碼快照至 Cloudflare Worker（需設定 SMARTMED_HUB_PIN）")
+    parser.add_argument("--silent-notify", action="store_true", help="搭配 --push 使用：同步快照時不額外發送 Discord 通知")
+    parser.add_argument("--git-event", default="", help="回報 Git push / PR 事件至 Cloudflare Worker（需設定 SMARTMED_HUB_PIN）")
+    parser.add_argument("--event-type", default="push", choices=["push", "pull_request"], help="Git 事件類型")
+    parser.add_argument("--actor", default="GitHub Actions", help="推送者或 PR 作者")
+    parser.add_argument("--branch", default="", help="Git 分支名稱")
+    parser.add_argument("--commit", default="", help="Commit SHA（短碼）")
+    parser.add_argument("--commit-msg", default="", help="Commit 訊息摘要")
+    parser.add_argument("--compare-url", default="", help="GitHub compare / PR URL")
+    parser.add_argument("--changed-files", default="", help="異動檔案清單（以換行或逗號分隔）")
+    parser.add_argument("--pr-number", default="", help="Pull Request 編號")
+    parser.add_argument("--pr-action", default="", help="Pull Request 動作（opened/reopened/closed/merged）")
+    parser.add_argument("--pr-title", default="", help="Pull Request 標題")
+    parser.add_argument("--no-handoff", action="store_true", help="回報 Git 事件時不自動建立交接紀錄")
     args = parser.parse_args()
+
+    if args.git_event:
+        event_payload = build_git_event_payload(
+            event_type=args.event_type,
+            actor=args.actor,
+            branch=args.branch or _run_git(["rev-parse", "--abbrev-ref", "HEAD"]) or "unknown",
+            commit=args.commit or _run_git(["rev-parse", "--short", "HEAD"]),
+            commit_msg=args.commit_msg or _run_git(["log", "-1", "--format=%s"]),
+            compare_url=args.compare_url,
+            changed_files=args.changed_files,
+            pr_number=args.pr_number,
+            pr_action=args.pr_action,
+            pr_title=args.pr_title,
+            create_handoff=not args.no_handoff,
+        )
+        post_git_event_to_worker(args.git_event, event_payload)
+        return
 
     HUB_DIR.mkdir(parents=True, exist_ok=True)
     TRACK_TXT_DIR.mkdir(parents=True, exist_ok=True)
@@ -1126,7 +1234,7 @@ def main() -> None:
     )
 
     if args.push:
-        push_snapshot_to_worker(args.push, state_partial)
+        push_snapshot_to_worker(args.push, state_partial, silent_notify=args.silent_notify)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 > 高齡者跨院用藥安全與雙端即時照護平台。目前階段：Pill-Graph 2.0 Stage 3 完成（待人工驗收）· 準備啟動 Stage 4。
 
-最後同步：2026-12-25 22:14 +08:00（分支 `frank` @ `c3c65c6`）
+最後同步：2026-12-25 23:06 +08:00（分支 `frank` @ `f29cdde`）
 
 ## 關鍵實測數據
 
@@ -11,8 +11,8 @@
 - TFDA 藥證：66,610 筆；外觀紀錄：6,558 筆
 - 雙層 DDI 規則：63,144 條（Tier 1 精選中文 33 + Tier 2 DDInter 2.0 63,111）
 - YOLO11s 偵測模型：mAP50 = 93.2%
-- 自動化測試：41 項
-- 已人工確認任務：0 / 14（0%）· 12 項待人工確認
+- 自動化測試：45 項
+- 已人工確認任務：3 / 14（21%）· 8 項待人工確認
 
 ## AI 同步必讀入口（全端與分軌道精簡版）
 
@@ -28,12 +28,12 @@
 
 ## 本機必守規則
 
-- 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
+- 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
+- 程式碼事實（API、DB、測試數、commit 與各分支異動檔案）由 GitHub Actions 自動推上雲端 Hub（並觸發撞檔檢查與 Discord 即時通知）。
 - 禁止修改遺留區：Project-SmartMed/、根目錄 meds.db、yolov8n.pt、yolov8n.onnx、test_pill.jpg。
 - 禁止將任何真實藥單、藥丸照片、個資或 API 金鑰提交進 Git 儲存庫。
 - 修改 App/ 前先跑 git status / git diff App/，保留組員既有 UI 與排版調整。
 - 修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。
-- 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
 - 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
 - AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。
 - ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。
