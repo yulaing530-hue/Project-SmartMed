@@ -11,6 +11,13 @@ import numpy as np
 from PIL import Image, ImageOps
 from scipy.optimize import linear_sum_assignment
 
+from server.vision.aruco_mat import detect_and_rectify_aruco_mat
+from server.vision.conformal_guard import (
+    build_conformal_prediction_set,
+    cost_to_nonconformity,
+    load_calibration_profile,
+)
+from server.vision.imprint_local import verify_imprint_local
 from server.vision.imprint_vlm import is_vlm_enabled, verify_imprints_with_vlm
 from server.vision.pill_detector_onnx import detect_pills_onnx, has_onnx_detector
 from server.vision.pill_embedder import match_pills_with_dinov2, pick_best_dinov2_candidate
@@ -892,6 +899,48 @@ def _shape_cost(pill_shape: str, cand_shape: str, is_half: bool) -> float:
     return 1.8
 
 
+def _refine_pill_colors_relative(pills: list[dict[str, Any]], bgr: np.ndarray) -> None:
+    """Re-evaluate pale-blue tablets classified as white using relative neutral white reference."""
+    if not pills:
+        return
+    white_refs: list[tuple[float, float]] = []
+    for p in pills:
+        lab_v = p.get("lab")
+        if not lab_v or len(lab_v) < 3:
+            continue
+        L, a, b = float(lab_v[0]), float(lab_v[1]), float(lab_v[2])
+        chroma = math.hypot(a - 128.0, b - 128.0)
+        if L > 185.0 and chroma < 12.0 and a >= 126.0 and b >= 127.0:
+            white_refs.append((a, b))
+
+    if white_refs:
+        ref_a = float(np.median([x[0] for x in white_refs]))
+        ref_b = float(np.median([x[1] for x in white_refs]))
+    else:
+        ref_a, ref_b = 128.0, 128.0
+        if bgr is not None and bgr.size > 0:
+            lab_img = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+            roi = _detect_paper_packet_roi(lab_img)
+            if roi is not None:
+                paper_px = lab_img[roi > 0]
+                if len(paper_px) > 50:
+                    pa = float(np.median(paper_px[:, 1]))
+                    pb = float(np.median(paper_px[:, 2]))
+                    if math.hypot(pa - 128.0, pb - 128.0) < 12.0:
+                        ref_a, ref_b = pa, pb
+
+    for p in pills:
+        if p.get("color") != "white":
+            continue
+        lab_v = p.get("lab")
+        if not lab_v or len(lab_v) < 3:
+            continue
+        L, a, b = float(lab_v[0]), float(lab_v[1]), float(lab_v[2])
+        if L > 135.0 and b < 125.5 and a <= 126.5 and a <= (ref_a - 1.5) and (ref_b - b) >= 5.5:
+            p["color"] = "blue"
+            p["color_zh"] = COLOR_LABELS_ZH["blue"]
+
+
 def verify_pills_against_slot(
     image_bytes: bytes,
     expected_meds: list[dict[str, Any]],
@@ -913,10 +962,21 @@ def verify_pills_against_slot(
             "detected_pills": [],
             "missing_pills": [],
             "lasa_pairs": [],
+            "aruco_mat": {"detected": False, "marker_ids": [], "reprojection_error_mm": None},
+            "conformal_summary": {"calibrated": False, "q_hat": 0.42, "alpha": 0.02, "green": 0, "yellow": 0, "red": 0},
             "summary_zh": "目前這個時段沒有排定應服藥品，請確認時段選擇或先掃描藥單入庫。",
             "tts_script": "目前這個時段沒有排定要吃的藥品。",
             "annotated_preview_base64": _encode_preview_base64(bgr),
         }
+
+    # Optional A5 ArUco mat detection & top-down metric rectification
+    mat_info = detect_and_rectify_aruco_mat(bgr)
+    if mat_info["detected"] and mat_info["rectified_bgr"] is not None:
+        work_bgr = mat_info["rectified_bgr"]
+        px_per_mm = float(mat_info["px_per_mm"])
+    else:
+        work_bgr = bgr
+        px_per_mm = None
 
     slot_cands = [_build_cand(m, True) for m in expected_meds]
     expected_ids = {m.get("id") for m in expected_meds if m.get("id") is not None}
@@ -956,7 +1016,8 @@ def verify_pills_against_slot(
     expected_count = expected_whole_count + expected_half_count
 
     lasa_pairs = detect_lasa_pairs(expected_meds)
-    pills, meta = _segment_pills(bgr)
+    pills, meta = _segment_pills(work_bgr)
+    _refine_pill_colors_relative(pills, work_bgr)
     detected_count = len(pills)
 
     # Half-tablet candidate detection based on relative area against expected whole pills
@@ -984,12 +1045,23 @@ def verify_pills_against_slot(
     all_cands = slot_piece_cands + extra_piece_cands
 
     crop_bytes_by_idx: dict[int, bytes] = {}
+    crop_bgr_by_idx: dict[int, np.ndarray] = {}
+    wh_h, wh_w = work_bgr.shape[:2]
     for p in pills:
-        raw_jpg = _crop_pill_jpeg(bgr, p["bbox_px"])
-        crop_bytes_by_idx[int(p["index"])] = raw_jpg
+        pidx = int(p["index"])
+        raw_jpg = _crop_pill_jpeg(work_bgr, p["bbox_px"])
+        crop_bytes_by_idx[pidx] = raw_jpg
+        x1, y1, x2, y2 = p["bbox_px"]
+        pad_c = int(max(x2 - x1, y2 - y1) * 0.18)
+        crop_bgr_by_idx[pidx] = work_bgr[max(0, y1 - pad_c) : min(wh_h, y2 + pad_c), max(0, x1 - pad_c) : min(wh_w, x2 + pad_c)]
         p["crop_base64"] = ("data:image/jpeg;base64," + base64.b64encode(raw_jpg).decode("ascii")) if raw_jpg else ""
         p["dinov2_sim"] = None
         p["imprint_detected"] = None
+        p["imprint_source"] = None
+        p["flip_to_verify"] = False
+        p["conformal_level"] = "RED"
+        p["conformal_set"] = []
+        p["nonconformity_score"] = 1.0
         p["ref_image_url"] = ""
         p["matched_label"] = None
         p["in_current_slot"] = True
@@ -997,10 +1069,10 @@ def verify_pills_against_slot(
         p["possible_names"] = []
         p["match_reason"] = ""
         if "major_axis_px" not in p:
-            x1, y1, x2, y2 = p["bbox_px"]
             p["major_axis_px"] = round(float(max(1, x2 - x1, y2 - y1)), 1)
+        p["measured_mm"] = round(float(p["major_axis_px"]) / px_per_mm, 2) if (px_per_mm and p.get("major_axis_px")) else None
 
-    sim_matrix = match_pills_with_dinov2(bgr, pills, unique_med_cands)
+    sim_matrix = match_pills_with_dinov2(work_bgr, pills, unique_med_cands)
 
     vlm_results: dict[int, dict[str, Any]] = {}
     if is_vlm_enabled() and pills:
@@ -1010,15 +1082,21 @@ def verify_pills_against_slot(
             vr = vlm_results.get(int(p["index"]))
             if vr and vr.get("imprint"):
                 p["imprint_detected"] = vr["imprint"]
+                p["imprint_source"] = "vlm"
 
     # Global piece-level Hungarian assignment with virtual UNKNOWN_FOREIGN columns
     n_pills = len(pills)
     n_cands = len(all_cands)
     assigned_cand_cols: set[int] = set()
     foreign_cost = 9.0
+    cost: np.ndarray | None = None
+    visual_cost: np.ndarray | None = None
+    color_med_names: dict[tuple[str, bool], set[str]] = {}
+    cand_by_name: dict[str, dict[str, Any]] = {c["name"]: c for c in unique_med_cands if c.get("name")}
 
     if n_pills > 0:
         cost = np.full((n_pills, n_cands + n_pills), foreign_cost, dtype=np.float64)
+        visual_cost = np.full((n_pills, n_cands), foreign_cost, dtype=np.float64)
 
         # Reference major-axis scale (px) vs TFDA slot size_mm for scale-invariant relative sizing
         whole_axes = [float(p["major_axis_px"]) for p in pills if not p["is_half_candidate"] and float(p["major_axis_px"]) > 0]
@@ -1029,7 +1107,6 @@ def verify_pills_against_slot(
         ref_size_mm = float(np.median(slot_sizes_mm or all_sizes_mm)) if (slot_sizes_mm or all_sizes_mm) else None
 
         # Precompute unique color counts for readable "顏色唯一" explanation
-        color_med_names: dict[tuple[str, bool], set[str]] = {}
         for c in unique_med_cands:
             if c["color"] and c["color"] != "unknown":
                 if c["whole"] > 0:
@@ -1041,6 +1118,7 @@ def verify_pills_against_slot(
             pidx = int(p["index"])
             p_is_half = bool(p["is_half_candidate"])
             p_axis = float(p.get("major_axis_px") or 1.0)
+            p_mm = p.get("measured_mm")
             vr = vlm_results.get(pidx) or {}
             vlm_match_name = vr.get("matched_candidate") if float(vr.get("confidence", 0.0)) >= 0.75 else None
 
@@ -1065,9 +1143,13 @@ def verify_pills_against_slot(
                 if sim_val is not None:
                     total_cost += -(float(sim_val) - 0.50) * 8.0
 
-                # Major-axis physical scale alignment against TFDA longest-axis size_mm
+                # Real metric millimeter alignment when calibration mat detected; else relative major-axis ratio
                 c_mm = c.get("size_mm")
-                if c_mm is not None and ref_size_mm and ref_axis_px > 0:
+                if p_mm is not None and c_mm is not None:
+                    eff_mm = float(c_mm) * (0.62 if c_is_half else 1.0)
+                    mm_err = abs(float(p_mm) - eff_mm)
+                    total_cost += min(4.5, (mm_err - 0.8) * 1.4)
+                elif c_mm is not None and ref_size_mm and ref_axis_px > 0:
                     eff_mm = float(c_mm) * (0.62 if c_is_half else 1.0)
                     if eff_mm > 0 and p_axis > 0:
                         log_diff = abs(math.log(p_axis / ref_axis_px) - math.log(eff_mm / ref_size_mm))
@@ -1076,14 +1158,15 @@ def verify_pills_against_slot(
                     # Slight penalty vs known-size candidate only when extreme size outlier exists
                     total_cost += 0.25
 
+                # Tiny deterministic tie-breaker by piece sequence
+                base_vis_cost = total_cost + int(c["piece_seq"]) * 0.001
+                visual_cost[r_idx, c_idx] = base_vis_cost
+
                 # Prefer in-current-slot meds over extra cross-slot meds, while staying below FOREIGN_COST
                 if not c["in_current_slot"]:
                     total_cost += 2.2
 
-                # Tiny deterministic tie-breaker by piece sequence
-                total_cost += int(c["piece_seq"]) * 0.001
-
-                cost[r_idx, c_idx] = total_cost
+                cost[r_idx, c_idx] = total_cost + int(c["piece_seq"]) * 0.001
 
         row_ind, col_ind = linear_sum_assignment(cost)
         for r_idx, c_idx in zip(row_ind.tolist(), col_ind.tolist()):
@@ -1132,6 +1215,57 @@ def verify_pills_against_slot(
             else:
                 p["match_reason"] = "刪去法推估（請核對藥袋）"
 
+    # Stage 3: Split Conformal Prediction risk guard + local embossed imprint verification for YELLOW pills
+    calib = load_calibration_profile()
+    conformal_counts = {"green": 0, "yellow": 0, "red": 0}
+    max_local_imprint_checks = 4
+    yellow_queue: list[tuple[float, int, dict[str, Any], list[dict[str, Any]]]] = []
+    if visual_cost is not None and n_cands > 0:
+        for r_idx, p in enumerate(pills):
+            pidx = int(p["index"])
+            vr = vlm_results.get(pidx) or {}
+            vlm_match_name = vr.get("matched_candidate") if float(vr.get("confidence", 0.0)) >= 0.75 else None
+            cand_nc_scores: list[tuple[str, float, bool]] = []
+            for c_idx, c in enumerate(all_cands):
+                imp_hit = bool(vlm_match_name and c["name"] == vlm_match_name)
+                nc_score = cost_to_nonconformity(float(visual_cost[r_idx, c_idx]), imprint_matched=imp_hit)
+                cand_nc_scores.append((c["name"], nc_score, bool(c["in_current_slot"])))
+
+            cs = build_conformal_prediction_set(cand_nc_scores, q_hat=calib["q_hat"])
+            p["conformal_level"] = cs["level"]
+            p["conformal_set"] = cs["conformal_set"]
+            p["nonconformity_score"] = cs["best_score"]
+
+            if cs["level"] == "YELLOW" and not vlm_match_name:
+                yellow_cands = [cand_by_name[n] for n in cs["conformal_set"] if n in cand_by_name]
+                if yellow_cands:
+                    yellow_queue.append((float(cs["best_score"]), pidx, p, yellow_cands))
+
+        yellow_queue.sort(key=lambda item: item[0])
+        for _, pidx, p, yellow_cands in yellow_queue[:max_local_imprint_checks]:
+            imp_res = verify_imprint_local(crop_bgr_by_idx.get(pidx), yellow_cands)
+            if imp_res.get("matched_candidate"):
+                hit_name = str(imp_res["matched_candidate"])
+                p["imprint_detected"] = imp_res.get("imprint_raw")
+                p["imprint_source"] = "local_ocr"
+                p["conformal_level"] = "GREEN"
+                p["conformal_set"] = [hit_name]
+                p["nonconformity_score"] = round(float(p["nonconformity_score"]) * 0.25, 4)
+                p["matched_label"] = hit_name
+                p["match_reason"] = f"本地刻字核對相符（{imp_res.get('imprint_raw') or hit_name}）"
+                hit_c = cand_by_name.get(hit_name)
+                if hit_c:
+                    p["in_current_slot"] = hit_c["in_current_slot"]
+                    p["slot_note_zh"] = hit_c["slot_note_zh"]
+                    p["ref_image_url"] = hit_c.get("ref_image_url") or hit_c.get("ref_crop_base64") or ""
+            elif imp_res.get("needs_flip"):
+                p["flip_to_verify"] = True
+
+        for p in pills:
+            lvl_key = p["conformal_level"].lower()
+            if lvl_key in conformal_counts:
+                conformal_counts[lvl_key] += 1
+
     # Collect unmatched in-slot piece expectations as missing_pills
     missing_map: dict[tuple[Any, str], dict[str, Any]] = {}
     for c_idx in range(len(slot_piece_cands)):
@@ -1156,6 +1290,8 @@ def verify_pills_against_slot(
         else:
             missing_map[key]["missing_whole"] += 1
     missing_pills = list(missing_map.values())
+
+    flip_indices = [str(p["index"]) for p in pills if p.get("flip_to_verify")]
 
     # Honest abstention when background is too cluttered or 0 pills detected
     if meta["cluttered_background"] and detected_count != expected_count:
@@ -1185,6 +1321,11 @@ def verify_pills_against_slot(
         extra_names = [p["matched_label"] or f"#{p['index']}" for p in pills if p.get("in_current_slot") is False]
         summary = f"顆數相符，但疑混入非本餐藥品：{'、'.join(extra_names)}，請重新核對藥袋。"
         tts = f"注意，雖然顆數一樣，但裡面可能有不是這個時段的藥：{'、'.join(extra_names)}。"
+    elif flip_indices:
+        verdict = "LOOKALIKE_FLIP_TO_VERIFY"
+        idx_txt = "、".join(f"#{i}" for i in flip_indices)
+        summary = f"顆數相符（{detected_count}/{expected_count} 顆），但第 {idx_txt} 顆目前看不到刻字，請輕輕翻面後再拍一次確認。"
+        tts = f"顆數正確，共 {detected_count} 顆。但第 {idx_txt} 顆目前看不到刻字，請輕輕翻面再拍一次確認。"
     elif lasa_pairs:
         verdict = "LOOKALIKE_CONFIRM_IMPRINT"
         pair_txt = "、".join(f"{lp['med_a']} 與 {lp['med_b']}" for lp in lasa_pairs[:2])
@@ -1196,7 +1337,7 @@ def verify_pills_against_slot(
         summary = f"核對通過！偵測到 {detected_count} / {expected_count} 顆{split_note}，可搭配下方逐顆清單確認後服藥。"
         tts = f"太好了，顆數核對相符，總共 {detected_count} 顆。"
 
-    annotated = _draw_annotations(bgr, pills, verdict)
+    annotated = _draw_annotations(work_bgr, pills, verdict)
     return {
         "verdict": verdict,
         "expected_count": expected_count,
@@ -1219,6 +1360,7 @@ def verify_pills_against_slot(
                 "shape": p["shape"],
                 "shape_zh": p["shape_zh"],
                 "major_axis_px": p.get("major_axis_px"),
+                "measured_mm": p.get("measured_mm"),
                 "flat_edge_score": p.get("flat_edge_score"),
                 "detector": p.get("detector"),
                 "is_half_candidate": p["is_half_candidate"],
@@ -1227,6 +1369,11 @@ def verify_pills_against_slot(
                 "slot_note_zh": p["slot_note_zh"],
                 "possible_names": p["possible_names"],
                 "match_reason": p["match_reason"],
+                "conformal_level": p.get("conformal_level", "RED"),
+                "conformal_set": p.get("conformal_set", []),
+                "nonconformity_score": p.get("nonconformity_score", 1.0),
+                "flip_to_verify": bool(p.get("flip_to_verify", False)),
+                "imprint_source": p.get("imprint_source"),
                 "crop_base64": p.get("crop_base64", ""),
                 "ref_image_url": p.get("ref_image_url", ""),
                 "confidence": p.get("confidence"),
@@ -1237,6 +1384,17 @@ def verify_pills_against_slot(
         ],
         "missing_pills": missing_pills,
         "lasa_pairs": lasa_pairs,
+        "aruco_mat": {
+            "detected": bool(mat_info["detected"]),
+            "marker_ids": mat_info["marker_ids"],
+            "reprojection_error_mm": mat_info["reprojection_error_mm"],
+        },
+        "conformal_summary": {
+            "calibrated": bool(calib["calibrated"]),
+            "q_hat": calib["q_hat"],
+            "alpha": calib["alpha"],
+            **conformal_counts,
+        },
         "background_info": meta,
         "summary_zh": summary,
         "tts_script": tts,

@@ -827,6 +827,220 @@ class TestFastApiV2Integration(unittest.TestCase):
         # Legacy v0.2 /history does not leak across devices when header missing
         self.assertEqual(self.client.get("/history").json(), [])
 
+    def test_stage3_aruco_mat_generation_detection_and_mm_accuracy(self) -> None:
+        from server.vision.aruco_mat import (
+            DEFAULT_MAT_HEIGHT_MM,
+            DEFAULT_MAT_WIDTH_MM,
+            detect_and_rectify_aruco_mat,
+            generate_aruco_mat_png,
+        )
+
+        # Plain image without markers -> detected=False
+        blank = np.full((320, 480, 3), 60, dtype=np.uint8)
+        self.assertFalse(detect_and_rectify_aruco_mat(blank)["detected"])
+
+        # Generate printable mat and draw an exact 10.0 mm white tablet at mat center
+        dpi = 150
+        px_per_mm_src = dpi / 25.4
+        png_bytes = generate_aruco_mat_png(width_mm=DEFAULT_MAT_WIDTH_MM, height_mm=DEFAULT_MAT_HEIGHT_MM, dpi=dpi)
+        self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+        mat = cv2.imdecode(np.frombuffer(png_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
+        self.assertIsNotNone(mat)
+        mh, mw = mat.shape[:2]
+        radius_px = int(round(5.0 * px_per_mm_src))  # 10.0 mm diameter
+        cv2.circle(mat, (mw // 2, mh // 2), radius_px, (240, 240, 240), thickness=-1)
+
+        # Apply perspective tilt transform
+        src_q = np.float32([[0, 0], [mw, 0], [mw, mh], [0, mh]])
+        dst_q = np.float32([[45, 25], [mw - 35, 55], [mw - 15, mh - 20], [20, mh - 40]])
+        H_tilt = cv2.getPerspectiveTransform(src_q, dst_q)
+        tilted = cv2.warpPerspective(mat, H_tilt, (mw, mh), borderValue=(25, 25, 25))
+
+        res = detect_and_rectify_aruco_mat(tilted)
+        self.assertTrue(res["detected"])
+        self.assertEqual(res["marker_ids"], [0, 1, 2, 3])
+        self.assertLess(res["reprojection_error_mm"], 0.2)
+
+        rect = res["rectified_bgr"]
+        gray = cv2.cvtColor(rect, cv2.COLOR_BGR2GRAY)
+        _, mask = cv2.threshold(gray, 180, 255, cv2.THRESH_BINARY)
+        cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        self.assertGreaterEqual(len(cnts), 1)
+        largest = max(cnts, key=cv2.contourArea)
+        (_, _), (rw, rh), _ = cv2.minAreaRect(largest)
+        measured_mm = max(rw, rh) / float(res["px_per_mm"])
+        self.assertLess(abs(measured_mm - 10.0), 0.35, f"measured_mm={measured_mm:.3f}")
+
+        # Also verify GET /api/v2/pills/aruco-mat.png
+        r_png = self.client.get("/api/v2/pills/aruco-mat.png")
+        self.assertEqual(r_png.status_code, 200)
+        self.assertEqual(r_png.headers.get("content-type"), "image/png")
+        self.assertTrue(r_png.content.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_stage3_conformal_guard_quantile_and_triage(self) -> None:
+        from server.vision.conformal_guard import (
+            build_conformal_prediction_set,
+            compute_split_conformal_quantile,
+            cost_to_nonconformity,
+            load_calibration_profile,
+            save_calibration_profile,
+        )
+
+        # Finite-sample quantile check: ceil((n+1)*(1-alpha))
+        calib_simple = [i / 100.0 for i in range(1, 101)]
+        q98 = compute_split_conformal_quantile(calib_simple, alpha=0.02)
+        self.assertEqual(q98, 0.99)
+
+        # Simulated calibration + blind test verifying False Pass Rate <= 2%
+        rng = np.random.default_rng(42)
+        true_scores = np.clip(rng.normal(0.22, 0.06, size=300), 0.0, 1.0)
+        foreign_scores = np.clip(rng.normal(0.75, 0.08, size=300), 0.0, 1.0)
+        q_hat = compute_split_conformal_quantile(true_scores[:100], alpha=0.02)
+        false_pass_rate = float(np.mean(foreign_scores <= q_hat))
+        self.assertLessEqual(false_pass_rate, 0.02)
+
+        # Persist & reload
+        prof_path = Path(self.tmp.name) / "calib.json"
+        saved = save_calibration_profile([0.1, 0.2, 0.3], alpha=0.02, path=prof_path)
+        self.assertTrue(saved["calibrated"])
+        loaded = load_calibration_profile(prof_path)
+        self.assertEqual(loaded["q_hat"], saved["q_hat"])
+
+        # Triage: GREEN (1), YELLOW (>=2), RED (0)
+        self.assertEqual(build_conformal_prediction_set([("A", 0.20, True), ("B", 0.70, True)], 0.42)["level"], "GREEN")
+        self.assertEqual(build_conformal_prediction_set([("A", 0.20, True), ("B", 0.35, True)], 0.42)["level"], "YELLOW")
+        self.assertEqual(build_conformal_prediction_set([("A", 0.60, True), ("B", 0.80, True)], 0.42)["level"], "RED")
+
+        # Imprint match dramatically lowers nonconformity score
+        raw_nc = cost_to_nonconformity(2.0, imprint_matched=False)
+        hit_nc = cost_to_nonconformity(2.0, imprint_matched=True)
+        self.assertLess(hit_nc, raw_nc * 0.3)
+
+    def test_stage3_local_imprint_enhancement_and_fuzzy_match(self) -> None:
+        from server.vision.imprint_local import (
+            _imprint_similarity,
+            build_imprint_montage,
+            enhance_pill_imprint_views,
+            match_imprint_against_candidates,
+        )
+
+        # Multi-angle CLAHE + emboss views & 2x2 montage
+        crop = np.full((120, 120, 3), 215, dtype=np.uint8)
+        cv2.putText(crop, "GB", (32, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.3, (175, 175, 175), 2)
+        views = enhance_pill_imprint_views(crop, out_size=128)
+        self.assertEqual(len(views), 8)
+        self.assertEqual(views[0].shape, (128, 128, 3))
+        montage = build_imprint_montage(crop, cell_size=128, gap=12)
+        self.assertEqual(montage.shape, (268, 268, 3))
+
+        # Confusable character similarity (0<->O, M<->W)
+        self.assertGreaterEqual(_imprint_similarity("0LC", "OLC"), 0.9)
+        self.assertGreaterEqual(_imprint_similarity("W", "M"), 0.72)
+
+        cands = [
+            {"name": "Zyrtec", "imprint": "Y"},
+            {"name": "MedB", "imprint": "GB"},
+            {"name": "Mylanta", "imprint": "M"},
+        ]
+        # Exact/confusable match
+        hit = match_imprint_against_candidates(["GB"], cands)
+        self.assertEqual(hit["matched_candidate"], "MedB")
+        self.assertFalse(hit["needs_flip"])
+
+        # Blank side observed while candidates have known imprints -> prompt flip!
+        blank_res = match_imprint_against_candidates([], cands)
+        self.assertIsNone(blank_res["matched_candidate"])
+        self.assertTrue(blank_res["needs_flip"])
+
+    def test_stage3_relative_pale_blue_color_fix(self) -> None:
+        from server.vision.pill_verify import _refine_pill_colors_relative
+
+        pills = [
+            {"index": 1, "color": "white", "color_zh": "白色", "lab": [225.0, 128.0, 130.8]},
+            {"index": 2, "color": "white", "color_zh": "白色", "lab": [222.0, 127.8, 130.5]},
+            {"index": 5, "color": "white", "color_zh": "白色", "lab": [214.2, 124.4, 123.0]},  # pale blue GB half
+            {"index": 6, "color": "white", "color_zh": "白色", "lab": [218.0, 127.2, 128.9]},  # cool white stays white
+        ]
+        dummy = np.full((200, 200, 3), 200, dtype=np.uint8)
+        _refine_pill_colors_relative(pills, dummy)
+        self.assertEqual(pills[0]["color"], "white")
+        self.assertEqual(pills[1]["color"], "white")
+        self.assertEqual(pills[2]["color"], "blue")
+        self.assertEqual(pills[2]["color_zh"], "藍色")
+        self.assertEqual(pills[3]["color"], "white")
+
+    def test_stage3_multi_packet_enroll_factor_graph_endpoint(self) -> None:
+        reg = self.client.post("/api/v2/auth/device", headers={"X-Device-Id": "elder-mp"})
+        self.assertEqual(reg.status_code, 200)
+        hdrs = {"X-Device-Id": "elder-mp", "X-Device-Secret": reg.json()["device_secret"]}
+
+        # Save 3 distinct-frequency meds with UNKNOWN appearances to force pure frequency-factor disambiguation
+        rx = self.client.post(
+            "/api/v2/prescriptions",
+            headers=hdrs,
+            json={
+                "hospital_name": "因子圖測試診所",
+                "clinic_nhi_id": "3531104947",
+                "meds": [
+                    {"name": "TEST_QID", "dose_per_time": 1, "unit": "錠", "times_per_day": 4, "days": 3, "timing": "PC"},
+                    {"name": "TEST_BID", "dose_per_time": 1, "unit": "錠", "times_per_day": 2, "days": 3, "timing": "PC"},
+                    {"name": "TEST_HS", "dose_per_time": 1, "unit": "錠", "times_per_day": 1, "days": 3, "timing": "HS"},
+                ],
+            },
+        )
+        self.assertEqual(rx.status_code, 201)
+
+        def _make_packet_png(colors_bgr: list[tuple[int, int, int]]) -> bytes:
+            img = np.full((360, 480, 3), (38, 38, 38), dtype=np.uint8)
+            xs = [120, 240, 360]
+            for i, col in enumerate(colors_bgr):
+                cv2.circle(img, (xs[i], 180), 34, col, thickness=-1)
+            ok, buf = cv2.imencode(".png", img)
+            self.assertTrue(ok)
+            return buf.tobytes()
+
+        # QID (yellow) in morning/noon/bedtime; BID (blue) in morning only among these 3; HS (pink) in bedtime only
+        yellow = (80, 220, 235)
+        blue = (225, 130, 80)
+        pink = (160, 110, 230)
+        p_morning = _make_packet_png([yellow, blue])
+        p_noon = _make_packet_png([yellow])
+        p_bedtime = _make_packet_png([yellow, pink])
+
+        resp = self.client.post(
+            "/api/v2/pills/multi-packet-enroll",
+            headers=hdrs,
+            data={"slot_keys": "morning,noon,bedtime", "auto_save": "true"},
+            files=[
+                ("files", ("morning.png", p_morning, "image/png")),
+                ("files", ("noon.png", p_noon, "image/png")),
+                ("files", ("bedtime.png", p_bedtime, "image/png")),
+            ],
+        )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        data = resp.json()
+        self.assertEqual(data["packets_analyzed"], 3)
+        self.assertEqual(data["clusters_found"], 3)
+        assigned_map = {a["med_name"]: a for a in data["assignments"]}
+        self.assertEqual(assigned_map["TEST_QID"]["slots_present"], ["bedtime", "morning", "noon"])
+        self.assertEqual(assigned_map["TEST_BID"]["slots_present"], ["morning"])
+        self.assertEqual(assigned_map["TEST_HS"]["slots_present"], ["bedtime"])
+        self.assertEqual(assigned_map["TEST_QID"]["fingerprint"]["color"], "yellow")
+        self.assertEqual(assigned_map["TEST_BID"]["fingerprint"]["color"], "blue")
+        self.assertEqual(assigned_map["TEST_HS"]["fingerprint"]["color"], "pink")
+        self.assertEqual(assigned_map["TEST_QID"]["confidence_level"], "HIGH")
+        self.assertEqual(data["saved_count"], 3)
+
+        # Confirm DB persistence in prescription_meds & clinic_drug_memory
+        from server.db import get_app_db
+
+        with get_app_db(self.sm.APP_DB_PATH) as con:
+            ref_rows = con.execute("SELECT name, reference_pill_json FROM prescription_meds").fetchall()
+            for r in ref_rows:
+                self.assertIsNotNone(r["reference_pill_json"])
+            mem_rows = con.execute("SELECT drug_key FROM clinic_drug_memory WHERE clinic_nhi_id = '3531104947'").fetchall()
+            self.assertGreaterEqual(len(mem_rows), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

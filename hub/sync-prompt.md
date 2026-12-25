@@ -1,6 +1,6 @@
 # 智藥管家 SmartMed 2.0 — 組員 AI 同步 Prompt 範本
 
-> 最後更新：2026-12-25 18:44 +08:00｜分支：`frank` @ `da66e86`
+> 最後更新：2026-12-25 18:59 +08:00｜分支：`frank` @ `74dcf56`
 
 ### 全端總覽開工 Prompt
 
@@ -23,7 +23,7 @@
 - [T-008] (P0 / 待人工確認) 修正多顆同藥 slot 與加入匈牙利最佳指派｜檔案：server/vision/pill_verify.py, server/requirements.txt
 - [T-009] (P1 / 待人工確認) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）｜檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
 - [T-010] (P1 / 待人工確認) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）｜檔案：tools/train_yolo_seg.py, tools/train_dinov2_lora.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, models/training_metrics_seg.json, models/embedder_metrics.json
-- [T-011] (P2 / 待開始) 實作 Conformal Guard、本地刻字 OCR 與多包融合｜檔案：server/vision/pill_verify.py
+- [T-011] (P2 / 待人工確認) 實作 Conformal Guard、本地刻字 OCR 與多包融合｜檔案：server/vision/aruco_mat.py, server/vision/conformal_guard.py, server/vision/imprint_local.py, server/vision/multi_packet.py, server/vision/pill_verify.py, server/main.py, tests/test_smartmed_api.py
 - [T-012] (P1 / 進行中) 正式改版家屬 Web 戰情室（汰換測試原型）｜檔案：server/web/index.html, server/web/app.js, server/web/styles.css
 - [T-013] (P1 / 進行中) Android 長輩端接通 v2 API 與藥丸核對流程｜檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
 - [T-014] (P2 / 待開始) 建立 150 張評測集與 3 分鐘雙螢幕 Demo 彩排｜檔案：tools/eval_pill_verify.py, docs/smartmed_v2_team_proposal.md
@@ -57,7 +57,7 @@
 - [T-008] (P0 / 待人工確認) 修正多顆同藥 slot 與加入匈牙利最佳指派｜檔案：server/vision/pill_verify.py, server/requirements.txt
 - [T-009] (P1 / 待人工確認) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）｜檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
 - [T-010] (P1 / 待人工確認) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）｜檔案：tools/train_yolo_seg.py, tools/train_dinov2_lora.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, models/training_metrics_seg.json, models/embedder_metrics.json
-- [T-011] (P2 / 待開始) 實作 Conformal Guard、本地刻字 OCR 與多包融合｜檔案：server/vision/pill_verify.py
+- [T-011] (P2 / 待人工確認) 實作 Conformal Guard、本地刻字 OCR 與多包融合｜檔案：server/vision/aruco_mat.py, server/vision/conformal_guard.py, server/vision/imprint_local.py, server/vision/multi_packet.py, server/vision/pill_verify.py, server/main.py, tests/test_smartmed_api.py
 
 必須遵守的團隊規則：
 - 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。

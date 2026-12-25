@@ -68,6 +68,8 @@ from server.schemas import (
     PrescriptionPreviewRequest,
     ProfileUpdateRequest,
 )
+from server.vision.aruco_mat import generate_aruco_mat_png
+from server.vision.multi_packet import enroll_pills_from_multiple_packets
 from server.vision.pill_verify import (
     detect_lasa_pairs,
     extract_reference_pill,
@@ -753,6 +755,112 @@ async def v2_enroll_reference_pill(
         "warnings": result.get("warnings", []),
         "lasa_pairs": lasa_pairs,
     }
+
+
+@app.get("/api/v2/pills/aruco-mat.png")
+def v2_get_aruco_mat_png() -> Response:
+    png_bytes = generate_aruco_mat_png()
+    return Response(content=png_bytes, media_type="image/png")
+
+
+@app.post("/api/v2/pills/multi-packet-enroll")
+async def v2_multi_packet_enroll(
+    files: list[UploadFile] = File(...),
+    slot_keys: str = Form(...),
+    local_date: str | None = Form(default=None),
+    auto_save: bool = Form(default=True),
+    x_device_id: str | None = Header(default=None),
+    x_device_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    did, _ = _require_elder_device(x_device_id, x_device_secret, allow_auto_create=True)
+    if not (2 <= len(files) <= 4):
+        raise ApiError(400, "INVALID_PACKET_COUNT", "請一次上傳 2 至 4 包不同時段的藥包照片。")
+
+    raw_keys = (slot_keys or "").strip()
+    parsed_keys: list[str]
+    try:
+        if raw_keys.startswith("["):
+            obj = json.loads(raw_keys)
+            parsed_keys = [str(k).strip() for k in obj]
+        else:
+            parsed_keys = [k.strip() for k in raw_keys.split(",") if k.strip()]
+    except Exception:
+        raise ApiError(400, "INVALID_SLOT_KEYS", "時段清單格式錯誤。")
+
+    if len(parsed_keys) != len(files):
+        raise ApiError(400, "SLOT_KEYS_MISMATCH", "上傳照片數量與時段數量不一致。")
+
+    valid_slots = {"morning", "noon", "evening", "bedtime"}
+    for sk in parsed_keys:
+        if sk not in valid_slots:
+            raise ApiError(400, "INVALID_SLOT_KEY", f"不支援的時段名稱：{sk}。")
+
+    packets: list[tuple[str, bytes]] = []
+    for sk, f in zip(parsed_keys, files):
+        data = await _read_validated_image(f)
+        packets.append((sk, data))
+
+    td = local_date or taipei_today().isoformat()
+    with get_app_db(APP_DB_PATH) as con:
+        active_meds = load_active_meds_flat(con, did, on_date=td)
+
+    if not active_meds:
+        raise ApiError(400, "NO_ACTIVE_MEDS", "目前沒有進行中的處方藥品，請先掃描藥單入庫。")
+
+    async with _VISION_SEM:
+        result = await asyncio.to_thread(enroll_pills_from_multiple_packets, packets, active_meds)
+
+    saved_count = 0
+    if auto_save and result.get("assignments"):
+        now_iso = taipei_now_iso()
+        with get_app_db(APP_DB_PATH, write=True) as con:
+            for item in result["assignments"]:
+                if item.get("confidence_level") not in ("HIGH", "MEDIUM"):
+                    continue
+                mid = item.get("med_id")
+                fp = item.get("fingerprint") or {}
+                if mid is not None:
+                    row = con.execute(
+                        """SELECT m.id FROM prescription_meds m
+                           JOIN prescriptions r ON r.id = m.prescription_id
+                           WHERE m.id = ? AND r.device_id = ? AND r.deleted_at IS NULL""",
+                        (mid, did),
+                    ).fetchone()
+                    if row is not None:
+                        con.execute(
+                            "UPDATE prescription_meds SET reference_pill_json = ? WHERE id = ?",
+                            (json.dumps(fp, ensure_ascii=False), mid),
+                        )
+                        saved_count += 1
+                clinic_id = (item.get("clinic_nhi_id") or "").strip()
+                med_name = (item.get("med_name") or "").strip()
+                if clinic_id and med_name:
+                    emb_json = json.dumps(item["personal_embedding"]) if item.get("personal_embedding") is not None else None
+                    lic_no = str(item.get("license_no") or "")
+                    con.execute(
+                        """INSERT OR REPLACE INTO clinic_drug_memory
+                           (device_id, clinic_nhi_id, drug_key, license_no, personal_embedding_json, updated_at)
+                           VALUES (?,?,?,?,?,?)""",
+                        (did, clinic_id, med_name.upper(), lic_no, emb_json, now_iso),
+                    )
+            if saved_count > 0:
+                ev = append_audit_event(
+                    con,
+                    did,
+                    "multi_packet_enrolled",
+                    {
+                        "packets_analyzed": len(packets),
+                        "saved_count": saved_count,
+                        "summary_zh": result["summary_zh"],
+                    },
+                )
+            else:
+                ev = None
+        if ev is not None:
+            broker.publish_sync(did, ev)
+
+    result["saved_count"] = saved_count
+    return result
 
 
 @app.post("/api/v2/pills/verify")

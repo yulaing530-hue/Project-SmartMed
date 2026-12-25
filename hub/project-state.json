@@ -1,18 +1,18 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2026-12-25 18:44 +08:00",
+  "generated_at": "2026-12-25 18:59 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "frank",
-    "commit": "da66e86",
-    "commit_date": "2026-12-25T17:33:21+08:00",
-    "commit_msg": "feat(pill-graph): complete Stage 1 P0 fixes (brand-first lookup, NHI decoder, Hungarian slots, gray-canvas DINOv2)"
+    "commit": "74dcf56",
+    "commit_date": "2026-12-25T18:51:35+08:00",
+    "commit_msg": "feat(vision): complete Stage 2 YOLO11s-seg and DINOv2-LoRA ONNX models"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
     "tagline": "高齡者跨院用藥安全與雙端即時照護平台",
-    "stage": "Pill-Graph 2.0 Stage 2 完成（待人工驗收）· 準備啟動 Stage 3",
+    "stage": "Pill-Graph 2.0 Stage 3 完成（待人工驗收）· 準備啟動 Stage 4",
     "repo_url": "https://github.com/yulaing530-hue/Project-SmartMed",
     "pages_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
     "updated_by": "Frank / 自動同步"
@@ -97,6 +97,16 @@
       "method": "POST",
       "path": "/api/v2/prescriptions/meds/{med_id}/reference-pill",
       "group": "診所記憶與藥丸核對"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/pills/aruco-mat.png",
+      "group": "其他"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/pills/multi-packet-enroll",
+      "group": "其他"
     },
     {
       "method": "POST",
@@ -1081,7 +1091,7 @@
       }
     ]
   },
-  "test_count": 34,
+  "test_count": 39,
   "modules": [
     {
       "id": "api",
@@ -1372,9 +1382,9 @@
       "owner": "Frank（AI / 後端核心）",
       "total": 6,
       "done": 0,
-      "pending_review": 5,
+      "pending_review": 6,
       "in_progress": 0,
-      "todo": 1,
+      "todo": 0,
       "blocked": 0
     },
     {
@@ -1436,9 +1446,9 @@
     {
       "id": "stage-3",
       "title": "Pill-Graph 2.0 Stage 3：安全保證與本地刻字",
-      "status": "todo",
-      "progress": 0,
-      "summary": "Conformal Guard（誤通過率 ≤ 2%）、本地多角度刻字 OCR、多包融合建檔"
+      "status": "pending_review",
+      "progress": 100,
+      "summary": "已完成 ArUco 核對墊（±0.35mm）、Split Conformal Guard（誤通過率 ≤ 2%＋視覺去偏置）、2×2 拼圖本地刻字 OCR 與翻面引導、跨餐包聯合因子圖端點與淡藍半錠相對色差修正（離線測試 39/39 全過、6 顆實拍熱機 3.04s，待人工驗收）"
     },
     {
       "id": "stage-4",
@@ -1635,17 +1645,23 @@
       "id": "T-011",
       "title": "實作 Conformal Guard、本地刻字 OCR 與多包融合",
       "track": "ai-vision",
-      "owner": "待認領",
-      "status": "todo",
+      "owner": "Frank",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
       "priority": "P2",
       "files": [
-        "server/vision/pill_verify.py"
+        "server/vision/aruco_mat.py",
+        "server/vision/conformal_guard.py",
+        "server/vision/imprint_local.py",
+        "server/vision/multi_packet.py",
+        "server/vision/pill_verify.py",
+        "server/main.py",
+        "tests/test_smartmed_api.py"
       ],
       "acceptance": "False Pass ≤ 2%，雙胞胎白圓錠主動提示翻面確認刻字",
-      "notes": "保持預設 100% 本地離線，雲端 VLM 僅作選配對照。"
+      "notes": "已完成 4 大模組與 API 整合（GET /api/v2/pills/aruco-mat.png、POST /api/v2/pills/multi-packet-enroll）；imprint_local 採 2×2 拼圖單次 OCR＋中央 68% 內圈 rec-only，實拍 6 顆熱機總耗時 3038.7ms（冷機原約 21s 刻字耗時已大幅壓降），#5 淡藍 GB 半錠精準判為 blue，#1/#6 無字面觸發 flip=True，視覺去偏置修正 #3 落回 YELLOW。離線單元測試 39/39 全過。待人工驗收。"
     },
     {
       "id": "T-012",
@@ -1751,6 +1767,26 @@
       ]
     },
     {
+      "file": "server/main.py",
+      "severity": "high",
+      "tasks": [
+        {
+          "task_id": "T-002",
+          "title": "實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試",
+          "owner": "Frank / 組員 B",
+          "track": "backend-data",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-011",
+          "title": "實作 Conformal Guard、本地刻字 OCR 與多包融合",
+          "owner": "Frank",
+          "track": "ai-vision",
+          "status": "pending_review"
+        }
+      ]
+    },
+    {
       "file": "server/vision/pill_detector_onnx.py",
       "severity": "high",
       "tasks": [
@@ -1825,9 +1861,29 @@
         {
           "task_id": "T-011",
           "title": "實作 Conformal Guard、本地刻字 OCR 與多包融合",
-          "owner": "待認領",
+          "owner": "Frank",
           "track": "ai-vision",
-          "status": "todo"
+          "status": "pending_review"
+        }
+      ]
+    },
+    {
+      "file": "tests/test_smartmed_api.py",
+      "severity": "high",
+      "tasks": [
+        {
+          "task_id": "T-002",
+          "title": "實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試",
+          "owner": "Frank / 組員 B",
+          "track": "backend-data",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-011",
+          "title": "實作 Conformal Guard、本地刻字 OCR 與多包融合",
+          "owner": "Frank",
+          "track": "ai-vision",
+          "status": "pending_review"
         }
       ]
     },
@@ -1900,7 +1956,7 @@
       "title": "Google Drive 模型資料夾（SmartMed_Models）",
       "type": "link",
       "url": "https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY",
-      "desc": "存放訓練產出 pill_detector.onnx（36.2 MB）、best.pt 與 training_metrics.json"
+      "desc": "存放 pill_detector_seg.onnx（38.7 MB）、pill_embedder.onnx（84.7 MB）、pill_detector.onnx（36.2 MB）、best.pt 與各階段 training_metrics JSON"
     },
     {
       "category": "模型與訓練",
@@ -2007,7 +2063,7 @@
     "AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。"
   ],
   "metrics": {
-    "route_count": 26,
+    "route_count": 28,
     "table_count": 21,
     "drugs_table_count": 12,
     "app_table_count": 9,
@@ -2016,16 +2072,16 @@
     "ddi_curated": 33,
     "ddi_external": 63111,
     "ddi_total": 63144,
-    "test_count": 34,
+    "test_count": 39,
     "android_activity_count": 7,
     "yolo_map50": 93.2,
     "tasks_done": 0,
-    "tasks_pending_review": 10,
+    "tasks_pending_review": 11,
     "tasks_in_progress": 2,
     "tasks_blocked": 0,
     "tasks_total": 14,
     "tasks_pct": 0,
     "handoffs_count": 0,
-    "conflicts_count": 6
+    "conflicts_count": 8
   }
 }
