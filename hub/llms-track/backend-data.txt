@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【後端 API 與資料庫】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/backend-data.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-25 23:06 +08:00 ｜ Git：frank @ f29cdde
+生成時間：2026-12-25 23:20 +08:00 ｜ Git：frank @ 9b179e3
 負責範圍：FastAPI 26 支端點、雙 SQLite 資料庫、TFDA + DDInter 2.0 知識庫、SSE
 
 ## 1. 本軌道未完成任務（1 項｜已確認完成 3 項）

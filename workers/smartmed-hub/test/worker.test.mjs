@@ -350,7 +350,7 @@ test("dynamic llms.txt, llms-full.txt, per-track llms-track/*.txt, health, and v
 
   const health = await (await req(env, "/api/health")).json();
   assert.equal(health.ok, true);
-  assert.equal(health.server_version, "2.1.0");
+  assert.equal(health.server_version, "2.1.1");
 
   const ver = await (await req(env, "/api/version")).json();
   assert.ok(ver.version.startsWith("v2:"));
@@ -390,7 +390,7 @@ test("MCP 2.0 protocol: GET discovery, initialize, 11 tools, 6 resources, 3 prom
   };
 
   const init = await mcpCall("initialize");
-  assert.equal(init.result.serverInfo.version, "2.1.0");
+  assert.equal(init.result.serverInfo.version, "2.1.1");
   assert.ok(init.result.capabilities.prompts);
 
   const toolsList = await mcpCall("tools/list");
@@ -661,7 +661,7 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
     const badEnv = { ...makeEnv(), DISCORD_WEBHOOK_URL: "https://evil.example.com/api/webhooks/1/2", __AWAIT_WEBHOOK_FOR_TEST: true };
     await seedSnapshot(badEnv);
     const badHealth = await (await req(badEnv, "/api/health")).json();
-    assert.equal(badHealth.server_version, "2.1.0");
+    assert.equal(badHealth.server_version, "2.1.1");
     assert.equal(badHealth.discord_configured, false);
     const badTest = await req(badEnv, "/api/integrations/discord/test", { method: "POST", pin: TEST_PIN });
     assert.equal(badTest.status, 400);
@@ -736,4 +736,72 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("HttpOnly session cookie auth: login sets cookie, authorizes writes, logout clears cookie, tampered & CSRF rejected", async () => {
+  const env = makeEnv();
+  await seedSnapshot(env);
+
+  // Initially locked
+  const s0 = await (await req(env, "/api/auth/session")).json();
+  assert.equal(s0.unlocked, false);
+
+  // Login via header PIN sets HttpOnly; SameSite=Lax; Secure cookie
+  const loginRes = await req(env, "/api/auth/check", { method: "POST", pin: TEST_PIN });
+  assert.equal(loginRes.status, 200);
+  const setCookie = loginRes.headers.get("Set-Cookie") || "";
+  assert.match(setCookie, /^smartmed_hub_session=v1\.\d+\.[0-9a-f]{64};/);
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /SameSite=Lax/);
+  assert.match(setCookie, /Secure/);
+  const cookiePair = setCookie.split(";")[0];
+
+  // Helper with Cookie header
+  const reqCookie = (pathname, { method = "GET", body = null, cookie = cookiePair, origin = "" } = {}) => {
+    const headers = {};
+    if (body !== null) headers["Content-Type"] = "application/json";
+    if (cookie) headers["Cookie"] = cookie;
+    if (origin) headers["Origin"] = origin;
+    return worker.fetch(new Request(`https://hub.example.test${pathname}`, {
+      method,
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined,
+    }), env);
+  };
+
+  // Session reports unlocked
+  const s1 = await (await reqCookie("/api/auth/session")).json();
+  assert.equal(s1.unlocked, true);
+
+  // Same-origin write with cookie succeeds (no X-Team-Pin header!)
+  const createOk = await reqCookie("/api/tasks", {
+    method: "POST",
+    origin: "https://hub.example.test",
+    body: { title: "Cookie auth task", track: "backend-data" },
+  });
+  assert.equal(createOk.status, 201);
+
+  // Cross-origin CSRF write with cookie MUST be rejected (401)
+  const csrfRes = await reqCookie("/api/tasks", {
+    method: "POST",
+    origin: "https://evil.example.com",
+    body: { title: "CSRF task", track: "backend-data" },
+  });
+  assert.equal(csrfRes.status, 401);
+
+  // Tampered cookie signature rejected (401)
+  const tampered = cookiePair.slice(0, -1) + (cookiePair.endsWith("0") ? "1" : "0");
+  const tamperRes = await reqCookie("/api/tasks", {
+    method: "POST",
+    cookie: tampered,
+    body: { title: "Tampered task", track: "backend-data" },
+  });
+  assert.equal(tamperRes.status, 401);
+
+  // Logout clears cookie with Max-Age=0
+  const logoutRes = await reqCookie("/api/auth/logout", { method: "POST" });
+  assert.equal(logoutRes.status, 200);
+  const clearHdr = logoutRes.headers.get("Set-Cookie") || "";
+  assert.match(clearHdr, /Max-Age=0/);
+  assert.match(clearHdr, /HttpOnly/);
 });

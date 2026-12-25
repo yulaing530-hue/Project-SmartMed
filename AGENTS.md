@@ -1,6 +1,6 @@
 # AGENTS.md — 智藥管家 SmartMed 2.0 團隊 AI 共同守則
 
-> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2026-12-25 23:06 +08:00）。
+> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2026-12-25 23:20 +08:00）。
 > 所有使用 Cursor / Claude Code / Codex / Antigravity / Copilot 的組員，AI 啟動後請一律先遵守本檔。
 
 ## 開工必讀（雲端 Hub 為單一真相來源）

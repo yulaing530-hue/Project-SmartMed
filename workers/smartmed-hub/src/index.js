@@ -1,4 +1,6 @@
-const SERVER_VERSION = "2.1.0";
+const SERVER_VERSION = "2.1.1";
+const SESSION_COOKIE_NAME = "smartmed_hub_session";
+const SESSION_TTL_SEC = 7 * 24 * 60 * 60;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -75,7 +77,84 @@ function timingSafeBytesEqual(aBuf, bBuf) {
   return diff === 0;
 }
 
-async function verifyPin(request, env) {
+function getCookieValue(request, name) {
+  const cookieHeader = request.headers.get("Cookie") || "";
+  if (!cookieHeader) return "";
+  const parts = cookieHeader.split(";");
+  for (const part of parts) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === name) return part.slice(idx + 1).trim();
+  }
+  return "";
+}
+
+function bytesToHex(buf) {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function hexToBytes(hex) {
+  if (typeof hex !== "string" || hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) {
+    return null;
+  }
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+async function importSessionKey(pin) {
+  const encoder = new TextEncoder();
+  return crypto.subtle.importKey(
+    "raw",
+    encoder.encode(`smartmed-hub-session:${pin}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"]
+  );
+}
+
+async function createSessionToken(pin, ttlSec = SESSION_TTL_SEC) {
+  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  const payload = `v1.${exp}`;
+  const key = await importSessionKey(pin);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  return `${payload}.${bytesToHex(sig)}`;
+}
+
+async function verifySessionCookie(request, env) {
+  const expected = typeof env.TEAM_PIN === "string" ? env.TEAM_PIN : "";
+  if (!expected) return false;
+  const token = getCookieValue(request, SESSION_COOKIE_NAME);
+  if (!token) return false;
+  const parts = token.split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") return false;
+  if (!/^\d+$/.test(parts[1])) return false;
+  const exp = Number(parts[1]);
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(exp) || exp <= nowSec || exp > nowSec + SESSION_TTL_SEC + 300) {
+    return false;
+  }
+  const sigBytes = hexToBytes(parts[2]);
+  if (!sigBytes || sigBytes.byteLength !== 32) return false;
+  const payload = `${parts[0]}.${parts[1]}`;
+  const key = await importSessionKey(expected);
+  return crypto.subtle.verify("HMAC", key, sigBytes, new TextEncoder().encode(payload));
+}
+
+function buildSessionCookieHeader(token, isHttps) {
+  const secure = isHttps ? "; Secure" : "";
+  return `${SESSION_COOKIE_NAME}=${token}; Path=/; Max-Age=${SESSION_TTL_SEC}; HttpOnly; SameSite=Lax${secure}`;
+}
+
+function buildClearSessionCookieHeader(isHttps) {
+  const secure = isHttps ? "; Secure" : "";
+  return `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}`;
+}
+
+async function verifyHeaderPinOnly(request, env) {
   const expected = typeof env.TEAM_PIN === "string" ? env.TEAM_PIN : "";
   if (!expected) return false;
   const provided = extractPin(request);
@@ -86,6 +165,20 @@ async function verifyPin(request, env) {
     crypto.subtle.digest("SHA-256", encoder.encode(expected)),
   ]);
   return timingSafeBytesEqual(providedHash, expectedHash);
+}
+
+async function verifyPin(request, env) {
+  if (extractPin(request)) {
+    return await verifyHeaderPinOnly(request, env);
+  }
+  const cookieOk = await verifySessionCookie(request, env);
+  if (!cookieOk) return false;
+  const originHeader = request.headers.get("Origin");
+  if (originHeader) {
+    const expectedOrigin = new URL(request.url).origin;
+    if (originHeader !== expectedOrigin) return false;
+  }
+  return true;
 }
 
 function safeJsonParse(raw, fallback) {
@@ -1737,10 +1830,30 @@ export default {
         return textRes(renderSyncPromptMd(state), "text/markdown; charset=utf-8");
       }
 
+      if (pathname === "/api/auth/session" && request.method === "GET") {
+        const unlocked = await verifySessionCookie(request, env);
+        return jsonRes({ ok: true, unlocked });
+      }
+
       if (pathname === "/api/auth/check" && request.method === "POST") {
-        const ok = await verifyPin(request, env);
+        const ok = await verifyHeaderPinOnly(request, env);
         if (!ok) return jsonRes({ ok: false, error: "團隊口令錯誤" }, 401);
-        return jsonRes({ ok: true });
+        const token = await createSessionToken(env.TEAM_PIN);
+        const isHttps = url.protocol === "https:";
+        return jsonRes(
+          { ok: true, unlocked: true },
+          200,
+          { "Set-Cookie": buildSessionCookieHeader(token, isHttps) }
+        );
+      }
+
+      if (pathname === "/api/auth/logout" && request.method === "POST") {
+        const isHttps = url.protocol === "https:";
+        return jsonRes(
+          { ok: true, unlocked: false },
+          200,
+          { "Set-Cookie": buildClearSessionCookieHeader(isHttps) }
+        );
       }
 
       // --- Protected Mutations (Require TEAM_PIN) ---

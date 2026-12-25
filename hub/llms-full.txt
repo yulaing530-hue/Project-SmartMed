@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2026-12-25 23:06 +08:00
-Git：frank @ f29cdde (feat(hub): upgrade to Hub 2.1 with multi-branch git sync, Discord webhooks, and cloud-first source of truth)
+生成時間：2026-12-25 23:20 +08:00
+Git：frank @ 9b179e3 (feat(hub): upgrade to Hub 2.1 with multi-branch git sync, Discord webhooks, and cloud-first source of truth)
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp

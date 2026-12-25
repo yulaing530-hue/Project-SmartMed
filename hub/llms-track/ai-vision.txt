@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【AI 與辨識核心】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/ai-vision.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-25 23:06 +08:00 ｜ Git：frank @ f29cdde
+生成時間：2026-12-25 23:20 +08:00 ｜ Git：frank @ 9b179e3
 負責範圍：2D 藥單 OCR、三階段藥丸外觀核對、YOLO11s / DINOv2 訓練與評測
 
 ## 1. 本軌道未完成任務（6 項｜已確認完成 0 項）
