@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS prescription_meds (
     ingredients_json TEXT DEFAULT '[]',
     match_json TEXT DEFAULT '{}',
     appearance_json TEXT DEFAULT '{}',
+    appearance_candidates_json TEXT DEFAULT '[]',
     reference_pill_json TEXT,
     risk_summary_json TEXT DEFAULT '{}'
 );
@@ -119,6 +120,7 @@ CREATE TABLE IF NOT EXISTS clinic_drug_memory (
     clinic_nhi_id TEXT NOT NULL,
     drug_key TEXT NOT NULL,
     license_no TEXT NOT NULL,
+    personal_embedding_json TEXT,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (device_id, clinic_nhi_id, drug_key)
 );
@@ -149,6 +151,15 @@ def hash_secret(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def _ensure_app_columns(con: sqlite3.Connection) -> None:
+    pm_cols = {row[1] for row in con.execute("PRAGMA table_info(prescription_meds)").fetchall()}
+    if "appearance_candidates_json" not in pm_cols:
+        con.execute("ALTER TABLE prescription_meds ADD COLUMN appearance_candidates_json TEXT DEFAULT '[]'")
+    cm_cols = {row[1] for row in con.execute("PRAGMA table_info(clinic_drug_memory)").fetchall()}
+    if "personal_embedding_json" not in cm_cols:
+        con.execute("ALTER TABLE clinic_drug_memory ADD COLUMN personal_embedding_json TEXT")
+
+
 def init_app_db(db_path: Path = APP_DB_PATH) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(str(db_path), timeout=30.0)
@@ -158,6 +169,7 @@ def init_app_db(db_path: Path = APP_DB_PATH) -> None:
         con.execute("PRAGMA foreign_keys = ON;")
         con.execute("PRAGMA busy_timeout = 5000;")
         con.executescript(_APP_SCHEMA_SQL)
+        _ensure_app_columns(con)
         con.commit()
     finally:
         con.close()
@@ -406,6 +418,7 @@ def row_to_med_dict(m: sqlite3.Row, rx: sqlite3.Row | None = None) -> dict[str, 
         "ingredients": json.loads(m["ingredients_json"] or "[]"),
         "match": json.loads(m["match_json"] or "{}"),
         "appearance": json.loads(m["appearance_json"] or "{}"),
+        "appearance_candidates": json.loads(m["appearance_candidates_json"] or "[]") if "appearance_candidates_json" in m.keys() else [],
         "reference_pill": json.loads(m["reference_pill_json"]) if m["reference_pill_json"] else None,
         "risk_summary": json.loads(m["risk_summary_json"] or "{}"),
     }

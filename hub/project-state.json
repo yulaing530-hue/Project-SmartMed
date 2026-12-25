@@ -1,18 +1,18 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2026-12-25 12:34 +08:00",
+  "generated_at": "2026-12-25 17:29 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "frank",
-    "commit": "084eb35",
-    "commit_date": "2026-12-03T22:05:06+08:00",
-    "commit_msg": "feat(app): integrate Stitch elder-friendly UI, DrugDetail, SettingsFamily, and global font/contrast BaseActivity"
+    "commit": "4905e90",
+    "commit_date": "2026-12-25T17:17:03+08:00",
+    "commit_msg": "feat(app): refine elderly-friendly UI icons, colors, and layouts"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
     "tagline": "高齡者跨院用藥安全與雙端即時照護平台",
-    "stage": "Phase 1 核心完成 · 準備啟動 Pill-Graph 2.0 Stage 1",
+    "stage": "Pill-Graph 2.0 Stage 1 完成（待人工驗收）· 準備啟動 Stage 2（RTX 4070）",
     "repo_url": "https://github.com/yulaing530-hue/Project-SmartMed",
     "pages_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
     "updated_by": "Frank / 自動同步"
@@ -1081,7 +1081,7 @@
       }
     ]
   },
-  "test_count": 30,
+  "test_count": 33,
   "modules": [
     {
       "id": "api",
@@ -1372,9 +1372,9 @@
       "owner": "Frank（AI / 後端核心）",
       "total": 6,
       "done": 0,
-      "pending_review": 2,
+      "pending_review": 4,
       "in_progress": 0,
-      "todo": 4,
+      "todo": 2,
       "blocked": 0
     },
     {
@@ -1383,9 +1383,9 @@
       "owner": "後端與資料庫組員（B）",
       "total": 4,
       "done": 0,
-      "pending_review": 2,
+      "pending_review": 4,
       "in_progress": 0,
-      "todo": 2,
+      "todo": 0,
       "blocked": 0
     },
     {
@@ -1422,9 +1422,9 @@
     {
       "id": "stage-1",
       "title": "Pill-Graph 2.0 Stage 1：P0 止血與演算法升級",
-      "status": "todo",
-      "progress": 0,
-      "summary": "修復品牌查詢污染、10 碼健保碼解碼、同藥多顆 slot 與匈牙利指派、灰底正規化"
+      "status": "pending_review",
+      "progress": 100,
+      "summary": "已完成兩階段品牌優先查詢、10 碼健保碼決定性解碼、;;; 多變體拆分、DB 遷移、顆次級匈牙利指派與雙域灰底正規化（33/33 離線測試通過，待人工驗收）"
     },
     {
       "id": "stage-2",
@@ -1546,8 +1546,8 @@
       "id": "T-006",
       "title": "修復 kb.py 品牌查詢污染（兩階段精確品牌優先）",
       "track": "backend-data",
-      "owner": "待認領",
-      "status": "todo",
+      "owner": "Frank",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1556,14 +1556,14 @@
         "server/clinical/kb.py"
       ],
       "acceptance": "查詢 Scanol(500mg)、SUFOLIN、Voren 25 mg 均優先命中對應品牌 TFDA 藥證，不被學名蓋過",
-      "notes": "BRAND_ALIASES 僅在第一階段查無精確品牌時才注入。"
+      "notes": "已完成 Phase A 品牌優先＋口服用藥與複方安全守衛＋Phase B 別名回退；實測 drugs.db 12/12 筆精準命中（Scanol/SUFOLIN/Ciprocin 鎖定、@Panadol 無複方污染）。待人工驗收。"
     },
     {
       "id": "T-007",
       "title": "實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分",
       "track": "backend-data",
-      "owner": "待認領",
-      "status": "todo",
+      "owner": "Frank",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1574,14 +1574,14 @@
         "server/db.py"
       ],
       "acceptance": "10 碼健保碼 [A/B/N]+5 碼直接涵蓋 19,675+ 活躍藥證；prescription_meds 保存 appearance_candidates_json",
-      "notes": "需同步清理 seed_clinical_kb.json 舊外觀殘留。"
+      "notes": "已支援 [ABNK] 10 碼健保碼解碼、;;; 拆分、擴充 _map_color/_map_shape、db.py 冪等 ALTER TABLE 遷移與 main.py 寫入 appearance_candidates_json；bootstrap_kb.py 匯入 InfoId=42 前先清空舊種子外觀。待人工驗收。"
     },
     {
       "id": "T-008",
       "title": "修正多顆同藥 slot 與加入匈牙利最佳指派",
       "track": "ai-vision",
-      "owner": "待認領",
-      "status": "todo",
+      "owner": "Frank",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1591,14 +1591,14 @@
         "server/requirements.txt"
       ],
       "acceptance": "dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot",
-      "notes": "同步於 server/requirements.txt 補上 scipy>=1.13.0。"
+      "notes": "已實作顆次級槽位展開、scipy linear_sum_assignment 全域指派、UNKNOWN_FOREIGN 與 missing_pills；補 scipy>=1.13.0。實拍 #5 淡藍 GB 半錠 Lab=[216,124,123] 受 b<122 門檻影響判為白，建議後續改用相對紙色差或 Stage 2 分割遮罩修正。待人工驗收。"
     },
     {
       "id": "T-009",
       "title": "藥丸參考圖與截圖雙域灰底正規化（RGB 128）",
       "track": "ai-vision",
-      "owner": "待認領",
-      "status": "todo",
+      "owner": "Frank",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1608,7 +1608,7 @@
         "server/vision/pill_detector_onnx.py"
       ],
       "acceptance": "自動裁除 TFDA 尺規、拆分正反面雙視角，以長軸比例取代 sqrt(area)",
-      "notes": "A/B 測試顯示同藥相似度可從 0.22–0.43 拉升至 0.72–0.93。"
+      "notes": "已完成 RGB(128) 雙域灰底正規化、TFDA 尺規剔除與正反雙視角快取（v2_gray_*.npy）、多許可證取最大相似度與 major_axis_px；實拍熱快取 12.94s，Mylanta 0.59 / Famotidine 0.561 / Scanol 0.535。待人工驗收。"
     },
     {
       "id": "T-010",
@@ -1625,7 +1625,7 @@
         "models/"
       ],
       "acceptance": "改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規",
-      "notes": "待確認採用本機 RTX 4070 8GB 或 Colab T4 訓練。"
+      "notes": "已拍板採用本機 RTX 4070 Laptop 8GB（獨立 .venv-cuda/ 環境訓練），Colab T4 作備援。"
     },
     {
       "id": "T-011",
@@ -1700,6 +1700,140 @@
   "activity_logs": [],
   "file_conflicts": [
     {
+      "file": "server/clinical/kb.py",
+      "severity": "high",
+      "tasks": [
+        {
+          "task_id": "T-001",
+          "title": "建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫",
+          "owner": "Frank",
+          "track": "backend-data",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-006",
+          "title": "修復 kb.py 品牌查詢污染（兩階段精確品牌優先）",
+          "owner": "Frank",
+          "track": "backend-data",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-007",
+          "title": "實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分",
+          "owner": "Frank",
+          "track": "backend-data",
+          "status": "pending_review"
+        }
+      ]
+    },
+    {
+      "file": "server/db.py",
+      "severity": "high",
+      "tasks": [
+        {
+          "task_id": "T-002",
+          "title": "實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試",
+          "owner": "Frank / 組員 B",
+          "track": "backend-data",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-007",
+          "title": "實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分",
+          "owner": "Frank",
+          "track": "backend-data",
+          "status": "pending_review"
+        }
+      ]
+    },
+    {
+      "file": "server/vision/pill_detector_onnx.py",
+      "severity": "high",
+      "tasks": [
+        {
+          "task_id": "T-004",
+          "title": "串接三階段混合藥丸核對管線與放大比對證據",
+          "owner": "Frank",
+          "track": "ai-vision",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-009",
+          "title": "藥丸參考圖與截圖雙域灰底正規化（RGB 128）",
+          "owner": "Frank",
+          "track": "ai-vision",
+          "status": "pending_review"
+        }
+      ]
+    },
+    {
+      "file": "server/vision/pill_embedder.py",
+      "severity": "high",
+      "tasks": [
+        {
+          "task_id": "T-004",
+          "title": "串接三階段混合藥丸核對管線與放大比對證據",
+          "owner": "Frank",
+          "track": "ai-vision",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-009",
+          "title": "藥丸參考圖與截圖雙域灰底正規化（RGB 128）",
+          "owner": "Frank",
+          "track": "ai-vision",
+          "status": "pending_review"
+        }
+      ]
+    },
+    {
+      "file": "server/vision/pill_verify.py",
+      "severity": "high",
+      "tasks": [
+        {
+          "task_id": "T-004",
+          "title": "串接三階段混合藥丸核對管線與放大比對證據",
+          "owner": "Frank",
+          "track": "ai-vision",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-008",
+          "title": "修正多顆同藥 slot 與加入匈牙利最佳指派",
+          "owner": "Frank",
+          "track": "ai-vision",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-011",
+          "title": "實作 Conformal Guard、本地刻字 OCR 與多包融合",
+          "owner": "待認領",
+          "track": "ai-vision",
+          "status": "todo"
+        }
+      ]
+    },
+    {
+      "file": "tools/bootstrap_kb.py",
+      "severity": "high",
+      "tasks": [
+        {
+          "task_id": "T-001",
+          "title": "建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫",
+          "owner": "Frank",
+          "track": "backend-data",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-007",
+          "title": "實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分",
+          "owner": "Frank",
+          "track": "backend-data",
+          "status": "pending_review"
+        }
+      ]
+    },
+    {
       "file": "notebooks/SmartMed_YOLO11_Pill_Train.ipynb",
       "severity": "medium",
       "tasks": [
@@ -1715,140 +1849,6 @@
           "title": "訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）",
           "owner": "待認領",
           "track": "ai-vision",
-          "status": "todo"
-        }
-      ]
-    },
-    {
-      "file": "server/clinical/kb.py",
-      "severity": "medium",
-      "tasks": [
-        {
-          "task_id": "T-001",
-          "title": "建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫",
-          "owner": "Frank",
-          "track": "backend-data",
-          "status": "pending_review"
-        },
-        {
-          "task_id": "T-006",
-          "title": "修復 kb.py 品牌查詢污染（兩階段精確品牌優先）",
-          "owner": "待認領",
-          "track": "backend-data",
-          "status": "todo"
-        },
-        {
-          "task_id": "T-007",
-          "title": "實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分",
-          "owner": "待認領",
-          "track": "backend-data",
-          "status": "todo"
-        }
-      ]
-    },
-    {
-      "file": "server/db.py",
-      "severity": "medium",
-      "tasks": [
-        {
-          "task_id": "T-002",
-          "title": "實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試",
-          "owner": "Frank / 組員 B",
-          "track": "backend-data",
-          "status": "pending_review"
-        },
-        {
-          "task_id": "T-007",
-          "title": "實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分",
-          "owner": "待認領",
-          "track": "backend-data",
-          "status": "todo"
-        }
-      ]
-    },
-    {
-      "file": "server/vision/pill_detector_onnx.py",
-      "severity": "medium",
-      "tasks": [
-        {
-          "task_id": "T-004",
-          "title": "串接三階段混合藥丸核對管線與放大比對證據",
-          "owner": "Frank",
-          "track": "ai-vision",
-          "status": "pending_review"
-        },
-        {
-          "task_id": "T-009",
-          "title": "藥丸參考圖與截圖雙域灰底正規化（RGB 128）",
-          "owner": "待認領",
-          "track": "ai-vision",
-          "status": "todo"
-        }
-      ]
-    },
-    {
-      "file": "server/vision/pill_embedder.py",
-      "severity": "medium",
-      "tasks": [
-        {
-          "task_id": "T-004",
-          "title": "串接三階段混合藥丸核對管線與放大比對證據",
-          "owner": "Frank",
-          "track": "ai-vision",
-          "status": "pending_review"
-        },
-        {
-          "task_id": "T-009",
-          "title": "藥丸參考圖與截圖雙域灰底正規化（RGB 128）",
-          "owner": "待認領",
-          "track": "ai-vision",
-          "status": "todo"
-        }
-      ]
-    },
-    {
-      "file": "server/vision/pill_verify.py",
-      "severity": "medium",
-      "tasks": [
-        {
-          "task_id": "T-004",
-          "title": "串接三階段混合藥丸核對管線與放大比對證據",
-          "owner": "Frank",
-          "track": "ai-vision",
-          "status": "pending_review"
-        },
-        {
-          "task_id": "T-008",
-          "title": "修正多顆同藥 slot 與加入匈牙利最佳指派",
-          "owner": "待認領",
-          "track": "ai-vision",
-          "status": "todo"
-        },
-        {
-          "task_id": "T-011",
-          "title": "實作 Conformal Guard、本地刻字 OCR 與多包融合",
-          "owner": "待認領",
-          "track": "ai-vision",
-          "status": "todo"
-        }
-      ]
-    },
-    {
-      "file": "tools/bootstrap_kb.py",
-      "severity": "medium",
-      "tasks": [
-        {
-          "task_id": "T-001",
-          "title": "建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫",
-          "owner": "Frank",
-          "track": "backend-data",
-          "status": "pending_review"
-        },
-        {
-          "task_id": "T-007",
-          "title": "實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分",
-          "owner": "待認領",
-          "track": "backend-data",
           "status": "todo"
         }
       ]
@@ -2018,11 +2018,11 @@
     "ddi_curated": 33,
     "ddi_external": 63111,
     "ddi_total": 63144,
-    "test_count": 30,
+    "test_count": 33,
     "android_activity_count": 7,
     "yolo_map50": 93.2,
     "tasks_done": 0,
-    "tasks_pending_review": 5,
+    "tasks_pending_review": 9,
     "tasks_in_progress": 2,
     "tasks_blocked": 0,
     "tasks_total": 14,

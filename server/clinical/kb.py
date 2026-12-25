@@ -481,22 +481,73 @@ def _get_ingredients_for_license(con: sqlite3.Connection, lic: str) -> list[str]
     return sorted({normalize_ingredient(r[0]) for r in rows if r[0]})
 
 
+def _split_tfda_variants(raw: str | None, is_url: bool = False) -> list[str]:
+    if not raw:
+        return []
+    parts: list[str] = []
+    for chunk in str(raw).split(";;;"):
+        if is_url:
+            for u in chunk.split(","):
+                u_s = u.strip()
+                if u_s.startswith(("http://", "https://")):
+                    parts.append(u_s)
+        else:
+            s = chunk.strip()
+            if s:
+                parts.append(s)
+    return unique_preserve(parts)
+
+
+_NHI_PREFIX_LICENSES: dict[str, tuple[str, ...]] = {
+    "A": ("衛署藥製字第0{num}號", "衛部藥製字第0{num}號"),
+    "B": ("衛署藥輸字第0{num}號", "衛部藥輸字第0{num}號"),
+    "N": ("內衛藥製字第0{num}號", "內衛成製字第0{num}號"),
+    "K": ("衛署菌疫輸字第0{num}號", "衛部菌疫輸字第0{num}號"),
+}
+
+_NHI_CODE_RE = re.compile(r"^([ABNK])[A-Z0-9](\d{5})[A-Z0-9]{3}$")
+
+
+def _decode_taiwan_nhi_to_licenses(nhi_code: str) -> list[str]:
+    code = norm(nhi_code)
+    m = _NHI_CODE_RE.fullmatch(code)
+    if not m:
+        return []
+    prefix, num = m.group(1), m.group(2)
+    return [tpl.format(num=num) for tpl in _NHI_PREFIX_LICENSES.get(prefix, ())]
+
+
 def _get_appearance(con: sqlite3.Connection, lic: str) -> dict[str, Any]:
     row = con.execute(
         "SELECT shape, color, special_form, score_mark, size_text, imprint_1, imprint_2, image_url FROM drug_appearances WHERE license_no = ?",
         (lic,),
     ).fetchone()
     if not row:
-        return {"shape": "unknown", "color": "unknown", "score_mark": "", "size_text": "", "imprint_1": "", "imprint_2": "", "image_url": ""}
+        return {
+            "shape": "unknown",
+            "color": "unknown",
+            "score_mark": "",
+            "size_text": "",
+            "imprint_1": "",
+            "imprint_2": "",
+            "image_url": "",
+            "image_urls": [],
+        }
+    score_marks = _split_tfda_variants(row[3])
+    size_texts = _split_tfda_variants(row[4])
+    imprints_1 = _split_tfda_variants(row[5])
+    imprints_2 = _split_tfda_variants(row[6])
+    image_urls = _split_tfda_variants(row[7], is_url=True)
     return {
         "shape": row[0] or "unknown",
         "color": row[1] or "unknown",
         "special_form": row[2] or "",
-        "score_mark": row[3] or "",
-        "size_text": row[4] or "",
-        "imprint_1": row[5] or "",
-        "imprint_2": row[6] or "",
-        "image_url": row[7] or "",
+        "score_mark": score_marks[0] if score_marks else "",
+        "size_text": size_texts[0] if size_texts else "",
+        "imprint_1": imprints_1[0] if imprints_1 else "",
+        "imprint_2": imprints_2[0] if imprints_2 else "",
+        "image_url": image_urls[0] if image_urls else "",
+        "image_urls": image_urls,
     }
 
 
@@ -583,12 +634,24 @@ def lookup_drug(
 
     # Stage 3 (Highest deterministic priority): 10-digit NHI Drug Code (e.g. AC24568100)
     if nhi_code:
+        code_norm = norm(nhi_code)
         m = con.execute(
             """SELECT d.* FROM nhi_drug_map n
                JOIN drugs d ON d.license_no = n.license_no
                WHERE n.nhi_code = ? AND d.is_cancelled = 0""",
-            (norm(nhi_code),),
+            (code_norm,),
         ).fetchone()
+        how_nhi = f"健保代碼 1:1 鎖定 ({code_norm})"
+        if not m:
+            decoded_lics = _decode_taiwan_nhi_to_licenses(code_norm)
+            if decoded_lics:
+                placeholders = ",".join("?" for _ in decoded_lics)
+                m = con.execute(
+                    f"SELECT * FROM drugs WHERE is_cancelled = 0 AND license_no IN ({placeholders}) LIMIT 1",
+                    tuple(decoded_lics),
+                ).fetchone()
+                if m:
+                    how_nhi = f"10碼健保碼確定性解碼 ({code_norm})"
         if m:
             ings = _get_ingredients_for_license(con, m["license_no"])
             return {
@@ -601,33 +664,44 @@ def lookup_drug(
                 "appearance": _get_appearance(con, m["license_no"]),
                 "appearance_candidates": [_build_candidate_dict(m)],
                 "appearance_locked": True,
-                "match": {"how": f"健保代碼 1:1 鎖定 ({norm(nhi_code)})", "licenses": 1, "confidence": 1.0},
+                "match": {"how": how_nhi, "licenses": 1, "confidence": 1.0},
             }
 
-    # Collect tokens + expand known Taiwan clinic brand/typo aliases
+    # Collect raw query tokens separately from BRAND_ALIASES ingredient expansion
     tokens = extract_tokens(raw_name)
     alias_ingredients: list[str] = []
-    search_tokens = list(tokens)
     for t in tokens:
         if t in BRAND_ALIASES:
             alias_ingredients.extend(BRAND_ALIASES[t])
-            search_tokens.extend(BRAND_ALIASES[t])
         # Handle truncated OCR names like "MEQUITAZ" -> "MEQUITAZINE"
         if len(t) >= 6:
             for ak, vals in BRAND_ALIASES.items():
                 if ak.startswith(t) or t.startswith(ak):
                     alias_ingredients.extend(vals)
-                    search_tokens.extend(vals)
-    search_tokens = unique_preserve(search_tokens)
     alias_ingredients = unique_preserve(alias_ingredients)
+    alias_ing_set = {normalize_ingredient(x) for x in alias_ingredients if normalize_ingredient(x)}
+    search_tokens = unique_preserve(list(tokens) + alias_ingredients)
 
     # Also support exact/partial Chinese name search
     cjk_runs = re.findall(r"[\u4e00-\u9fff]{2,}", raw_name or "")
 
     candidates_map: dict[str, sqlite3.Row] = {}
+    score_tokens: list[str] = list(tokens)
     how_label = ""
+    default_appearance = {
+        "shape": "unknown",
+        "color": "unknown",
+        "score_mark": "",
+        "size_text": "",
+        "imprint_1": "",
+        "imprint_2": "",
+        "image_url": "",
+        "image_urls": [],
+    }
 
-    for t in search_tokens:
+    # Phase A: Brand-first lookup using ONLY raw query tokens (no BRAND_ALIASES pollution)
+    phase_a_map: dict[str, sqlite3.Row] = {}
+    for t in tokens:
         if len(t) < 4:
             continue
         rows = con.execute(
@@ -637,19 +711,8 @@ def lookup_drug(
             (f"%{t}%",),
         ).fetchall()
         for r in rows:
-            candidates_map[r["license_no"]] = r
-        # Also search ingredient table
-        ing_rows = con.execute(
-            """SELECT DISTINCT d.* FROM drugs d
-               JOIN drug_ingredients di ON di.license_no = d.license_no
-               JOIN ingredients i ON i.id = di.ingredient_id
-               WHERE d.is_cancelled = 0 AND i.name LIKE ?""",
-            (f"{t}%",),
-        ).fetchall()
-        for r in ing_rows:
-            candidates_map[r["license_no"]] = r
-
-    if not candidates_map and cjk_runs:
+            phase_a_map[r["license_no"]] = r
+    if not phase_a_map and cjk_runs:
         for zh in cjk_runs:
             rows = con.execute(
                 """SELECT d.* FROM drugs d
@@ -658,9 +721,74 @@ def lookup_drug(
                 (f"%{zh}%",),
             ).fetchall()
             for r in rows:
+                phase_a_map[r["license_no"]] = r
+
+    if phase_a_map:
+        phase_a_rows = list(phase_a_map.values())
+        # Oral-form safety guard: avoid matching raw API powders or topical products when oral expected
+        if allowed_forms:
+            oral_hits = [
+                r for r in phase_a_rows
+                if any(f in (r["dosage_form"] or "") for f in allowed_forms)
+                or any(f in (r["dosage_form"] or "") for f in ("錠", "膠囊", "散", "顆粒"))
+            ]
+            phase_a_rows = oral_hits
+        # Combo-brand safety guard: if alias defines expected active set, avoid combo cold meds
+        if alias_ing_set and phase_a_rows:
+            phase_a_rows = [
+                r for r in phase_a_rows
+                if set(_get_ingredients_for_license(con, r["license_no"])) == alias_ing_set
+            ]
+        # Prefer word-boundary hits when available so short substrings don't shadow exact brands
+        if tokens and phase_a_rows:
+            wb_hits = [
+                r for r in phase_a_rows
+                if any(_word_boundary_match(t, r["name_en_norm"] or "") for t in tokens if len(t) >= 4)
+            ]
+            if wb_hits:
+                phase_a_rows = wb_hits
+        if phase_a_rows:
+            candidates_map = {r["license_no"]: r for r in phase_a_rows}
+            score_tokens = list(tokens)
+            tok_txt = " ".join(tokens[:2]) if tokens else (cjk_runs[0] if cjk_runs else raw_norm[:16])
+            how_label = f"品牌優先比對 ({tok_txt})"
+
+    # Phase B: Expanded fallback with BRAND_ALIASES + ingredient table search
+    if not candidates_map:
+        score_tokens = search_tokens
+        for t in search_tokens:
+            if len(t) < 4:
+                continue
+            rows = con.execute(
+                """SELECT d.* FROM drugs d
+                   WHERE d.is_cancelled = 0 AND d.name_en_norm LIKE ?
+                     AND EXISTS (SELECT 1 FROM drug_ingredients x WHERE x.license_no = d.license_no)""",
+                (f"%{t}%",),
+            ).fetchall()
+            for r in rows:
                 candidates_map[r["license_no"]] = r
-        if candidates_map:
-            how_label = f"中文品名含 {cjk_runs[0]}"
+            ing_rows = con.execute(
+                """SELECT DISTINCT d.* FROM drugs d
+                   JOIN drug_ingredients di ON di.license_no = d.license_no
+                   JOIN ingredients i ON i.id = di.ingredient_id
+                   WHERE d.is_cancelled = 0 AND i.name LIKE ?""",
+                (f"{t}%",),
+            ).fetchall()
+            for r in ing_rows:
+                candidates_map[r["license_no"]] = r
+
+        if not candidates_map and cjk_runs:
+            for zh in cjk_runs:
+                rows = con.execute(
+                    """SELECT d.* FROM drugs d
+                       WHERE d.is_cancelled = 0 AND d.name_zh LIKE ?
+                         AND EXISTS (SELECT 1 FROM drug_ingredients x WHERE x.license_no = d.license_no)""",
+                    (f"%{zh}%",),
+                ).fetchall()
+                for r in rows:
+                    candidates_map[r["license_no"]] = r
+            if candidates_map:
+                how_label = f"中文品名含 {cjk_runs[0]}"
 
     # Last fallback: alias ingredient direct lookup
     if not candidates_map and alias_ingredients:
@@ -671,7 +799,7 @@ def lookup_drug(
             "name_zh": "",
             "dosage_form": "",
             "indication": "",
-            "appearance": {"shape": "unknown", "color": "unknown", "score_mark": "", "size_text": "", "imprint_1": "", "imprint_2": "", "image_url": ""},
+            "appearance": default_appearance,
             "appearance_candidates": [],
             "appearance_locked": False,
             "match": {"how": f"常見診所別名對照 ({', '.join(tokens[:2])})", "licenses": 0, "confidence": 0.85},
@@ -685,18 +813,19 @@ def lookup_drug(
             "name_zh": "",
             "dosage_form": "",
             "indication": "",
-            "appearance": {"shape": "unknown", "color": "unknown", "score_mark": "", "size_text": "", "imprint_1": "", "imprint_2": "", "image_url": ""},
+            "appearance": default_appearance,
             "appearance_candidates": [],
             "appearance_locked": False,
             "match": {"how": None, "licenses": 0, "confidence": 0.0},
         }
 
     # Score all matching rows by full-token word-boundary relevance
+    score_map = {
+        r["license_no"]: _score_candidate(r, score_tokens, raw_norm, target_mg, allowed_forms, exclude_sr)
+        for r in candidates_map.values()
+    }
     scored = sorted(
-        (
-            (_score_candidate(r, search_tokens, raw_norm, target_mg, allowed_forms, exclude_sr), r)
-            for r in candidates_map.values()
-        ),
+        ((score_map[r["license_no"]], r) for r in candidates_map.values()),
         key=lambda x: x[0],
         reverse=True,
     )
@@ -739,34 +868,40 @@ def lookup_drug(
         if mg_hits:
             pool = mg_hits
 
-    # Deduplicate visually identical candidate appearances
-    candidate_dicts: list[dict[str, Any]] = []
+    # Prioritize candidates with real TFDA images, then valid appearance metadata, then match score
+    cand_with_app: list[tuple[tuple[int, int, float], dict[str, Any]]] = []
     seen_lics: set[str] = set()
-    for r in pool[:6]:
-        if r["license_no"] in seen_lics:
+    for r in pool:
+        lic = r["license_no"]
+        if lic in seen_lics:
             continue
-        seen_lics.add(r["license_no"])
-        candidate_dicts.append(_build_candidate_dict(r))
+        seen_lics.add(lic)
+        cd = _build_candidate_dict(r)
+        app = cd["appearance"]
+        has_img = 1 if (app.get("image_url") or "").startswith(("http://", "https://")) else 0
+        has_info = 1 if (app.get("color") not in ("", "unknown", None) or app.get("shape") not in ("", "unknown", None)) else 0
+        cand_with_app.append(((has_img, has_info, score_map.get(lic, 0.0)), cd))
+    cand_with_app.sort(key=lambda x: x[0], reverse=True)
+    candidate_dicts = [cd for _, cd in cand_with_app[:10]]
 
     primary = candidate_dicts[0] if candidate_dicts else None
     appearance_locked = len(candidate_dicts) == 1 and primary is not None
 
     # Representative appearance fallback across full matching pool (for multi-license drugs where TFDA InfoId=42 covers only a subset)
-    default_appearance = {"shape": "unknown", "color": "unknown", "score_mark": "", "size_text": "", "imprint_1": "", "imprint_2": "", "image_url": ""}
     if appearance_locked and primary is not None:
         chosen_appearance = primary["appearance"]
     else:
         rep_candidates: list[dict[str, Any]] = []
-        for r in pool:
-            cd = _build_candidate_dict(r)
+        for _, cd in cand_with_app:
             app = cd["appearance"]
             if app.get("color") not in ("", "unknown", None) or app.get("shape") not in ("", "unknown", None):
                 rep_candidates.append(app)
         if rep_candidates:
-            # Prefer most frequent (color, shape), breaking ties by presence of size_text & imprint_1
+            # Prefer real image first, then most frequent (color, shape), size_text & imprint_1
             freq = Counter((a.get("color", ""), a.get("shape", "")) for a in rep_candidates)
             rep_candidates.sort(
                 key=lambda a: (
+                    1 if (a.get("image_url") or "").startswith(("http://", "https://")) else 0,
                     freq[(a.get("color", ""), a.get("shape", ""))],
                     1 if a.get("size_text") else 0,
                     1 if a.get("imprint_1") else 0,
@@ -780,8 +915,8 @@ def lookup_drug(
     if not how_label:
         tok_txt = " ".join(tokens[:2]) if tokens else raw_norm[:16]
         how_label = f"全詞評分比對 ({tok_txt})"
-        if target_mg is not None:
-            how_label += f" + {target_mg:g}mg"
+    if target_mg is not None:
+        how_label += f" + {target_mg:g}mg"
 
     resolved_mg = target_mg
     if resolved_mg is None and primary and primary.get("strength_mg") is not None and appearance_locked:

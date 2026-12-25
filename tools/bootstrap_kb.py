@@ -59,8 +59,13 @@ def _download_zip_csv_rows(url: str, timeout: int = 60) -> tuple[list[dict[str, 
 
 
 def _map_color(raw: str) -> str:
-    s = raw or ""
+    s = (raw or "").split(";;;")[0].strip()
     for kw, en in [
+        ("透明", "clear"),
+        ("紫", "purple"),
+        ("灰", "gray"),
+        ("米", "beige"),
+        ("膚", "beige"),
         ("白", "white"),
         ("黃", "yellow"),
         ("橘", "orange"),
@@ -80,11 +85,21 @@ def _map_color(raw: str) -> str:
 
 
 def _map_shape(raw: str) -> str:
-    s = raw or ""
+    s = (raw or "").split(";;;")[0].strip()
     if "長圓柱" in s or "膠囊" in s:
         return "capsule"
-    if "橢圓" in s or "長方" in s:
+    if "橢圓" in s:
         return "oval"
+    if "菱" in s:
+        return "diamond"
+    if "三角" in s:
+        return "triangle"
+    if "正方" in s or "四方" in s or "方形" in s:
+        return "square"
+    if "長方" in s:
+        return "oval"
+    if "多邊" in s or "六角" in s or "八角" in s:
+        return "polygon"
     if "圓" in s:
         return "round"
     return "unknown"
@@ -146,6 +161,8 @@ def download_and_swap_tfda(db_path: Path = DRUGS_DB_PATH, seed_path: Path = SEED
                     (lic, ing_id),
                 )
 
+        # Clear synthetic empty-image seed appearances before importing live TFDA InfoId=42
+        con.execute("DELETE FROM drug_appearances")
         app_cnt = 0
         for r in rows_42:
             lic = (r.get("許可證字號") or "").strip()

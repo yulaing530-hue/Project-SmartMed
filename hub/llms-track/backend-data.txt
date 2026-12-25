@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【後端 API 與資料庫】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/backend-data.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-25 12:34 +08:00 ｜ Git：frank @ 084eb35
+生成時間：2026-12-25 17:29 +08:00 ｜ Git：frank @ 4905e90
 負責範圍：FastAPI 26 支端點、雙 SQLite 資料庫、TFDA + DDInter 2.0 知識庫、SSE
 
 ## 1. 本軌道未完成任務（4 項｜已確認完成 0 項）
@@ -13,19 +13,19 @@
   - 檔案：server/main.py, server/events.py, server/db.py, tests/test_smartmed_api.py
   - 驗收：離線模式下 23/23 單元測試全通過，Tier 1 精選 DDI 優先於 Tier 2 不重複告警
   - 備註：已驗證 23/23 OK（2.1s）。
-- [T-006] (P0 / 待開始 / 負責：待認領) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）
+- [T-006] (P0 / 待人工確認 / 負責：Frank) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）
   - 檔案：server/clinical/kb.py
   - 驗收：查詢 Scanol(500mg)、SUFOLIN、Voren 25 mg 均優先命中對應品牌 TFDA 藥證，不被學名蓋過
-  - 備註：BRAND_ALIASES 僅在第一階段查無精確品牌時才注入。
-- [T-007] (P0 / 待開始 / 負責：待認領) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分
+  - 備註：已完成 Phase A 品牌優先＋口服用藥與複方安全守衛＋Phase B 別名回退；實測 drugs.db 12/12 筆精準命中（Scanol/SUFOLIN/Ciprocin 鎖定、@Panadol 無複方污染）。待人工驗收。
+- [T-007] (P0 / 待人工確認 / 負責：Frank) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分
   - 檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
   - 驗收：10 碼健保碼 [A/B/N]+5 碼直接涵蓋 19,675+ 活躍藥證；prescription_meds 保存 appearance_candidates_json
-  - 備註：需同步清理 seed_clinical_kb.json 舊外觀殘留。
+  - 備註：已支援 [ABNK] 10 碼健保碼解碼、;;; 拆分、擴充 _map_color/_map_shape、db.py 冪等 ALTER TABLE 遷移與 main.py 寫入 appearance_candidates_json；bootstrap_kb.py 匯入 InfoId=42 前先清空舊種子外觀。待人工驗收。
 
 ## 3. 本軌道檔案碰撞警告
-- `server/clinical/kb.py`：T-001(Frank)、T-006(待認領)、T-007(待認領)
-- `server/db.py`：T-002(Frank / 組員 B)、T-007(待認領)
-- `tools/bootstrap_kb.py`：T-001(Frank)、T-007(待認領)
+- `server/clinical/kb.py`：T-001(Frank)、T-006(Frank)、T-007(Frank)
+- `server/db.py`：T-002(Frank / 組員 B)、T-007(Frank)
+- `tools/bootstrap_kb.py`：T-001(Frank)、T-007(Frank)
 
 ## 4. 已鎖定決策（ADR）
 - **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。

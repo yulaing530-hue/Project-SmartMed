@@ -142,6 +142,7 @@ def _estimate_pill_appearance_in_box(
             "shape": "round",
             "lab": [220.0, 128.0, 128.0],
             "aspect_ratio": 1.0,
+            "major_axis_px": round(float(max(cw, ch)), 1),
             "rel_area": round((ch * cw) / float(h * w), 5),
         }
 
@@ -171,6 +172,7 @@ def _estimate_pill_appearance_in_box(
     box_aspect = float(max(cw, ch) / max(1.0, min(cw, ch)))
     use_ellipse_fallback = True
     aspect = box_aspect
+    major_axis_px = float(max(cw, ch))
     circularity = 0.88 if box_aspect < 1.22 else 0.74
     area = box_area * 0.785
 
@@ -186,7 +188,8 @@ def _estimate_pill_appearance_in_box(
             circularity = float(4.0 * math.pi * hull_area / (hull_peri * hull_peri))
             rect = cv2.minAreaRect(hull)
             rw, rh = rect[1]
-            aspect = float(max(rw, rh) / max(1.0, min(rw, rh)))
+            major_axis_px = float(max(rw, rh))
+            aspect = float(major_axis_px / max(1.0, min(rw, rh)))
             if box_aspect < 1.15 and aspect < 1.15:
                 circularity = max(circularity, 0.80)
             mask = np.zeros((ch, cw), dtype=np.uint8)
@@ -206,15 +209,20 @@ def _estimate_pill_appearance_in_box(
     good = px[(px[:, 0] < 248) & (px[:, 0] > 30)]
     if len(good) >= 20:
         px = good
+    # Mild gray-world white-balance compensation from neutral local border
+    ab_shift = np.array([0.0, 0.0], dtype=np.float32)
+    if np.linalg.norm(bg_med[1:] - 128.0) < 12.0:
+        ab_shift = (bg_med[1:] - 128.0) * 0.5
     mean_L = float(np.median(px[:, 0]))
-    mean_a = float(np.median(px[:, 1]))
-    mean_b = float(np.median(px[:, 2]))
+    mean_a = float(np.clip(np.median(px[:, 1]) - ab_shift[0], 0.0, 255.0))
+    mean_b = float(np.clip(np.median(px[:, 2]) - ab_shift[1], 0.0, 255.0))
 
     return {
         "color": classify_color((mean_L, mean_a, mean_b)),
         "shape": classify_shape(aspect, circularity),
         "lab": [round(mean_L, 1), round(mean_a, 1), round(mean_b, 1)],
         "aspect_ratio": round(aspect, 2),
+        "major_axis_px": round(major_axis_px, 1),
         "rel_area": round(area / float(h * w), 5),
     }
 
@@ -265,6 +273,7 @@ def detect_pills_onnx(
                 "shape_zh": shape_labels_zh.get(app["shape"], app["shape"]),
                 "lab": app["lab"],
                 "aspect_ratio": app["aspect_ratio"],
+                "major_axis_px": app["major_axis_px"],
                 "rel_area": app["rel_area"],
                 "confidence": d["confidence"],
                 "detector": "yolo11_onnx",

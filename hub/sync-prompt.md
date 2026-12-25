@@ -1,6 +1,6 @@
 # 智藥管家 SmartMed 2.0 — 組員 AI 同步 Prompt 範本
 
-> 最後更新：2026-12-25 12:34 +08:00｜分支：`frank` @ `084eb35`
+> 最後更新：2026-12-25 17:29 +08:00｜分支：`frank` @ `4905e90`
 
 ### 全端總覽開工 Prompt
 
@@ -18,10 +18,10 @@
 - [T-003] (P0 / 待人工確認) Colab T4 訓練 YOLO11s 藥丸偵測並匯出 ONNX｜檔案：models/pill_detector.onnx, models/training_metrics.json, notebooks/SmartMed_YOLO11_Pill_Train.ipynb
 - [T-004] (P1 / 待人工確認) 串接三階段混合藥丸核對管線與放大比對證據｜檔案：server/vision/pill_verify.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, server/vision/imprint_vlm.py
 - [T-005] (P1 / 待人工確認) 建立雲端團隊協作與 AI 同步中樞（Team & AI Sync Hub）｜檔案：hub/index.html, hub/team-progress.json, tools/sync_hub.py, AGENTS.md
-- [T-006] (P0 / 待開始) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）｜檔案：server/clinical/kb.py
-- [T-007] (P0 / 待開始) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分｜檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
-- [T-008] (P0 / 待開始) 修正多顆同藥 slot 與加入匈牙利最佳指派｜檔案：server/vision/pill_verify.py, server/requirements.txt
-- [T-009] (P1 / 待開始) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）｜檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
+- [T-006] (P0 / 待人工確認) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）｜檔案：server/clinical/kb.py
+- [T-007] (P0 / 待人工確認) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分｜檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
+- [T-008] (P0 / 待人工確認) 修正多顆同藥 slot 與加入匈牙利最佳指派｜檔案：server/vision/pill_verify.py, server/requirements.txt
+- [T-009] (P1 / 待人工確認) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）｜檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
 - [T-010] (P1 / 待開始) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）｜檔案：notebooks/SmartMed_YOLO11_Pill_Train.ipynb, models/
 - [T-011] (P2 / 待開始) 實作 Conformal Guard、本地刻字 OCR 與多包融合｜檔案：server/vision/pill_verify.py
 - [T-012] (P1 / 進行中) 正式改版家屬 Web 戰情室（汰換測試原型）｜檔案：server/web/index.html, server/web/app.js, server/web/styles.css
@@ -54,8 +54,8 @@
 目前待辦任務：
 - [T-003] (P0 / 待人工確認) Colab T4 訓練 YOLO11s 藥丸偵測並匯出 ONNX｜檔案：models/pill_detector.onnx, models/training_metrics.json, notebooks/SmartMed_YOLO11_Pill_Train.ipynb
 - [T-004] (P1 / 待人工確認) 串接三階段混合藥丸核對管線與放大比對證據｜檔案：server/vision/pill_verify.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, server/vision/imprint_vlm.py
-- [T-008] (P0 / 待開始) 修正多顆同藥 slot 與加入匈牙利最佳指派｜檔案：server/vision/pill_verify.py, server/requirements.txt
-- [T-009] (P1 / 待開始) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）｜檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
+- [T-008] (P0 / 待人工確認) 修正多顆同藥 slot 與加入匈牙利最佳指派｜檔案：server/vision/pill_verify.py, server/requirements.txt
+- [T-009] (P1 / 待人工確認) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）｜檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
 - [T-010] (P1 / 待開始) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）｜檔案：notebooks/SmartMed_YOLO11_Pill_Train.ipynb, models/
 - [T-011] (P2 / 待開始) 實作 Conformal Guard、本地刻字 OCR 與多包融合｜檔案：server/vision/pill_verify.py
 
@@ -85,8 +85,8 @@
 目前待辦任務：
 - [T-001] (P0 / 待人工確認) 建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫｜檔案：data/drugs.db, tools/bootstrap_kb.py, server/clinical/kb.py
 - [T-002] (P0 / 待人工確認) 實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試｜檔案：server/main.py, server/events.py, server/db.py, tests/test_smartmed_api.py
-- [T-006] (P0 / 待開始) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）｜檔案：server/clinical/kb.py
-- [T-007] (P0 / 待開始) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分｜檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
+- [T-006] (P0 / 待人工確認) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）｜檔案：server/clinical/kb.py
+- [T-007] (P0 / 待人工確認) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分｜檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
 
 必須遵守的團隊規則：
 - 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。

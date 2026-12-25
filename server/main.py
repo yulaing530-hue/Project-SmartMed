@@ -593,8 +593,8 @@ def v2_create_prescription(
                 """INSERT INTO prescription_meds
                    (prescription_id, name, nhi_code, license_no, dosage_form, strength_mg, visual_hint,
                     dose_per_time, unit, times_per_day, days, total, timing, is_prn, start_date, end_date,
-                    ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    ingredients_json, match_json, appearance_json, appearance_candidates_json, reference_pill_json, risk_summary_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     rx_id,
                     m["name"],
@@ -615,6 +615,7 @@ def v2_create_prescription(
                     json.dumps(m["ingredients"], ensure_ascii=False),
                     json.dumps(m["match"], ensure_ascii=False),
                     json.dumps(m["appearance"], ensure_ascii=False),
+                    json.dumps(m.get("appearance_candidates") or [], ensure_ascii=False),
                     None,
                     json.dumps({"overall_level": safety["overall_level"]}, ensure_ascii=False),
                 ),

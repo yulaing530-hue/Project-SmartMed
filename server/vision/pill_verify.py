@@ -9,6 +9,7 @@ from typing import Any
 import cv2
 import numpy as np
 from PIL import Image, ImageOps
+from scipy.optimize import linear_sum_assignment
 
 from server.vision.imprint_vlm import is_vlm_enabled, verify_imprints_with_vlm
 from server.vision.pill_detector_onnx import detect_pills_onnx, has_onnx_detector
@@ -37,6 +38,10 @@ COLOR_LABELS_ZH: dict[str, str] = {
     "blue": "藍色",
     "green": "綠色",
     "brown": "棕色",
+    "purple": "紫色",
+    "gray": "灰色",
+    "clear": "透明",
+    "beige": "米膚色",
     "unknown": "外觀未定",
 }
 
@@ -44,6 +49,10 @@ SHAPE_LABELS_ZH: dict[str, str] = {
     "round": "圓形",
     "oval": "橢圓形",
     "capsule": "長膠囊形",
+    "diamond": "菱形",
+    "triangle": "三角形",
+    "square": "方形",
+    "polygon": "多邊形",
     "unknown": "形狀未定",
 }
 
@@ -78,8 +87,8 @@ def _classify_color_lab(mean_lab: tuple[float, float, float]) -> str:
     best_dist = float("inf")
     L, a, b = mean_lab
     chroma = math.hypot(a - 128.0, b - 128.0)
-    # Pale/light-blue pills (e.g., GB half tablet) should classify as blue instead of white
-    if (b < 125.0 and L > 140.0 and a <= 130.0 and (128.0 - b) >= 4.0) or (b < 118.0 and L > 130.0):
+    # Pale/light-blue pills should classify as blue, while cool-LED neutral white stays white
+    if (b < 122.0 and L > 135.0 and a <= 129.0 and (128.0 - b) >= 6.0) or (b < 116.0 and L > 125.0):
         return "blue"
     # Neutral low-chroma bright pills are almost always white regardless of slight warm lamp cast
     if chroma < 14.0 and L > 140.0:
@@ -271,7 +280,8 @@ def _segment_pills_on_paper_packet(bgr: np.ndarray, lab: np.ndarray, roi_mask: n
         circularity = float(4.0 * math.pi * area / (peri * peri))
         rect = cv2.minAreaRect(cnt)
         rw, rh = rect[1]
-        aspect = float(max(rw, rh) / max(1.0, min(rw, rh)))
+        major_axis_px = float(max(rw, rh))
+        aspect = float(major_axis_px / max(1.0, min(rw, rh)))
         x, y, bw_box, bh_box = cv2.boundingRect(cnt)
 
         ek = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
@@ -304,6 +314,7 @@ def _segment_pills_on_paper_packet(bgr: np.ndarray, lab: np.ndarray, roi_mask: n
                 "shape_zh": SHAPE_LABELS_ZH.get(shape, shape),
                 "lab": [round(mean_L, 1), round(mean_a, 1), round(mean_b, 1)],
                 "aspect_ratio": round(aspect, 2),
+                "major_axis_px": round(major_axis_px, 1),
                 "rel_area": round(area / img_area, 5),
             }
         )
@@ -532,6 +543,7 @@ def _segment_pills(bgr: np.ndarray) -> tuple[list[dict[str, Any]], dict[str, Any
                 "shape_zh": SHAPE_LABELS_ZH.get(shape, shape),
                 "lab": [round(mean_L, 1), round(mean_a, 1), round(mean_b, 1)],
                 "aspect_ratio": round(aspect, 2),
+                "major_axis_px": round(major, 1),
                 "rel_area": round(area / img_area, 5),
             }
         )
@@ -756,6 +768,33 @@ def detect_lasa_pairs(meds: list[dict[str, Any]], similarity_threshold: float = 
     return pairs
 
 
+def _extract_candidate_image_urls(m: dict[str, Any], app: dict[str, Any]) -> list[str]:
+    urls: list[str] = []
+    seen: set[str] = set()
+
+    def _add_raw(raw: Any) -> None:
+        if not raw:
+            return
+        items = raw if isinstance(raw, (list, tuple)) else [raw]
+        for entry in items:
+            for chunk in re.split(r";;;|,", str(entry)):
+                u = chunk.strip()
+                if u.startswith(("http://", "https://")) and u not in seen:
+                    seen.add(u)
+                    urls.append(u)
+
+    _add_raw(app.get("image_urls"))
+    _add_raw(app.get("image_url"))
+    for cand in (m.get("appearance_candidates") or []):
+        capp = cand.get("appearance") if isinstance(cand, dict) else None
+        if isinstance(capp, dict):
+            _add_raw(capp.get("image_urls"))
+            _add_raw(capp.get("image_url"))
+        if len(urls) >= 6:
+            break
+    return urls[:6]
+
+
 def _build_cand(m: dict[str, Any], in_current_slot: bool) -> dict[str, Any]:
     dose = float(m.get("dose_per_time") or 1.0)
     if dose <= 0:
@@ -770,6 +809,7 @@ def _build_cand(m: dict[str, Any], in_current_slot: bool) -> dict[str, Any]:
     color = fp.get("color") or app.get("color") or "unknown"
     shape = fp.get("shape") or app.get("shape") or "unknown"
     size_mm = _parse_size_mm(app.get("size_text", ""))
+    cand_urls = _extract_candidate_image_urls(m, app)
     return {
         "med_id": m.get("id"),
         "name": m.get("name", ""),
@@ -784,12 +824,72 @@ def _build_cand(m: dict[str, Any], in_current_slot: bool) -> dict[str, Any]:
         "shape_zh": SHAPE_LABELS_ZH.get(shape, "形狀未定"),
         "size_mm": size_mm,
         "imprint": app.get("imprint_1") or m.get("visual_hint") or "",
-        "ref_image_url": (app.get("image_url") or "").split(",")[0].strip(),
+        "ref_image_url": cand_urls[0] if cand_urls else "",
+        "candidate_image_urls": cand_urls,
         "ref_crop_base64": fp.get("thumbnail_base64") or "",
+        "ref_lab": fp.get("lab"),
         "has_personal_ref": bool(fp.get("lab")),
         "in_current_slot": in_current_slot,
         "slot_note_zh": "本餐應服" if in_current_slot else f"非本餐（屬{_med_slot_label_zh(m)}）",
     }
+
+
+def _expand_piece_slots(cands: list[dict[str, Any]], med_idx_offset: int = 0) -> list[dict[str, Any]]:
+    """Expand medication-level candidates into piece-level whole/half slots for Hungarian matching."""
+    slots: list[dict[str, Any]] = []
+    for offset, c in enumerate(cands):
+        med_cand_idx = med_idx_offset + offset
+        whole = int(c.get("whole") or 0)
+        half = int(c.get("half") or 0)
+        if whole == 0 and half == 0:
+            whole = 1
+        for seq in range(1, whole + 1):
+            slots.append({**c, "slot_is_half": False, "piece_seq": seq, "med_cand_idx": med_cand_idx})
+        for seq in range(1, half + 1):
+            slots.append({**c, "slot_is_half": True, "piece_seq": seq, "med_cand_idx": med_cand_idx})
+    return slots
+
+
+_SOFT_COLOR_PAIRS: set[frozenset[str]] = {
+    frozenset({"yellow", "orange"}),
+    frozenset({"pink", "red"}),
+    frozenset({"white", "beige"}),
+    frozenset({"white", "gray"}),
+    frozenset({"beige", "yellow"}),
+    frozenset({"orange", "brown"}),
+    frozenset({"orange", "red"}),
+}
+
+
+def _color_cost(pill_color: str, cand_color: str, pill_lab: list[float] | None, ref_lab: list[float] | None) -> float:
+    if ref_lab and pill_lab:
+        la = np.asarray(pill_lab, dtype=np.float32)
+        lb = np.asarray(ref_lab, dtype=np.float32)
+        d = float(np.linalg.norm((la - lb) * np.array([0.6, 1.3, 1.3])))
+        return max(-3.0, min(6.0, (d - 22.0) * 0.14))
+    if not cand_color or cand_color == "unknown" or not pill_color or pill_color == "unknown":
+        return 0.6
+    if pill_color == cand_color:
+        return -2.5
+    if frozenset({pill_color, cand_color}) in _SOFT_COLOR_PAIRS:
+        return 2.2
+    return 5.5
+
+
+def _shape_cost(pill_shape: str, cand_shape: str, is_half: bool) -> float:
+    if not cand_shape or cand_shape == "unknown" or not pill_shape or pill_shape == "unknown":
+        return 0.3
+    if pill_shape == cand_shape:
+        return -1.2
+    # Half tablets lose round symmetry after splitting
+    if is_half:
+        return 0.6
+    pair = frozenset({pill_shape, cand_shape})
+    if pair == frozenset({"round", "oval"}):
+        return 1.0
+    if pair == frozenset({"round", "capsule"}):
+        return 3.5
+    return 1.8
 
 
 def verify_pills_against_slot(
@@ -797,7 +897,7 @@ def verify_pills_against_slot(
     expected_meds: list[dict[str, Any]],
     all_active_meds: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Closed-Set + Cross-Slot pill identification: count check, drug naming even on mismatch, and LASA/retry guards."""
+    """Closed-Set + Cross-Slot pill identification with piece-level Hungarian assignment and LASA/retry guards."""
     bgr = decode_pill_image(image_bytes)
 
     if not expected_meds:
@@ -811,6 +911,7 @@ def verify_pills_against_slot(
             "detected_half_count": 0,
             "expected_pills": [],
             "detected_pills": [],
+            "missing_pills": [],
             "lasa_pairs": [],
             "summary_zh": "目前這個時段沒有排定應服藥品，請確認時段選擇或先掃描藥單入庫。",
             "tts_script": "目前這個時段沒有排定要吃的藥品。",
@@ -877,7 +978,11 @@ def verify_pills_against_slot(
     detected_whole_count = detected_count - detected_half_count
 
     # Generate per-pill close-up crops + Stage 2 DINOv2 similarity + optional Stage 3 VLM imprint check
-    all_cands = slot_cands + extra_cands
+    unique_med_cands = slot_cands + extra_cands
+    slot_piece_cands = _expand_piece_slots(slot_cands, med_idx_offset=0)
+    extra_piece_cands = _expand_piece_slots(extra_cands, med_idx_offset=len(slot_cands))
+    all_cands = slot_piece_cands + extra_piece_cands
+
     crop_bytes_by_idx: dict[int, bytes] = {}
     for p in pills:
         raw_jpg = _crop_pill_jpeg(bgr, p["bbox_px"])
@@ -886,203 +991,171 @@ def verify_pills_against_slot(
         p["dinov2_sim"] = None
         p["imprint_detected"] = None
         p["ref_image_url"] = ""
-
-    sim_matrix = match_pills_with_dinov2(bgr, pills, all_cands)
-
-    vlm_results: dict[int, dict[str, Any]] = {}
-    if is_vlm_enabled() and pills:
-        vlm_inputs = [(int(p["index"]), crop_bytes_by_idx[int(p["index"])]) for p in pills if crop_bytes_by_idx.get(int(p["index"]))]
-        vlm_results = verify_imprints_with_vlm(vlm_inputs, all_cands)
-
-    # Multi-pass 1-to-1 Cross-Slot + Visual-Feature + Size-Ordered Identification
-    used_cand_indices: set[int] = set()
-    for p in pills:
         p["matched_label"] = None
         p["in_current_slot"] = True
         p["slot_note_zh"] = ""
         p["possible_names"] = []
         p["match_reason"] = ""
+        if "major_axis_px" not in p:
+            x1, y1, x2, y2 = p["bbox_px"]
+            p["major_axis_px"] = round(float(max(1, x2 - x1, y2 - y1)), 1)
 
-    def _assign(p: dict[str, Any], ci: int, reason: str, sim_val: float | None = None) -> None:
-        c = all_cands[ci]
-        p["matched_label"] = c["name"]
-        p["in_current_slot"] = c["in_current_slot"]
-        p["slot_note_zh"] = c["slot_note_zh"]
-        p["possible_names"] = [c["name"]]
-        p["match_reason"] = reason
-        p["ref_image_url"] = c.get("ref_image_url") or c.get("ref_crop_base64") or ""
-        if sim_val is not None:
-            p["dinov2_sim"] = round(float(sim_val), 3)
-        elif (int(p["index"]), ci) in sim_matrix:
-            p["dinov2_sim"] = round(float(sim_matrix[(int(p["index"]), ci)]), 3)
-        used_cand_indices.add(ci)
+    sim_matrix = match_pills_with_dinov2(bgr, pills, unique_med_cands)
 
-    # Pass 0: High-confidence VLM imprint verification (only when API key is explicitly enabled)
-    if vlm_results:
+    vlm_results: dict[int, dict[str, Any]] = {}
+    if is_vlm_enabled() and pills:
+        vlm_inputs = [(int(p["index"]), crop_bytes_by_idx[int(p["index"])]) for p in pills if crop_bytes_by_idx.get(int(p["index"]))]
+        vlm_results = verify_imprints_with_vlm(vlm_inputs, unique_med_cands)
         for p in pills:
             vr = vlm_results.get(int(p["index"]))
-            if not vr:
-                continue
-            if vr.get("imprint"):
+            if vr and vr.get("imprint"):
                 p["imprint_detected"] = vr["imprint"]
-            m_name = vr.get("matched_candidate")
-            if m_name and float(vr.get("confidence", 0.0)) >= 0.75:
-                for ci, c in enumerate(all_cands):
-                    if ci not in used_cand_indices and c["name"] == m_name:
-                        _assign(p, ci, f"刻字核對相符（{vr['imprint']}）")
-                        break
 
-    # Pass 1: Half-tablet candidates -> split meds (exact color match first, slot_cands before extra_cands)
-    half_pills = [p for p in pills if p["is_half_candidate"] and not p["matched_label"]]
-    for p in half_pills:
-        for pool_in_slot in (True, False):
-            matching_cis = [
-                ci for ci, c in enumerate(all_cands)
-                if ci not in used_cand_indices and c["is_split"] and c["in_current_slot"] == pool_in_slot
-                and c["color"] == p["color"] and c["color"] != "unknown"
-            ]
-            if not matching_cis:
-                continue
-            chosen = matching_cis[0]
-            reason = "半顆＋顏色相符"
-            sim_val = None
-            if len(matching_cis) > 1 and sim_matrix:
-                best_ci, best_sim = pick_best_dinov2_candidate(int(p["index"]), matching_cis, sim_matrix)
-                if best_ci is not None:
-                    chosen = best_ci
-                    sim_val = best_sim
-                    reason = "半顆＋外觀特徵相符"
-            _assign(p, chosen, reason, sim_val=sim_val)
-            break
-    for p in half_pills:
-        if p["matched_label"]:
-            continue
-        for pool_in_slot in (True, False):
-            chosen = None
-            for ci, c in enumerate(all_cands):
-                if ci in used_cand_indices or not c["is_split"] or c["in_current_slot"] != pool_in_slot:
-                    continue
-                chosen = ci
-                break
-            if chosen is not None:
-                _assign(p, chosen, "半顆刪去法推估")
-                break
+    # Global piece-level Hungarian assignment with virtual UNKNOWN_FOREIGN columns
+    n_pills = len(pills)
+    n_cands = len(all_cands)
+    assigned_cand_cols: set[int] = set()
+    foreign_cost = 9.0
 
-    # Pass 2: Non-white colored whole pills -> match same-color whole med (DINOv2 tie-break when multiple share color)
-    for p in pills:
-        if p["matched_label"] or p["color"] == "white":
-            continue
-        for pool_in_slot in (True, False):
-            matching_cis = [
-                ci for ci, c in enumerate(all_cands)
-                if ci not in used_cand_indices and c["in_current_slot"] == pool_in_slot
-                and c["color"] == p["color"] and c["color"] != "unknown" and not c["is_split"]
-            ]
-            if not matching_cis:
-                continue
-            chosen = matching_cis[0]
-            sim_val = None
-            if len(matching_cis) > 1 and sim_matrix:
-                best_ci, best_sim = pick_best_dinov2_candidate(int(p["index"]), matching_cis, sim_matrix)
-                if best_ci is not None:
-                    chosen = best_ci
-                    sim_val = best_sim
-                    reason = "外觀特徵比對相符"
+    if n_pills > 0:
+        cost = np.full((n_pills, n_cands + n_pills), foreign_cost, dtype=np.float64)
+
+        # Reference major-axis scale (px) vs TFDA slot size_mm for scale-invariant relative sizing
+        whole_axes = [float(p["major_axis_px"]) for p in pills if not p["is_half_candidate"] and float(p["major_axis_px"]) > 0]
+        all_axes = [float(p["major_axis_px"]) for p in pills if float(p["major_axis_px"]) > 0]
+        ref_axis_px = float(np.median(whole_axes or all_axes)) if (whole_axes or all_axes) else 1.0
+        slot_sizes_mm = [float(c["size_mm"]) for c in slot_piece_cands if c.get("size_mm") and not c["slot_is_half"]]
+        all_sizes_mm = [float(c["size_mm"]) for c in all_cands if c.get("size_mm")]
+        ref_size_mm = float(np.median(slot_sizes_mm or all_sizes_mm)) if (slot_sizes_mm or all_sizes_mm) else None
+
+        # Precompute unique color counts for readable "顏色唯一" explanation
+        color_med_names: dict[tuple[str, bool], set[str]] = {}
+        for c in unique_med_cands:
+            if c["color"] and c["color"] != "unknown":
+                if c["whole"] > 0:
+                    color_med_names.setdefault((c["color"], False), set()).add(c["name"])
+                if c["half"] > 0:
+                    color_med_names.setdefault((c["color"], True), set()).add(c["name"])
+
+        for r_idx, p in enumerate(pills):
+            pidx = int(p["index"])
+            p_is_half = bool(p["is_half_candidate"])
+            p_axis = float(p.get("major_axis_px") or 1.0)
+            vr = vlm_results.get(pidx) or {}
+            vlm_match_name = vr.get("matched_candidate") if float(vr.get("confidence", 0.0)) >= 0.75 else None
+
+            for c_idx, c in enumerate(all_cands):
+                c_is_half = bool(c["slot_is_half"])
+                total_cost = 0.0
+
+                if vlm_match_name and c["name"] == vlm_match_name:
+                    total_cost -= 15.0
+
+                # Half vs whole slot alignment
+                total_cost += -2.0 if (p_is_half == c_is_half) else 6.5
+
+                # Color & personal Lab distance
+                total_cost += _color_cost(p["color"], c["color"], p.get("lab"), c.get("ref_lab"))
+
+                # Shape compatibility (relaxed for split half tablets)
+                total_cost += _shape_cost(p.get("shape", "unknown"), c.get("shape", "unknown"), p_is_half or c_is_half)
+
+                # Stage 2 DINOv2 similarity (shared per unique med candidate)
+                sim_val = sim_matrix.get((pidx, int(c["med_cand_idx"])))
+                if sim_val is not None:
+                    total_cost += -(float(sim_val) - 0.50) * 8.0
+
+                # Major-axis physical scale alignment against TFDA longest-axis size_mm
+                c_mm = c.get("size_mm")
+                if c_mm is not None and ref_size_mm and ref_axis_px > 0:
+                    eff_mm = float(c_mm) * (0.62 if c_is_half else 1.0)
+                    if eff_mm > 0 and p_axis > 0:
+                        log_diff = abs(math.log(p_axis / ref_axis_px) - math.log(eff_mm / ref_size_mm))
+                        total_cost += min(4.0, log_diff * 5.0)
                 else:
-                    reason = "依顏色比對"
-            else:
-                reason = "顏色唯一" if sum(1 for x in all_cands if x["color"] == p["color"] and not x["is_split"]) == 1 else "依顏色比對"
-            _assign(p, chosen, reason, sim_val=sim_val)
-            break
+                    # Slight penalty vs known-size candidate only when extreme size outlier exists
+                    total_cost += 0.25
 
-    # Pass 3: Same-color whole pills -> DINOv2 high-margin match first, then shape + physical size_mm ordering
-    unmatched_colors = sorted({p["color"] for p in pills if not p["matched_label"]})
-    for col in unmatched_colors:
-        det_group = sorted([p for p in pills if not p["matched_label"] and p["color"] == col], key=lambda x: float(x.get("rel_area", 0.0)), reverse=True)
-        slot_group = [
-            ci for ci, c in enumerate(all_cands)
-            if ci not in used_cand_indices and c["in_current_slot"] and not c["is_split"] and (c["color"] == col or c["color"] == "unknown")
-        ]
-        # Pull extra same-color whole meds from other slots if we detected more pills than current slot expects!
-        pool_indices = list(slot_group)
-        if len(det_group) > len(pool_indices):
-            extra_group = [
-                ci for ci, c in enumerate(all_cands)
-                if ci not in used_cand_indices and not c["in_current_slot"] and not c["is_split"] and (c["color"] == col or c["color"] == "unknown")
-            ]
-            # Prioritize same physical shape (e.g. round Mylanta 13mm over oval Ciprocin 16mm), then size_mm!
-            det_shape = det_group[0].get("shape", "round")
-            extra_group.sort(
-                key=lambda ci: (
-                    1 if all_cands[ci]["shape"] == det_shape else 0,
-                    all_cands[ci]["size_mm"] if all_cands[ci]["size_mm"] is not None else 8.0,
-                ),
-                reverse=True,
-            )
-            needed = len(det_group) - len(pool_indices)
-            pool_indices.extend(extra_group[:needed])
+                # Prefer in-current-slot meds over extra cross-slot meds, while staying below FOREIGN_COST
+                if not c["in_current_slot"]:
+                    total_cost += 2.2
 
-        if not pool_indices:
-            continue
+                # Tiny deterministic tie-breaker by piece sequence
+                total_cost += int(c["piece_seq"]) * 0.001
 
-        # Attempt high-confidence DINOv2 embedding matching before falling back to size ordering
-        if sim_matrix and len(pool_indices) > 1:
-            for p in det_group:
-                avail_pool = [ci for ci in pool_indices if ci not in used_cand_indices]
-                if len(avail_pool) < 2:
-                    break
-                best_ci, best_sim = pick_best_dinov2_candidate(int(p["index"]), avail_pool, sim_matrix)
-                if best_ci is not None:
-                    _assign(p, best_ci, "外觀特徵比對相符（建議複核刻字）", sim_val=best_sim)
+                cost[r_idx, c_idx] = total_cost
 
-        rem_det = [p for p in det_group if not p["matched_label"]]
-        rem_pool = [ci for ci in pool_indices if ci not in used_cand_indices]
-        if not rem_det or not rem_pool:
-            continue
-
-        # Pair largest-to-largest by physical size_mm (fallback 8.0mm)
-        rem_pool.sort(key=lambda ci: (all_cands[ci]["size_mm"] if all_cands[ci]["size_mm"] is not None else 8.0), reverse=True)
-        has_size_diff = len({all_cands[ci]["size_mm"] for ci in rem_pool}) > 1
-        for p, ci in zip(rem_det, rem_pool):
-            if len(det_group) == 1 and len(pool_indices) == 1:
-                reason = "顏色唯一"
-            elif has_size_diff:
-                reason = "外觀相似，依大小推估（請對照刻字）"
-            else:
-                reason = "外觀相似（請對照刻字）"
-            _assign(p, ci, reason)
-
-    # Pass 4: Any still-unmatched pill -> match unused candidate by shape & relative size, otherwise flag unknown
-    median_all_area = float(np.median([float(x.get("rel_area", 0.0)) for x in pills])) if pills else 0.0
-    for p in pills:
-        if p["matched_label"]:
-            continue
-        is_smaller = float(p.get("rel_area", 0.0)) <= median_all_area
-        chosen = None
-        for pool_in_slot in (True, False):
-            avail = [
-                ci for ci, c in enumerate(all_cands)
-                if ci not in used_cand_indices and c["in_current_slot"] == pool_in_slot
-            ]
-            if not avail:
+        row_ind, col_ind = linear_sum_assignment(cost)
+        for r_idx, c_idx in zip(row_ind.tolist(), col_ind.tolist()):
+            p = pills[r_idx]
+            pidx = int(p["index"])
+            if c_idx >= n_cands:
+                p["in_current_slot"] = False
+                p["slot_note_zh"] = "未在藥箱清單中（請勿誤服）"
+                p["match_reason"] = "查無對應藥品"
                 continue
-            avail.sort(
-                key=lambda ci: (
-                    1 if all_cands[ci]["shape"] == p.get("shape") else 0,
-                    -(all_cands[ci]["size_mm"] if all_cands[ci]["size_mm"] is not None else 9.0)
-                    if is_smaller
-                    else (all_cands[ci]["size_mm"] if all_cands[ci]["size_mm"] is not None else 9.0),
-                ),
-                reverse=True,
-            )
-            chosen = avail[0]
-            break
-        if chosen is not None:
-            _assign(p, chosen, "刪去法推估（請核對藥袋）")
+
+            assigned_cand_cols.add(c_idx)
+            c = all_cands[c_idx]
+            sim_val = sim_matrix.get((pidx, int(c["med_cand_idx"])))
+            if sim_val is not None:
+                p["dinov2_sim"] = round(float(sim_val), 3)
+
+            vr = vlm_results.get(pidx) or {}
+            vlm_hit = bool(vr.get("matched_candidate") == c["name"] and float(vr.get("confidence", 0.0)) >= 0.75)
+
+            p["matched_label"] = c["name"]
+            p["in_current_slot"] = c["in_current_slot"]
+            p["slot_note_zh"] = c["slot_note_zh"]
+            p["possible_names"] = [c["name"]]
+            p["ref_image_url"] = c.get("ref_image_url") or c.get("ref_crop_base64") or ""
+
+            same_color_med_count = len(color_med_names.get((p["color"], bool(c["slot_is_half"])), set()))
+            has_color_match = c["color"] == p["color"] and c["color"] not in ("", "unknown")
+            if vlm_hit:
+                p["match_reason"] = f"刻字核對相符（{vr.get('imprint', '')}）"
+            elif c["slot_is_half"] and has_color_match:
+                if sim_val is not None and sim_val >= 0.55 and same_color_med_count > 1:
+                    p["match_reason"] = "半顆＋外觀特徵相符"
+                else:
+                    p["match_reason"] = "半顆＋顏色相符"
+            elif c["slot_is_half"]:
+                p["match_reason"] = "半顆刪去法推估"
+            elif has_color_match and same_color_med_count == 1:
+                p["match_reason"] = "顏色唯一"
+            elif sim_val is not None and sim_val >= 0.55:
+                p["match_reason"] = "外觀特徵比對相符（建議複核刻字）"
+            elif has_color_match and c.get("size_mm") is not None:
+                p["match_reason"] = "外觀相似，依大小推估（請對照刻字）"
+            elif has_color_match:
+                p["match_reason"] = "依顏色比對"
+            else:
+                p["match_reason"] = "刪去法推估（請核對藥袋）"
+
+    # Collect unmatched in-slot piece expectations as missing_pills
+    missing_map: dict[tuple[Any, str], dict[str, Any]] = {}
+    for c_idx in range(len(slot_piece_cands)):
+        if c_idx in assigned_cand_cols:
+            continue
+        c = slot_piece_cands[c_idx]
+        key = (c.get("med_id"), c["name"])
+        if key not in missing_map:
+            missing_map[key] = {
+                "med_id": c.get("med_id"),
+                "name": c["name"],
+                "missing_count": 0,
+                "missing_whole": 0,
+                "missing_half": 0,
+                "color_zh": c["color_zh"],
+                "shape_zh": c["shape_zh"],
+                "imprint": c["imprint"],
+            }
+        missing_map[key]["missing_count"] += 1
+        if c["slot_is_half"]:
+            missing_map[key]["missing_half"] += 1
         else:
-            p["in_current_slot"] = False
-            p["slot_note_zh"] = "未在藥箱清單中（請勿誤服）"
-            p["match_reason"] = "查無對應藥品"
+            missing_map[key]["missing_whole"] += 1
+    missing_pills = list(missing_map.values())
 
     # Honest abstention when background is too cluttered or 0 pills detected
     if meta["cluttered_background"] and detected_count != expected_count:
@@ -1097,7 +1170,13 @@ def verify_pills_against_slot(
         diff = detected_count - expected_count
         diff_zh = f"多出 {diff} 顆" if diff > 0 else f"少了 {abs(diff)} 顆"
         extra_names = [p["matched_label"] for p in pills if p.get("in_current_slot") is False and p.get("matched_label")]
-        extra_hint = f"疑混入非本餐藥品：{'、'.join(extra_names)}。" if extra_names else ""
+        foreign_cnt = sum(1 for p in pills if p.get("in_current_slot") is False and not p.get("matched_label"))
+        extra_parts: list[str] = []
+        if extra_names:
+            extra_parts.append(f"疑混入非本餐藥品：{'、'.join(extra_names)}")
+        if foreign_cnt > 0:
+            extra_parts.append(f"偵測到 {foreign_cnt} 顆不在藥箱中的不明藥丸")
+        extra_hint = ("；".join(extra_parts) + "。") if extra_parts else ""
         verdict = "COUNT_MISMATCH"
         summary = f"顆數不符！本時段應吃 {expected_count} 顆，但畫面偵測到 {detected_count} 顆（{diff_zh}）。{extra_hint}請重新核對藥袋。"
         tts = f"注意！這個時段應該吃 {expected_count} 顆，但桌上拍到 {detected_count} 顆，{diff_zh}。{extra_hint}"
@@ -1136,6 +1215,7 @@ def verify_pills_against_slot(
                 "color_zh": p["color_zh"],
                 "shape": p["shape"],
                 "shape_zh": p["shape_zh"],
+                "major_axis_px": p.get("major_axis_px"),
                 "is_half_candidate": p["is_half_candidate"],
                 "matched_label": p["matched_label"],
                 "in_current_slot": p["in_current_slot"],
@@ -1150,6 +1230,7 @@ def verify_pills_against_slot(
             }
             for p in pills
         ],
+        "missing_pills": missing_pills,
         "lasa_pairs": lasa_pairs,
         "background_info": meta,
         "summary_zh": summary,

@@ -488,6 +488,198 @@ class TestPillVerifyOpenCV(unittest.TestCase):
         self.assertEqual(res["detected_whole_count"], 3)
         self.assertEqual(res["detected_half_count"], 1)
 
+    def test_stage1_brand_first_and_nhi_decode_and_variants(self) -> None:
+        from server.clinical.kb import _decode_taiwan_nhi_to_licenses, _split_tfda_variants
+        from tools.bootstrap_kb import _map_color, _map_shape
+
+        self.assertEqual(
+            _decode_taiwan_nhi_to_licenses("AC30759100"),
+            ["衛署藥製字第030759號", "衛部藥製字第030759號"],
+        )
+        self.assertEqual(
+            _decode_taiwan_nhi_to_licenses("BC21533100"),
+            ["衛署藥輸字第021533號", "衛部藥輸字第021533號"],
+        )
+        self.assertEqual(
+            _decode_taiwan_nhi_to_licenses("NC05124100"),
+            ["內衛藥製字第005124號", "內衛成製字第005124號"],
+        )
+        self.assertEqual(_decode_taiwan_nhi_to_licenses("BADCODE"), [])
+
+        self.assertEqual(
+            _split_tfda_variants("https://a.test/1;;;https://b.test/2", is_url=True),
+            ["https://a.test/1", "https://b.test/2"],
+        )
+        self.assertEqual(_split_tfda_variants("7.5;;;8.0"), ["7.5", "8.0"])
+
+        self.assertEqual(_map_color("淡紫色;;;白色"), "purple")
+        self.assertEqual(_map_color("透明"), "clear")
+        self.assertEqual(_map_color("米白色"), "beige")
+        self.assertEqual(_map_shape("菱形;;;圓形"), "diamond")
+        self.assertEqual(_map_shape("三角形"), "triangle")
+        self.assertEqual(_map_shape("正方形"), "square")
+        self.assertEqual(_map_shape("六角形"), "polygon")
+
+        tmp_dir = tempfile.TemporaryDirectory()
+        try:
+            db_p = Path(tmp_dir.name) / "drugs_t007.db"
+            ensure_kb_ready(db_p, SEED_KB_PATH)
+            wcon = sqlite3.connect(str(db_p))
+            try:
+                # Remove seeded nhi_drug_map entry for Panadol 037563 to test deterministic decoding fallback
+                wcon.execute("DELETE FROM nhi_drug_map WHERE nhi_code = 'AC37563100'")
+                # Insert a multi-variant ;;; appearance row
+                wcon.execute(
+                    "UPDATE drug_appearances SET size_text='16.0;;;16.5', image_url='https://example.test/p1.jpg;;;https://example.test/p2.jpg' WHERE license_no='衛署藥製字第037563號'"
+                )
+                # Add a competing brand-less generic PARACETAMOL record + a combo cold brand PANADOL EXTRA
+                wcon.execute(
+                    "INSERT INTO drugs VALUES ('衛署藥製字第099901號','泛型普拿疼','PARACETAMOL TABLETS 500MG','PARACETAMOL TABLETS 500MG','錠劑','指示藥','退燒','PARACETAMOL 500MG',0)"
+                )
+                ing_id = wcon.execute("SELECT id FROM ingredients WHERE name='ACETAMINOPHEN 500MG' OR name='PARACETAMOL' LIMIT 1").fetchone()
+                if ing_id:
+                    wcon.execute("INSERT INTO drug_ingredients VALUES ('衛署藥製字第099901號', ?)", (ing_id[0],))
+                wcon.execute(
+                    "INSERT INTO drug_appearances VALUES ('衛署藥製字第099901號','round','white','','','13.0','','','https://example.test/gen.jpg')"
+                )
+                wcon.execute(
+                    "INSERT INTO drugs VALUES ('衛署藥製字第099902號','普拿疼加強','PANADOL EXTRA 500MG','PANADOL EXTRA 500MG','錠劑','指示藥','退燒','PARACETAMOL 500MG;;CAFFEINE',0)"
+                )
+                caf_id = wcon.execute("INSERT INTO ingredients(name) VALUES ('CAFFEINE')").lastrowid
+                wcon.execute("INSERT INTO ingredient_base VALUES ('CAFFEINE','CAFFEINE')")
+                if ing_id:
+                    wcon.execute("INSERT INTO drug_ingredients VALUES ('衛署藥製字第099902號', ?)", (ing_id[0],))
+                wcon.execute("INSERT INTO drug_ingredients VALUES ('衛署藥製字第099902號', ?)", (caf_id,))
+                wcon.commit()
+            finally:
+                wcon.close()
+
+            rcon = open_kb_ro(db_p)
+            try:
+                nhi_res = lookup_drug(rcon, "ANYNAME", nhi_code="AC37563100")
+                self.assertTrue(nhi_res["appearance_locked"])
+                self.assertEqual(nhi_res["license_no"], "衛署藥製字第037563號")
+                self.assertIn("確定性解碼", nhi_res["match"]["how"])
+                self.assertEqual(nhi_res["appearance"]["size_text"], "16.0")
+                self.assertEqual(len(nhi_res["appearance"]["image_urls"]), 2)
+
+                # Brand-first lookup must pick single-ingredient PANADOL 037563, NOT generic 099901 or combo 099902
+                brand_res = lookup_drug(rcon, "@Panadol (prn)", unit="錠")
+                self.assertEqual(brand_res["ingredients"], ["PARACETAMOL"])
+                self.assertEqual(brand_res["license_no"], "衛署藥製字第037563號")
+                self.assertIn("品牌優先", brand_res["match"]["how"])
+
+                # Cancelled/missing brand falls back cleanly to BRAND_ALIASES ingredient
+                fb_res = lookup_drug(rcon, "TINTIN 500MG", unit="錠")
+                self.assertEqual(fb_res["ingredients"], ["PARACETAMOL"])
+            finally:
+                rcon.close()
+        finally:
+            tmp_dir.cleanup()
+
+    def test_stage1_multipiece_hungarian_missing_and_gray_canvas(self) -> None:
+        from server.vision.pill_embedder import extract_tfda_pill_views, normalize_pill_to_gray_canvas
+        from server.vision.pill_verify import _classify_color_lab
+
+        # Cool-white LED guard: b=123.5 stays white, pale blue b=119 becomes blue
+        self.assertEqual(_classify_color_lab((215.0, 127.0, 123.5)), "white")
+        self.assertEqual(_classify_color_lab((190.0, 122.0, 119.0)), "blue")
+
+        # Multi-piece same-drug slots (dose_per_time=2.0 -> 2 whole slots, dose_per_time=1.5 -> 1 whole + 1 half)
+        expected_2 = [
+            {"id": 1, "name": "METFORMIN", "dose_per_time": 2.0, "unit": "錠", "appearance": {"color": "white", "shape": "round", "size_text": "11.0mm"}},
+            {"id": 2, "name": "VOREN", "dose_per_time": 1.0, "unit": "錠", "appearance": {"color": "yellow", "shape": "round", "size_text": "7.6mm"}},
+        ]
+        img_ok = _make_pill_image([
+            (160, 240, 44, (235, 235, 235)),  # metformin #1
+            (320, 240, 44, (235, 235, 235)),  # metformin #2
+            (480, 240, 32, (50, 220, 235)),   # voren
+        ])
+        r_ok = verify_pills_against_slot(img_ok, expected_2)
+        self.assertEqual(r_ok["expected_count"], 3)
+        self.assertEqual(r_ok["detected_count"], 3)
+        self.assertEqual(r_ok["verdict"], "MATCH")
+        self.assertEqual(r_ok["missing_pills"], [])
+        self.assertEqual(sum(1 for p in r_ok["detected_pills"] if p["matched_label"] == "METFORMIN"), 2)
+        for p in r_ok["detected_pills"]:
+            self.assertGreater(p.get("major_axis_px") or 0, 0)
+
+        # Missing 1 pill from dose_per_time=2.0 -> reported accurately in missing_pills
+        img_miss = _make_pill_image([
+            (200, 240, 44, (235, 235, 235)),  # only 1 metformin
+            (440, 240, 32, (50, 220, 235)),   # voren
+        ])
+        r_miss = verify_pills_against_slot(img_miss, expected_2)
+        self.assertEqual(r_miss["verdict"], "COUNT_MISMATCH")
+        self.assertEqual(len(r_miss["missing_pills"]), 1)
+        self.assertEqual(r_miss["missing_pills"][0]["name"], "METFORMIN")
+        self.assertEqual(r_miss["missing_pills"][0]["missing_count"], 1)
+
+        # dose_per_time=1.5 -> 1 whole + 1 half slot
+        expected_15 = [
+            {"id": 3, "name": "HALF_MED", "dose_per_time": 1.5, "unit": "錠", "appearance": {"color": "white", "shape": "round", "size_text": "10.0mm"}},
+        ]
+        img_15 = _make_pill_image([
+            (220, 240, 42, (235, 235, 235)),
+            (420, 240, 22, (235, 235, 235)),
+        ])
+        r_15 = verify_pills_against_slot(img_15, expected_15)
+        self.assertEqual(r_15["expected_whole_count"], 1)
+        self.assertEqual(r_15["expected_half_count"], 1)
+        self.assertEqual(r_15["expected_count"], 2)
+        self.assertEqual(r_15["verdict"], "MATCH")
+
+        # Synthetic TFDA image with bottom ruler strip + 2 side-by-side pill views -> strips ruler, returns 2 gray canvases
+        tfda = np.full((300, 500, 3), 245, dtype=np.uint8)
+        cv2.circle(tfda, (140, 120), 55, (60, 190, 235), -1)  # front view
+        cv2.circle(tfda, (340, 120), 55, (50, 180, 225), -1)  # back view
+        cv2.rectangle(tfda, (20, 255), (480, 280), (40, 40, 40), -1)  # ruler strip
+        views = extract_tfda_pill_views(tfda, out_size=224)
+        self.assertEqual(len(views), 2)
+        for v in views:
+            self.assertEqual(v.shape, (224, 224, 3))
+            # Corner pixels must be uniform gray RGB(128,128,128)
+            self.assertTrue(np.all(v[0, 0] == 128))
+        g_norm = normalize_pill_to_gray_canvas(tfda[60:180, 80:200], out_size=224)
+        self.assertEqual(g_norm.shape, (224, 224, 3))
+        self.assertTrue(np.all(g_norm[0, 0] == 128))
+
+    def test_app_db_migration_and_appearance_candidates_persistence(self) -> None:
+        from server.db import get_app_db
+
+        tmp_dir = tempfile.TemporaryDirectory()
+        try:
+            legacy_app_db = Path(tmp_dir.name) / "legacy_app.db"
+            lcon = sqlite3.connect(str(legacy_app_db))
+            lcon.executescript(
+                """
+                CREATE TABLE users (device_id TEXT PRIMARY KEY, device_secret_hash TEXT NOT NULL, elder_name TEXT DEFAULT '',
+                    age INTEGER, gender TEXT DEFAULT '', allergies_json TEXT DEFAULT '[]', caregiver_name TEXT DEFAULT '',
+                    caregiver_phone TEXT DEFAULT '', pharmacist_phone TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                CREATE TABLE prescription_meds (id INTEGER PRIMARY KEY AUTOINCREMENT, prescription_id INTEGER NOT NULL,
+                    name TEXT NOT NULL, nhi_code TEXT, license_no TEXT, dosage_form TEXT DEFAULT '', strength_mg REAL,
+                    visual_hint TEXT DEFAULT '', dose_per_time REAL NOT NULL, unit TEXT, times_per_day INTEGER NOT NULL,
+                    days INTEGER NOT NULL, total REAL NOT NULL, timing TEXT DEFAULT 'PC', is_prn INTEGER DEFAULT 0,
+                    start_date TEXT NOT NULL, end_date TEXT NOT NULL, ingredients_json TEXT DEFAULT '[]',
+                    match_json TEXT DEFAULT '{}', appearance_json TEXT DEFAULT '{}', reference_pill_json TEXT,
+                    risk_summary_json TEXT DEFAULT '{}');
+                CREATE TABLE clinic_drug_memory (device_id TEXT NOT NULL, clinic_nhi_id TEXT NOT NULL,
+                    drug_key TEXT NOT NULL, license_no TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    PRIMARY KEY (device_id, clinic_nhi_id, drug_key));
+                """
+            )
+            lcon.commit()
+            lcon.close()
+
+            init_app_db(legacy_app_db)
+            with get_app_db(legacy_app_db) as con:
+                pm_cols = {r[1] for r in con.execute("PRAGMA table_info(prescription_meds)").fetchall()}
+                cm_cols = {r[1] for r in con.execute("PRAGMA table_info(clinic_drug_memory)").fetchall()}
+                self.assertIn("appearance_candidates_json", pm_cols)
+                self.assertIn("personal_embedding_json", cm_cols)
+        finally:
+            tmp_dir.cleanup()
+
 
 class TestFastApiV2Integration(unittest.TestCase):
     def setUp(self) -> None:

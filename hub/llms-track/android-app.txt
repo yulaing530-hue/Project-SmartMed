@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【Android 長輩端 App】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/android-app.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-25 12:34 +08:00 ｜ Git：frank @ 084eb35
+生成時間：2026-12-25 17:29 +08:00 ｜ Git：frank @ 4905e90
 負責範圍：高齡無障礙介面、v2 API 串接、安全用藥提醒與藥丸核對頁
 
 ## 1. 本軌道未完成任務（1 項｜已確認完成 0 項）

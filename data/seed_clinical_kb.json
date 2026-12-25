@@ -15,16 +15,16 @@
       "appearance": { "shape": "oval", "color": "white", "score_mark": "無", "size_text": "16mm", "imprint_1": "PANADOL", "imprint_2": "", "image_url": "" }
     },
     {
-      "license_no": "衛署藥製字第024568號",
-      "nhi_code": "AC24568100",
+      "license_no": "衛署藥製字第020333號",
+      "nhi_code": "AC20333100",
       "name_zh": "永信 非炎腸溶錠 25 毫克",
-      "name_en": "VOREN ENTERIC FILM COATED TABLETS 25MG",
+      "name_en": "VOREN ENTERIC COATED TABLETS (DICLOFENAC) \"YUNG SHIN\"",
       "dosage_form": "腸溶錠",
       "category": "處方藥",
       "indication": "消炎、鎮痛",
       "ingredients_raw": "DICLOFENAC SODIUM 25MG",
       "strength_mg": 25,
-      "appearance": { "shape": "round", "color": "yellow", "score_mark": "無", "size_text": "7.1mm", "imprint_1": "YSP", "imprint_2": "25", "image_url": "" }
+      "appearance": { "shape": "round", "color": "yellow", "score_mark": "無", "size_text": "7.6mm", "imprint_1": "", "imprint_2": "", "image_url": "" }
     },
     {
       "license_no": "衛署藥製字第024569號",

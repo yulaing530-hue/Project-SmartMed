@@ -1,11 +1,11 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2026-12-25 12:34 +08:00
-Git：frank @ 084eb35 (feat(app): integrate Stitch elder-friendly UI, DrugDetail, SettingsFamily, and global font/contrast BaseActivity)
+生成時間：2026-12-25 17:29 +08:00
+Git：frank @ 4905e90 (feat(app): refine elderly-friendly UI icons, colors, and layouts)
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-目前階段：Phase 1 核心完成 · 準備啟動 Pill-Graph 2.0 Stage 1
+目前階段：Pill-Graph 2.0 Stage 1 完成（待人工驗收）· 準備啟動 Stage 2（RTX 4070）
 
 ## 1. 核心數據快照
 - API 端點數：26
@@ -13,8 +13,8 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - TFDA 藥證：66,610；外觀紀錄：6,558
 - DDI 規則：63,144（Tier 1 中文精選 33；Tier 2 DDInter 2.0 63,111）
 - YOLO11s ONNX mAP50：93.2%
-- 單元測試數：30
-- 已人工確認任務：0/14 (0%) · 5 項待人工確認
+- 單元測試數：33
+- 已人工確認任務：0/14 (0%) · 9 項待人工確認
 
 ## 2. 團隊必守 AI 規則與禁區
 - 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
@@ -34,17 +34,17 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - **ADR-05｜server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。（原因：避免組員誤認現有原型為最終設計而綁死 UI 結構。）
 
 ## 5. 檔案重疊碰撞警告
+- [HIGH] `server/clinical/kb.py` → T-001(Frank)、T-006(Frank)、T-007(Frank)
+- [HIGH] `server/db.py` → T-002(Frank / 組員 B)、T-007(Frank)
+- [HIGH] `server/vision/pill_detector_onnx.py` → T-004(Frank)、T-009(Frank)
+- [HIGH] `server/vision/pill_embedder.py` → T-004(Frank)、T-009(Frank)
+- [HIGH] `server/vision/pill_verify.py` → T-004(Frank)、T-008(Frank)、T-011(待認領)
+- [HIGH] `tools/bootstrap_kb.py` → T-001(Frank)、T-007(Frank)
 - [MEDIUM] `notebooks/SmartMed_YOLO11_Pill_Train.ipynb` → T-003(Frank)、T-010(待認領)
-- [MEDIUM] `server/clinical/kb.py` → T-001(Frank)、T-006(待認領)、T-007(待認領)
-- [MEDIUM] `server/db.py` → T-002(Frank / 組員 B)、T-007(待認領)
-- [MEDIUM] `server/vision/pill_detector_onnx.py` → T-004(Frank)、T-009(待認領)
-- [MEDIUM] `server/vision/pill_embedder.py` → T-004(Frank)、T-009(待認領)
-- [MEDIUM] `server/vision/pill_verify.py` → T-004(Frank)、T-008(待認領)、T-011(待認領)
-- [MEDIUM] `tools/bootstrap_kb.py` → T-001(Frank)、T-007(待認領)
 
 ## 6. 分工軌道與目前待辦任務
 
-### 待人工確認（5）
+### 待人工確認（9）
 - [T-001] (P0 / 後端 API 與資料庫 / 負責：Frank) 建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫
   - 相關檔案：data/drugs.db, tools/bootstrap_kb.py, server/clinical/kb.py
   - 驗收：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料
@@ -60,6 +60,18 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [T-005] (P1 / 家屬 Web 與臨床規則 / 負責：Frank) 建立雲端團隊協作與 AI 同步中樞（Team & AI Sync Hub）
   - 相關檔案：hub/index.html, hub/team-progress.json, tools/sync_hub.py, AGENTS.md
   - 驗收：支援 GitHub Pages 自動部署、分角色 AI 開工 Prompt、llms.txt / llms-full.txt 同步與互動架構圖
+- [T-006] (P0 / 後端 API 與資料庫 / 負責：Frank) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）
+  - 相關檔案：server/clinical/kb.py
+  - 驗收：查詢 Scanol(500mg)、SUFOLIN、Voren 25 mg 均優先命中對應品牌 TFDA 藥證，不被學名蓋過
+- [T-007] (P0 / 後端 API 與資料庫 / 負責：Frank) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分
+  - 相關檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
+  - 驗收：10 碼健保碼 [A/B/N]+5 碼直接涵蓋 19,675+ 活躍藥證；prescription_meds 保存 appearance_candidates_json
+- [T-008] (P0 / AI 與辨識核心 / 負責：Frank) 修正多顆同藥 slot 與加入匈牙利最佳指派
+  - 相關檔案：server/vision/pill_verify.py, server/requirements.txt
+  - 驗收：dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot
+- [T-009] (P1 / AI 與辨識核心 / 負責：Frank) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）
+  - 相關檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
+  - 驗收：自動裁除 TFDA 尺規、拆分正反面雙視角，以長軸比例取代 sqrt(area)
 
 ### 進行中（2）
 - [T-012] (P1 / 家屬 Web 與臨床規則 / 負責：組員 D) 正式改版家屬 Web 戰情室（汰換測試原型）
@@ -69,19 +81,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
   - 相關檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
   - 驗收：保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知
 
-### 待開始（7）
-- [T-006] (P0 / 後端 API 與資料庫 / 負責：待認領) 修復 kb.py 品牌查詢污染（兩階段精確品牌優先）
-  - 相關檔案：server/clinical/kb.py
-  - 驗收：查詢 Scanol(500mg)、SUFOLIN、Voren 25 mg 均優先命中對應品牌 TFDA 藥證，不被學名蓋過
-- [T-007] (P0 / 後端 API 與資料庫 / 負責：待認領) 實作台灣 10 碼健保碼確定性解碼與 ;;; 多變體拆分
-  - 相關檔案：server/clinical/kb.py, tools/bootstrap_kb.py, server/db.py
-  - 驗收：10 碼健保碼 [A/B/N]+5 碼直接涵蓋 19,675+ 活躍藥證；prescription_meds 保存 appearance_candidates_json
-- [T-008] (P0 / AI 與辨識核心 / 負責：待認領) 修正多顆同藥 slot 與加入匈牙利最佳指派
-  - 相關檔案：server/vision/pill_verify.py, server/requirements.txt
-  - 驗收：dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot
-- [T-009] (P1 / AI 與辨識核心 / 負責：待認領) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）
-  - 相關檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
-  - 驗收：自動裁除 TFDA 尺規、拆分正反面雙視角，以長軸比例取代 sqrt(area)
+### 待開始（3）
 - [T-010] (P1 / AI 與辨識核心 / 負責：待認領) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）
   - 相關檔案：notebooks/SmartMed_YOLO11_Pill_Train.ipynb, models/
   - 驗收：改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規
