@@ -859,14 +859,12 @@ def lookup_drug(
         if non_sr:
             pool = non_sr
     if target_mg is not None:
-        mg_hits = [
-            r
-            for r in pool
-            if (lm := (extract_strength_mg(r["name_en_norm"]) or extract_strength_mg(r["ingredients_raw"]))) is not None
-            and abs(lm - target_mg) < 0.05
-        ]
-        if mg_hits:
-            pool = mg_hits
+        # Licenses without a stated strength stay as candidates: dropping them could lock onto the wrong product
+        def _pool_mg(r: sqlite3.Row) -> float | None:
+            return extract_strength_mg(r["name_en_norm"]) or extract_strength_mg(r["ingredients_raw"])
+
+        if any((lm := _pool_mg(r)) is not None and abs(lm - target_mg) < 0.05 for r in pool):
+            pool = [r for r in pool if (lm := _pool_mg(r)) is None or abs(lm - target_mg) < 0.05]
 
     # Prioritize candidates with real TFDA images, then valid appearance metadata, then match score
     cand_with_app: list[tuple[tuple[int, int, float], dict[str, Any]]] = []

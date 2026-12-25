@@ -125,9 +125,12 @@ def download_and_swap_tfda(db_path: Path = DRUGS_DB_PATH, seed_path: Path = SEED
         con.executescript(_SCHEMA_SQL)
         # First seed curated core entries so every core rule ingredient & alias is guaranteed present
         seed_clinical_tables(con, seed_path=seed_path, force_drugs=True)
+        # Seed drugs are demo rows whose license numbers may belong to other real products.
+        # Drop them before the official import; ingredients/ingredient_base stay for the clinical rules.
+        for table in ("drug_ingredients", "nhi_drug_map", "drug_appearances", "drugs"):
+            con.execute(f"DELETE FROM {table}")
 
         now_iso = taipei_now_iso()
-        active_cnt = 0
         for r in rows_36:
             lic = (r.get("許可證字號") or "").strip()
             if not lic:
@@ -152,8 +155,6 @@ def download_and_swap_tfda(db_path: Path = DRUGS_DB_PATH, seed_path: Path = SEED
                     is_cancelled,
                 ),
             )
-            if not is_cancelled:
-                active_cnt += 1
             for ing in split_ingredients(raw_ing):
                 ing_id = _upsert_ingredient(con, ing, ing)
                 con.execute(
@@ -161,8 +162,8 @@ def download_and_swap_tfda(db_path: Path = DRUGS_DB_PATH, seed_path: Path = SEED
                     (lic, ing_id),
                 )
 
-        # Clear synthetic empty-image seed appearances before importing live TFDA InfoId=42
-        con.execute("DELETE FROM drug_appearances")
+        # Count licenses, not CSV rows: the TFDA file repeats some licenses on several rows
+        active_cnt = con.execute("SELECT COUNT(*) FROM drugs WHERE is_cancelled = 0").fetchone()[0]
         app_cnt = 0
         for r in rows_42:
             lic = (r.get("許可證字號") or "").strip()
@@ -208,7 +209,7 @@ def download_and_swap_tfda(db_path: Path = DRUGS_DB_PATH, seed_path: Path = SEED
         staging_path.unlink(missing_ok=True)
         raise RuntimeError(f"TFDA 暫存庫驗證失敗，中止置換：{report}")
     os.replace(staging_path, db_path)
-    print(f"完成！活躍藥證 {report['drugs_count']} 筆、外觀 {report['appearances_count']} 筆、0 孤兒規則。")
+    print(f"完成！藥證 {report['drugs_count']} 筆（有效 {active_cnt} 筆）、外觀 {report['appearances_count']} 筆、0 孤兒規則。")
 
 
 def _fetch_single_ddinter(code: str, timeout: int = 120) -> tuple[str, bytes, list[dict[str, str]]]:
