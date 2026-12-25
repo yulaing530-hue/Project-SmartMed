@@ -205,13 +205,13 @@ public class SettingsFamilyActivity extends BaseActivity {
         apiClient.testConnection(etServerUrl.getText().toString(), new SmartMedApiClient.SimpleCallback() {
             @Override
             public void onSuccess(String message) {
-                tvConnectionStatus.setText("✅ " + message);
+                tvConnectionStatus.setText("連線成功：" + message);
                 tvConnectionStatus.setTextColor(getColor(R.color.success_green));
             }
 
             @Override
             public void onError(String error) {
-                tvConnectionStatus.setText("❌ " + error);
+                tvConnectionStatus.setText("連線失敗：" + error);
                 tvConnectionStatus.setTextColor(getColor(R.color.danger_red));
             }
         });

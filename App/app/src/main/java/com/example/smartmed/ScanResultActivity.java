@@ -140,7 +140,7 @@ public class ScanResultActivity extends BaseActivity {
     private void bindBanners() {
         if (!TextUtils.isEmpty(warningText) && !"null".equalsIgnoreCase(warningText)) {
             tvWarningBanner.setVisibility(View.VISIBLE);
-            tvWarningBanner.setText("⚠️ 辨識可能有誤，請對照紙本藥單確認：\n" + warningText);
+            tvWarningBanner.setText("辨識可能有誤，請對照紙本藥單確認：\n" + warningText);
         } else {
             tvWarningBanner.setVisibility(View.GONE);
         }
@@ -151,7 +151,7 @@ public class ScanResultActivity extends BaseActivity {
                 DuplicateAlert dup = duplicatesList.get(i);
                 if (i > 0) sb.append("\n");
                 String medsJoined = dup.meds != null ? String.join("、", dup.meds) : "";
-                sb.append("⚠️ 可能含有重複成分：")
+                sb.append("可能含有重複成分：")
                         .append(dup.ingredient)
                         .append("（").append(medsJoined).append("），請詢問醫師或藥師。");
             }
@@ -173,7 +173,7 @@ public class ScanResultActivity extends BaseActivity {
                     if (dupText.length() > 0) {
                         dupText.append("\n");
                     }
-                    dupText.append("⚠️ 可能含有重複成分：")
+                    dupText.append("可能含有重複成分：")
                             .append(dup.ingredient)
                             .append("（").append(String.join("、", dup.meds)).append("）");
                 }

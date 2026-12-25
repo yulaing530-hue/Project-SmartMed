@@ -7,6 +7,104 @@
     android:orientation="vertical"
     android:background="@color/bg_surface">
 
+    <!-- 日曆頁頭：朱紅底 + 超大日期 + 朗讀 / 設定 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@color/almanac_vermilion"
+        android:paddingStart="20dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="16dp">
+
+        <TextView
+            android:id="@+id/tv_almanac_day"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="20"
+            android:textSize="44sp"
+            android:textStyle="bold"
+            android:fontFamily="monospace"
+            android:textColor="@color/white"
+            android:includeFontPadding="false"
+            android:layout_marginEnd="12dp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginEnd="8dp">
+
+            <TextView
+                android:id="@+id/tv_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="智慧用藥小幫手"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="@color/white" />
+
+            <TextView
+                android:id="@+id/tv_elder_greeting"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="大字體安心用藥助手"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:textColor="@color/almanac_vermilion_tint"
+                android:layout_marginTop="2dp" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_home_speak"
+            android:layout_width="wrap_content"
+            android:layout_height="52dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingHorizontal="12dp"
+            android:text="朗讀"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:textColor="@color/almanac_vermilion"
+            app:icon="@drawable/ic_almanac_speak"
+            app:iconTint="@color/almanac_vermilion"
+            app:iconSize="22dp"
+            app:iconPadding="6dp"
+            app:backgroundTint="@color/bg_surface"
+            app:cornerRadius="10dp"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/almanac_vermilion_deep"
+            android:layout_marginEnd="8dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_settings"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="52dp"
+            android:padding="0dp"
+            android:text=""
+            android:contentDescription="設定"
+            app:icon="@drawable/ic_almanac_settings"
+            app:iconTint="@color/almanac_vermilion"
+            app:iconSize="24dp"
+            app:iconPadding="0dp"
+            app:iconGravity="textStart"
+            app:backgroundTint="@color/bg_surface"
+            app:cornerRadius="10dp"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/almanac_vermilion_deep" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:background="@color/almanac_vermilion_deep" />
+
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -17,190 +115,178 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="18dp">
+            android:paddingHorizontal="20dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="20dp">
 
-            <!-- 頂部列：高對比圓角卡片 + 朗讀 + 設定按鈕 -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                app:cardBackgroundColor="@color/card_white"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="2dp"
-                app:strokeColor="@color/card_stroke">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:padding="16dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical"
-                        android:layout_marginEnd="10dp">
-
-                        <TextView
-                            android:id="@+id/tv_title"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="智慧用藥小幫手"
-                            android:textSize="26sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_primary" />
-
-                        <TextView
-                            android:id="@+id/tv_elder_greeting"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="大字體安心用藥助手"
-                            android:textSize="18sp"
-                            android:textColor="@color/text_secondary"
-                            android:layout_marginTop="4dp" />
-                    </LinearLayout>
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_home_speak"
-                        android:layout_width="wrap_content"
-                        android:layout_height="52dp"
-                        android:text="🔊 朗讀"
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/primary_teal"
-                        app:backgroundTint="@color/primary_teal_light"
-                        app:cornerRadius="12dp"
-                        app:strokeWidth="1.5dp"
-                        app:strokeColor="@color/primary_teal"
-                        android:layout_marginEnd="8dp"
-                        android:paddingHorizontal="12dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_settings"
-                        android:layout_width="wrap_content"
-                        android:layout_height="52dp"
-                        android:text="⚙️"
-                        android:textSize="18sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/primary_teal"
-                        app:backgroundTint="@color/primary_teal_light"
-                        app:cornerRadius="12dp"
-                        app:strokeWidth="1.5dp"
-                        app:strokeColor="@color/primary_teal"
-                        android:minWidth="52dp"
-                        android:paddingHorizontal="12dp" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- 狀態一：今日用藥儀表板 + 三大功能按鈕 -->
+            <!-- 狀態一：今日用藥 -->
             <LinearLayout
                 android:id="@+id/layout_home_buttons"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <!-- Stitch 今日用藥 Hero 卡片 -->
+                <!-- 快捷入口：掃描新藥袋 / 拍藥丸核對 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="16dp">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_scan_prescription"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="60dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="掃描新藥袋"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        app:icon="@drawable/ic_almanac_scan"
+                        app:iconTint="@color/text_primary"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:backgroundTint="@color/card_white"
+                        app:cornerRadius="10dp"
+                        app:strokeWidth="2dp"
+                        app:strokeColor="@color/card_stroke"
+                        android:layout_marginEnd="12dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_check_pills"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="60dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="拍藥丸核對"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        app:icon="@drawable/ic_almanac_pill"
+                        app:iconTint="@color/text_primary"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        app:backgroundTint="@color/card_white"
+                        app:cornerRadius="10dp"
+                        app:strokeWidth="2dp"
+                        app:strokeColor="@color/card_stroke" />
+                </LinearLayout>
+
+                <!-- 日曆式墨線分隔標題 -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="3dp"
+                    android:background="@color/card_stroke" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingVertical="10dp">
+
+                    <TextView
+                        android:id="@+id/tv_today_date"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="今日用藥｜12月20日 星期日"
+                        android:textSize="21sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary" />
+
+                    <TextView
+                        android:id="@+id/tv_today_progress"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="今日進度：尚未建立排程"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/warn_orange"
+                        android:background="@drawable/bg_banner_warn"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="4dp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="2dp"
+                    android:background="@color/card_stroke"
+                    android:layout_marginBottom="16dp" />
+
+                <!-- 本時段用藥卡 -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="18dp"
+                    android:layout_marginBottom="16dp"
                     app:cardBackgroundColor="@color/card_white"
                     app:cardCornerRadius="12dp"
                     app:cardElevation="0dp"
                     app:strokeWidth="2dp"
-                    app:strokeColor="@color/primary_teal">
+                    app:strokeColor="@color/card_stroke">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="18dp">
-
-                        <TextView
-                            android:id="@+id/tv_today_date"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="今日用藥｜12月3日"
-                            android:textSize="22sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/primary_teal"
-                            android:layout_marginBottom="6dp" />
-
-                        <TextView
-                            android:id="@+id/tv_today_progress"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="今日進度：尚未建立排程"
-                            android:textSize="18sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_secondary"
-                            android:layout_marginBottom="10dp" />
+                        android:padding="16dp">
 
                         <TextView
                             android:id="@+id/tv_next_med_summary"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="請先點下方「掃描藥單」建立今日用藥提醒。"
-                            android:textSize="19sp"
+                            android:text="請先點上方「掃描新藥袋」建立今日用藥提醒。"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
                             android:textColor="@color/text_primary"
-                            android:lineSpacingExtra="5dp"
-                            android:background="@drawable/bg_banner_teal"
-                            android:padding="14dp"
+                            android:lineSpacingExtra="6dp"
                             android:layout_marginBottom="14dp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_mark_taken"
                             android:layout_width="match_parent"
-                            android:layout_height="60dp"
-                            android:text="✓ 我已服藥"
-                            android:textSize="22sp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="60dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="蓋章標記已服藥"
+                            android:textSize="20sp"
                             android:textStyle="bold"
                             android:textColor="@color/white"
+                            app:icon="@drawable/ic_almanac_check"
+                            app:iconTint="@color/white"
+                            app:iconGravity="textStart"
+                            app:iconPadding="8dp"
                             app:backgroundTint="@color/success_green"
-                            app:cornerRadius="12dp" />
+                            app:cornerRadius="10dp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_scan_prescription"
-                    android:layout_width="match_parent"
-                    android:layout_height="100dp"
-                    android:text="📷  掃描藥單\n拍照或從相簿選擇處方箋"
-                    android:textSize="23sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/white"
-                    app:backgroundTint="@color/primary_teal"
-                    app:cornerRadius="12dp"
-                    android:lineSpacingExtra="4dp"
-                    android:layout_marginBottom="14dp" />
-
-                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_history"
                     android:layout_width="match_parent"
-                    android:layout_height="96dp"
-                    android:text="💊  我的用藥紀錄\n查看已確認的藥單與提醒時間"
-                    android:textSize="22sp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="56dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="我的用藥紀錄與藥箱"
+                    android:textSize="18sp"
                     android:textStyle="bold"
-                    android:textColor="@color/white"
-                    app:backgroundTint="@color/success_green"
-                    app:cornerRadius="12dp"
-                    android:lineSpacingExtra="4dp"
-                    android:layout_marginBottom="14dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_check_pills"
-                    android:layout_width="match_parent"
-                    android:layout_height="96dp"
-                    android:text="🔍  吃藥前檢查\n拍下藥丸核對（預留功能）"
-                    android:textSize="22sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/white"
-                    app:backgroundTint="@color/warn_orange"
-                    app:cornerRadius="12dp"
-                    android:lineSpacingExtra="4dp" />
+                    android:textColor="@color/text_primary"
+                    app:icon="@drawable/ic_almanac_box"
+                    app:iconTint="@color/text_primary"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:backgroundTint="@color/card_white"
+                    app:cornerRadius="10dp"
+                    app:strokeWidth="2dp"
+                    app:strokeColor="@color/card_stroke" />
             </LinearLayout>
 
             <!-- 狀態二：照片預覽與品質把關 (預設隱藏) -->
@@ -209,14 +295,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:visibility="gone"
-                android:paddingTop="4dp">
+                android:visibility="gone">
 
                 <TextView
                     android:id="@+id/tv_blur_warning"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="⚠️ 這張照片可能有點模糊，建議重拍讓文字更清楚；若要直接試試也可以點送出。"
+                    android:text="照片可能有點模糊，建議重拍讓文字更清楚；若要直接試試也可以點送出。"
                     android:textSize="18sp"
                     android:textStyle="bold"
                     android:textColor="@color/warn_orange"
@@ -233,7 +318,7 @@
                     app:cardCornerRadius="12dp"
                     app:cardElevation="0dp"
                     app:strokeWidth="2dp"
-                    app:strokeColor="@color/primary_teal">
+                    app:strokeColor="@color/card_stroke">
 
                     <ImageView
                         android:id="@+id/iv_preview"
@@ -242,7 +327,7 @@
                         android:scaleType="fitCenter"
                         android:contentDescription="藥單照片預覽"
                         android:padding="8dp"
-                        android:background="@color/bg_surface" />
+                        android:background="@color/surface_tint" />
                 </com.google.android.material.card.MaterialCardView>
 
                 <LinearLayout
@@ -259,7 +344,7 @@
                     <ProgressBar
                         android:layout_width="36dp"
                         android:layout_height="36dp"
-                        android:indeterminateTint="@color/primary_teal"
+                        android:indeterminateTint="@color/almanac_vermilion"
                         android:layout_marginEnd="12dp" />
 
                     <TextView
@@ -267,33 +352,49 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="正在辨識藥單中，請稍候..."
-                        android:textSize="20sp"
+                        android:textSize="19sp"
                         android:textStyle="bold"
-                        android:textColor="@color/primary_teal" />
+                        android:textColor="@color/text_primary" />
                 </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_confirm"
                     android:layout_width="match_parent"
-                    android:layout_height="72dp"
-                    android:text="✅ 確認送出辨識"
-                    android:textSize="24sp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="64dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="確認送出辨識"
+                    android:textSize="21sp"
                     android:textStyle="bold"
                     android:textColor="@color/white"
+                    app:icon="@drawable/ic_almanac_check"
+                    app:iconTint="@color/white"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
                     app:backgroundTint="@color/success_green"
-                    app:cornerRadius="12dp"
+                    app:cornerRadius="10dp"
                     android:layout_marginBottom="14dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_retake"
                     android:layout_width="match_parent"
-                    android:layout_height="64dp"
-                    android:text="🔄 重拍 / 重選照片"
-                    android:textSize="22sp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="56dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="重拍 / 重選照片"
+                    android:textSize="19sp"
                     android:textStyle="bold"
-                    android:textColor="@color/white"
-                    app:backgroundTint="@color/neutral_gray"
-                    app:cornerRadius="12dp" />
+                    android:textColor="@color/text_primary"
+                    app:icon="@drawable/ic_almanac_pill"
+                    app:iconTint="@color/text_primary"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:backgroundTint="@color/card_white"
+                    app:cornerRadius="10dp"
+                    app:strokeWidth="2dp"
+                    app:strokeColor="@color/card_stroke" />
             </LinearLayout>
 
             <!-- 底部免責聲明 -->
@@ -302,84 +403,102 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="本系統僅供輔助，用藥請以醫師或藥師指示為準。"
-                android:textSize="17sp"
-                android:textColor="@color/danger_red"
+                android:textSize="16sp"
                 android:textStyle="bold"
-                android:background="@drawable/bg_banner_danger"
+                android:textColor="@color/text_secondary"
                 android:gravity="center"
-                android:padding="12dp"
-                android:layout_marginTop="16dp" />
+                android:paddingVertical="12dp"
+                android:layout_marginTop="20dp" />
 
         </LinearLayout>
     </ScrollView>
 
-    <!-- Stitch 底部四分頁導覽列 -->
+    <!-- 底部四分頁導覽列 -->
     <View
         android:layout_width="match_parent"
-        android:layout_height="2dp"
-        android:background="@color/divider_gray" />
+        android:layout_height="3dp"
+        android:background="@color/card_stroke" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:background="@color/card_white"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="6dp">
+        android:background="@color/card_white">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_nav_home"
             android:layout_width="0dp"
-            android:layout_height="64dp"
+            android:layout_height="72dp"
             android:layout_weight="1"
-            android:text="🏠\n今日用藥"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingHorizontal="2dp"
+            android:text="今日用藥"
             android:textSize="14sp"
             android:textStyle="bold"
-            android:textColor="@color/white"
-            app:backgroundTint="@color/primary_teal"
-            app:cornerRadius="10dp"
-            android:paddingHorizontal="4dp"
-            android:layout_marginEnd="4dp" />
+            android:textColor="@color/almanac_vermilion"
+            app:icon="@drawable/ic_almanac_home"
+            app:iconTint="@color/almanac_vermilion"
+            app:iconGravity="top"
+            app:iconPadding="2dp"
+            app:backgroundTint="@color/almanac_vermilion_tint"
+            app:cornerRadius="0dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_nav_scan"
             android:layout_width="0dp"
-            android:layout_height="64dp"
+            android:layout_height="72dp"
             android:layout_weight="1"
-            android:text="📷\n掃藥袋"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingHorizontal="2dp"
+            android:text="掃描藥袋"
             android:textSize="14sp"
             android:textStyle="bold"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/text_secondary"
+            app:icon="@drawable/ic_almanac_scan"
+            app:iconTint="@color/text_secondary"
+            app:iconGravity="top"
+            app:iconPadding="2dp"
             app:backgroundTint="@color/card_white"
-            app:cornerRadius="10dp"
-            android:paddingHorizontal="4dp"
-            android:layout_marginEnd="4dp" />
+            app:cornerRadius="0dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_nav_meds"
             android:layout_width="0dp"
-            android:layout_height="64dp"
+            android:layout_height="72dp"
             android:layout_weight="1"
-            android:text="💊\n我的藥箱"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingHorizontal="2dp"
+            android:text="我的藥箱"
             android:textSize="14sp"
             android:textStyle="bold"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/text_secondary"
+            app:icon="@drawable/ic_almanac_box"
+            app:iconTint="@color/text_secondary"
+            app:iconGravity="top"
+            app:iconPadding="2dp"
             app:backgroundTint="@color/card_white"
-            app:cornerRadius="10dp"
-            android:paddingHorizontal="4dp"
-            android:layout_marginEnd="4dp" />
+            app:cornerRadius="0dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_nav_settings"
             android:layout_width="0dp"
-            android:layout_height="64dp"
+            android:layout_height="72dp"
             android:layout_weight="1"
-            android:text="⚙️\n設定家人"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:paddingHorizontal="2dp"
+            android:text="設定家人"
             android:textSize="14sp"
             android:textStyle="bold"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/text_secondary"
+            app:icon="@drawable/ic_almanac_settings"
+            app:iconTint="@color/text_secondary"
+            app:iconGravity="top"
+            app:iconPadding="2dp"
             app:backgroundTint="@color/card_white"
-            app:cornerRadius="10dp"
-            android:paddingHorizontal="4dp" />
+            app:cornerRadius="0dp" />
     </LinearLayout>
 </LinearLayout>

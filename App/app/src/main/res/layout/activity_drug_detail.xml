@@ -19,20 +19,22 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_detail_back"
             android:layout_width="wrap_content"
-            android:layout_height="56dp"
-            android:text="← 返回"
-            android:textSize="18sp"
+            android:layout_height="52dp"
+            android:text="返回"
+            android:textSize="17sp"
             android:textStyle="bold"
-            android:textColor="@color/primary_teal"
-            app:backgroundTint="@color/white"
-            app:cornerRadius="12dp" />
+            android:textColor="@color/almanac_vermilion"
+            app:backgroundTint="@color/bg_surface"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/almanac_vermilion_deep"
+            app:cornerRadius="10dp" />
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="藥品詳情"
-            android:textSize="24sp"
+            android:textSize="22sp"
             android:textStyle="bold"
             android:textColor="@color/white"
             android:gravity="center" />
@@ -40,14 +42,25 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_detail_speak"
             android:layout_width="wrap_content"
-            android:layout_height="56dp"
-            android:text="🔊 語音說明"
-            android:textSize="18sp"
+            android:layout_height="52dp"
+            android:text="語音說明"
+            android:textSize="17sp"
             android:textStyle="bold"
-            android:textColor="@color/primary_teal"
-            app:backgroundTint="@color/white"
-            app:cornerRadius="12dp" />
+            android:textColor="@color/almanac_vermilion"
+            app:icon="@drawable/ic_almanac_speak"
+            app:iconTint="@color/almanac_vermilion"
+            app:iconSize="20dp"
+            app:iconPadding="4dp"
+            app:backgroundTint="@color/bg_surface"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/almanac_vermilion_deep"
+            app:cornerRadius="10dp" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:background="@color/almanac_vermilion_deep" />
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
@@ -124,8 +137,8 @@
                     android:id="@+id/tv_detail_warning_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="⚠️ 重要用藥與交互作用提醒"
-                    android:textSize="22sp"
+                    android:text="重要用藥與交互作用提醒"
+                    android:textSize="21sp"
                     android:textStyle="bold"
                     android:textColor="@color/danger_red"
                     android:layout_marginBottom="10dp" />
@@ -144,12 +157,12 @@
                     android:id="@+id/btn_call_pharmacist"
                     android:layout_width="match_parent"
                     android:layout_height="58dp"
-                    android:text="📞 聯絡藥師諮詢"
-                    android:textSize="20sp"
+                    android:text="聯絡藥師諮詢"
+                    android:textSize="19sp"
                     android:textStyle="bold"
                     android:textColor="@color/white"
                     app:backgroundTint="@color/danger_red"
-                    app:cornerRadius="12dp" />
+                    app:cornerRadius="10dp" />
             </LinearLayout>
 
             <!-- 怎麼吃卡片 -->
@@ -172,7 +185,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="💊 怎麼吃"
+                        android:text="怎麼吃"
                         android:textSize="21sp"
                         android:textStyle="bold"
                         android:textColor="@color/primary_teal"
@@ -219,7 +232,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="📦 藥量與天數"
+                        android:text="藥量與天數"
                         android:textSize="21sp"
                         android:textStyle="bold"
                         android:textColor="@color/primary_teal"
@@ -254,7 +267,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🩺 安全提醒"
+                        android:text="安全提醒"
                         android:textSize="21sp"
                         android:textStyle="bold"
                         android:textColor="@color/primary_teal"

@@ -63,7 +63,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
     public void onBindViewHolder(@NonNull HistoryViewHolder holder, int position) {
         if (!reminderMode) {
             PrescriptionRecord rec = records.get(position);
-            String title = "📅 辨識紀錄 #" + rec.id + (rec.createdAt != null ? "（" + rec.createdAt.replace("T", " ") + "）" : "");
+            String title = "辨識紀錄 #" + rec.id + (rec.createdAt != null ? "（" + rec.createdAt.replace("T", " ") + "）" : "");
             holder.tvTitle.setText(title);
 
             StringBuilder body = new StringBuilder();

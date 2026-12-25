@@ -20,11 +20,16 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="我的用藥紀錄"
-            android:textSize="26sp"
+            android:textSize="24sp"
             android:textStyle="bold"
             android:textColor="@color/white"
             android:gravity="center" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:background="@color/almanac_vermilion_deep" />
 
     <!-- 兩大切換頁籤 -->
     <LinearLayout
@@ -39,10 +44,10 @@
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_weight="1"
-            android:text="☁️ 雲端紀錄"
-            android:textSize="19sp"
+            android:text="雲端紀錄"
+            android:textSize="18sp"
             android:textStyle="bold"
-            app:cornerRadius="12dp"
+            app:cornerRadius="10dp"
             android:layout_marginEnd="10dp" />
 
         <com.google.android.material.button.MaterialButton
@@ -50,10 +55,10 @@
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_weight="1"
-            android:text="⏰ 提醒預覽"
-            android:textSize="19sp"
+            android:text="提醒預覽"
+            android:textSize="18sp"
             android:textStyle="bold"
-            app:cornerRadius="12dp" />
+            app:cornerRadius="10dp" />
     </LinearLayout>
 
     <View
@@ -136,27 +141,27 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_history_back"
             android:layout_width="0dp"
-            android:layout_height="64dp"
+            android:layout_height="60dp"
             android:layout_weight="1"
-            android:text="← 返回"
-            android:textSize="20sp"
+            android:text="返回"
+            android:textSize="19sp"
             android:textStyle="bold"
             android:textColor="@color/white"
             app:backgroundTint="@color/neutral_gray"
-            app:cornerRadius="12dp"
+            app:cornerRadius="10dp"
             android:layout_marginEnd="10dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_history_refresh"
             android:layout_width="0dp"
-            android:layout_height="64dp"
+            android:layout_height="60dp"
             android:layout_weight="1"
-            android:text="🔄 重新整理"
-            android:textSize="20sp"
+            android:text="重新整理"
+            android:textSize="19sp"
             android:textStyle="bold"
             android:textColor="@color/white"
-            app:backgroundTint="@color/primary_teal"
-            app:cornerRadius="12dp" />
+            app:backgroundTint="@color/almanac_vermilion"
+            app:cornerRadius="10dp" />
     </LinearLayout>
 
 </LinearLayout>

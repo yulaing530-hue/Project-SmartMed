@@ -126,7 +126,7 @@ public class HistoryActivity extends BaseActivity {
                 if (!isReminderTab) {
                     adapter.showRecords(new ArrayList<>());
                     tvEmpty.setVisibility(View.VISIBLE);
-                    tvEmpty.setText("⚠️ " + error + "\n\n請確認伺服器已啟動，或回首頁點「⚙️ 設定」檢查網址。");
+                    tvEmpty.setText(error + "\n\n請確認伺服器已啟動，或回首頁點「設定」檢查網址。");
                 } else {
                     renderCurrentTab();
                 }

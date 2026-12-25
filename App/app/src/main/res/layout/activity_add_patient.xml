@@ -21,11 +21,16 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="新增病患資料"
-            android:textSize="26sp"
+            android:textSize="24sp"
             android:textStyle="bold"
             android:textColor="@color/white"
             android:gravity="center" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:background="@color/almanac_vermilion_deep" />
 
     <ScrollView
         android:layout_width="match_parent"

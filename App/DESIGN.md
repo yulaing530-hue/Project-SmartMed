@@ -1,24 +1,28 @@
-# SmartMed Elder-Friendly High Contrast (`智藥管家` Design System)
+# SmartMed 2.0 — 台灣日曆頁設計系統 (App/DESIGN.md)
 
-## 1. 目標族群與定位
-- **產品名稱**：Project-smartmed（智藥管家）
-- **核心族群**：台灣 65 歲以上長輩及協助照護的家人
-- **語系規範**：台灣繁體中文（Noto Sans TC）
+## Overview
 
-## 2. 色彩規範（WCAG AAA 高對比）
-- **主色（Primary / 醫療深青綠）**：`#0B5E57`（與白底對比度 > 7:1）
-- **確認/完成色（Secondary / 高對比綠）**：`#1B7A3D`（搭配「✓ 已服用」文字與圖示）
-- **警示/交互作用色（Tertiary / 高對比深紅）**：`#C81E1E`（搭配「⚠️ 注意警示」與 `#FEF2F2` 淺紅底）
-- **背景色（Neutral / 柔白防眩光）**：`#F8F9FA`、卡片底色 `#FFFFFF`
-- **主要文字**：`#111827`、卡片邊框 `1.5px–2px solid #D1D5DB`
+**智藥管家（SmartMed 2.0）** 原生 Android App 採用 **「台灣日曆頁（Taiwan Daily Almanac）」** 設計系統：以台灣長輩天天接觸的傳統大字撕頁日曆為骨架，搭配朱紅日曆頁頭、暖白紙底、墨黑實線框與安心綠「已服藥」印章，達到零學習門檻與 WCAG AAA 閱讀清晰度。
 
-## 3. 字體與觸控規範
-- **標題字級**：`26px – 32px`（Bold）
-- **內文字級**：`18px – 20px`（Regular / Medium）
-- **標籤字級**：`16px` 以上
-- **主要按鈕高度**：`56px – 64px`，元件間距 ≥ `16px` 防誤觸
-- **圓角規範**：`12px`（`ROUND_TWELVE`）
+## Color Tokens (`res/values/colors.xml`)
 
-## 4. 導覽與無障礙原則
-- **雙重提示原則**：不單靠顏色區分狀態，一律同時搭配圖示與明確文字（`已服用`、`待服用`、`注意警示`）。
-- **底部 4 項導覽列**：`今日用藥`、`掃藥袋`、`我的藥箱`、`設定與家人`（大圖示 + 16px 標籤）。
+| Role | Resource Name | Hex | Usage |
+| :--- | :--- | :--- | :--- |
+| Paper Ground | `bg_surface` | `#FAF6EE` | 護眼暖紙底色（高對比模式切換為 `#FFFFFF`） |
+| Surface | `card_white` | `#FFFFFF` | 藥品卡片、快捷按鈕、底部導覽列 |
+| Surface Tint | `surface_tint` | `#F3EDE0` | 次要資訊區塊與輸入提示底色 |
+| Ink Primary | `text_primary` / `card_stroke` | `#1A1A1A` | 主標題、藥名、實線邊框（高對比模式 `#000000`） |
+| Ink Muted | `text_secondary` / `neutral_gray` | `#453F37` | 副標與服藥時機說明 |
+| Almanac Vermilion | `almanac_vermilion` / `danger_red` | `#B8292F` | 日曆頁頭、顆數框線、L4 個人過敏紅燈阻擋 |
+| Vermilion Deep | `almanac_vermilion_deep` | `#7F1D1D` | 頁頭 `4dp` 底線、狀態列與高風險邊框 |
+| Seal Green | `success_green` | `#14633A` | 「蓋章標記已服藥」主按鈕、「已服藥」印章 |
+| Warning Amber | `warn_orange` / `warn_amber_bg` | `#92400E` / `#FEF3C7` | 辨識待確認、重複／交互作用警示 |
+| Caution Orange | `caution_orange` / `caution_bg` | `#9A3412` / `#FFEDD5` | 跨院重複用藥與劑量上限警示 |
+| Info Cobalt | `info_cobalt` / `info_cobalt_bg` | `#1E40AF` / `#DBEAFE` | 高齡跌倒與嗜睡提醒 |
+
+## Layout, Icons & Accessibility
+
+- **Zero Emoji**：全 App 移除 Emoji，統一使用 `2.2dp` 圓角描邊 Android Vector Drawables（`ic_almanac_*.xml`）。
+- **Full Ink Borders**：卡片採 `2dp` `#1A1A1A` 實線邊框，頁頭下方固定 `4dp` `#7F1D1D` 壓線，底部導覽列上方 `3dp` `#1A1A1A` 分隔線。
+- **Touch Targets & Anti-Misclick**：主要按鈕 `56dp`–`64dp`；刪除／覆寫等破壞性按鈕採低權重外框並以留白隔離。
+- **High-Contrast & Font Scaling**：`Theme.SmartMed.HighContrast` 提供純白底＋純黑字，`BaseActivity` 支援字體倍率切換且藥名／劑量不截斷。

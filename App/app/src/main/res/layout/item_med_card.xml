@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="14dp"
+    android:layout_marginBottom="16dp"
     app:cardBackgroundColor="@color/card_white"
     app:cardCornerRadius="12dp"
     app:cardElevation="0dp"
@@ -30,22 +30,29 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="AMOXICILLIN 500"
-                android:textSize="24sp"
+                android:textSize="22sp"
                 android:textStyle="bold"
                 android:textColor="@color/text_primary" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_speak_med"
                 android:layout_width="wrap_content"
-                android:layout_height="52dp"
-                android:text="🔊 念給我聽"
+                android:layout_height="48dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingHorizontal="10dp"
+                android:text="朗讀"
                 android:textSize="16sp"
                 android:textStyle="bold"
-                android:textColor="@color/primary_teal"
-                app:backgroundTint="@color/primary_teal_light"
-                app:cornerRadius="12dp"
-                app:strokeWidth="1.5dp"
-                app:strokeColor="@color/primary_teal"
+                android:textColor="@color/almanac_vermilion"
+                app:icon="@drawable/ic_almanac_speak"
+                app:iconTint="@color/almanac_vermilion"
+                app:iconSize="20dp"
+                app:iconPadding="4dp"
+                app:backgroundTint="@color/card_white"
+                app:cornerRadius="10dp"
+                app:strokeWidth="2dp"
+                app:strokeColor="@color/almanac_vermilion"
                 android:layout_marginStart="8dp" />
         </LinearLayout>
 
@@ -54,11 +61,11 @@
             android:id="@+id/tv_med_dosage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="每次 1 粒・一天 3 次・共 3 天（共 9 粒）"
-            android:textSize="20sp"
+            android:text="每次 1 顆・一天 3 次・共 3 天（共 9 顆）"
+            android:textSize="19sp"
             android:textStyle="bold"
-            android:textColor="@color/primary_teal"
-            android:layout_marginBottom="8dp" />
+            android:textColor="@color/text_primary"
+            android:layout_marginBottom="6dp" />
 
         <!-- 主成分資訊 -->
         <TextView
@@ -66,17 +73,18 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="主成分：AMOXICILLIN"
-            android:textSize="18sp"
+            android:textSize="17sp"
+            android:textStyle="bold"
             android:textColor="@color/text_secondary"
-            android:layout_marginBottom="8dp" />
+            android:layout_marginBottom="10dp" />
 
         <!-- 低信心 / 未比對到警示標籤 -->
         <TextView
             android:id="@+id/tv_low_confidence"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="⚠️ 成分不確定，請詢問藥師"
-            android:textSize="18sp"
+            android:text="辨識待確認：成分不確定，請詢問藥師"
+            android:textSize="17sp"
             android:textStyle="bold"
             android:textColor="@color/warn_orange"
             android:background="@drawable/bg_banner_warn"
@@ -84,15 +92,14 @@
             android:layout_marginBottom="10dp"
             android:visibility="gone" />
 
-        <!-- 預留給組員 D 的服用時機選擇 -->
+        <!-- 服用時機 -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="服用時機（供提醒使用）："
-            android:textSize="18sp"
+            android:text="服用時機"
+            android:textSize="17sp"
             android:textStyle="bold"
             android:textColor="@color/text_primary"
-            android:layout_marginTop="4dp"
             android:layout_marginBottom="4dp" />
 
         <com.google.android.material.chip.ChipGroup
@@ -108,7 +115,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="飯前"
-                android:textSize="17sp" />
+                android:textSize="17sp"
+                app:chipStrokeColor="@color/card_stroke"
+                app:chipStrokeWidth="2dp"
+                app:chipMinHeight="48dp" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chip_after_meal"
@@ -116,7 +126,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="飯後"
-                android:textSize="17sp" />
+                android:textSize="17sp"
+                app:chipStrokeColor="@color/card_stroke"
+                app:chipStrokeWidth="2dp"
+                app:chipMinHeight="48dp" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chip_bedtime"
@@ -124,7 +137,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="睡前"
-                android:textSize="17sp" />
+                android:textSize="17sp"
+                app:chipStrokeColor="@color/card_stroke"
+                app:chipStrokeWidth="2dp"
+                app:chipMinHeight="48dp" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chip_anytime"
@@ -132,7 +148,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="不限"
-                android:textSize="17sp" />
+                android:textSize="17sp"
+                app:chipStrokeColor="@color/card_stroke"
+                app:chipStrokeWidth="2dp"
+                app:chipMinHeight="48dp" />
         </com.google.android.material.chip.ChipGroup>
 
         <TextView
@@ -150,18 +169,21 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_detail_med"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:text="🔍 查看詳情與交互作用警示"
-            android:textSize="18sp"
+            android:layout_height="wrap_content"
+            android:minHeight="52dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="查看詳情與交互作用警示"
+            android:textSize="17sp"
             android:textStyle="bold"
-            android:textColor="@color/primary_teal"
-            app:backgroundTint="@color/primary_teal_light"
-            app:cornerRadius="12dp"
-            app:strokeWidth="1.5dp"
-            app:strokeColor="@color/primary_teal"
-            android:layout_marginBottom="10dp" />
+            android:textColor="@color/text_primary"
+            app:backgroundTint="@color/surface_tint"
+            app:cornerRadius="10dp"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/card_stroke"
+            android:layout_marginBottom="12dp" />
 
-        <!-- 修改 / 刪除大按鈕 -->
+        <!-- 修改（主）／刪除（低權重、以留白隔離防誤觸） -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -170,27 +192,35 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_edit_med"
                 android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_weight="1"
-                android:text="✏️ 修改"
-                android:textSize="19sp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.4"
+                android:minHeight="56dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="修改"
+                android:textSize="18sp"
                 android:textStyle="bold"
                 android:textColor="@color/white"
-                app:backgroundTint="@color/primary_teal"
-                app:cornerRadius="12dp"
-                android:layout_marginEnd="10dp" />
+                app:backgroundTint="@color/text_primary"
+                app:cornerRadius="10dp"
+                android:layout_marginEnd="24dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_delete_med"
                 android:layout_width="0dp"
-                android:layout_height="56dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="🗑️ 刪除"
-                android:textSize="19sp"
+                android:minHeight="56dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="刪除"
+                android:textSize="17sp"
                 android:textStyle="bold"
-                android:textColor="@color/white"
-                app:backgroundTint="@color/danger_red"
-                app:cornerRadius="12dp" />
+                android:textColor="@color/almanac_vermilion_deep"
+                app:backgroundTint="@color/card_white"
+                app:cornerRadius="10dp"
+                app:strokeWidth="2dp"
+                app:strokeColor="@color/almanac_vermilion_deep" />
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

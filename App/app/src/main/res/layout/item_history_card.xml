@@ -36,15 +36,19 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_history_speak"
                 android:layout_width="wrap_content"
-                android:layout_height="52dp"
-                android:text="🔊 朗讀"
-                android:textSize="17sp"
+                android:layout_height="48dp"
+                android:text="朗讀"
+                android:textSize="16sp"
                 android:textStyle="bold"
-                android:textColor="@color/primary_teal"
-                app:backgroundTint="@color/primary_teal_light"
-                app:cornerRadius="12dp"
-                app:strokeWidth="1.5dp"
-                app:strokeColor="@color/primary_teal" />
+                android:textColor="@color/almanac_vermilion"
+                app:icon="@drawable/ic_almanac_speak"
+                app:iconTint="@color/almanac_vermilion"
+                app:iconSize="20dp"
+                app:iconPadding="4dp"
+                app:backgroundTint="@color/card_white"
+                app:cornerRadius="10dp"
+                app:strokeWidth="2dp"
+                app:strokeColor="@color/almanac_vermilion" />
         </LinearLayout>
 
         <TextView

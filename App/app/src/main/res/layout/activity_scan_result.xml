@@ -19,20 +19,22 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_back"
             android:layout_width="wrap_content"
-            android:layout_height="56dp"
-            android:text="← 返回"
-            android:textSize="18sp"
+            android:layout_height="52dp"
+            android:text="返回"
+            android:textSize="17sp"
             android:textStyle="bold"
-            android:textColor="@color/primary_teal"
-            app:backgroundTint="@color/white"
-            app:cornerRadius="12dp" />
+            android:textColor="@color/almanac_vermilion"
+            app:backgroundTint="@color/bg_surface"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/almanac_vermilion_deep"
+            app:cornerRadius="10dp" />
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="辨識結果確認"
-            android:textSize="24sp"
+            android:textSize="22sp"
             android:textStyle="bold"
             android:textColor="@color/white"
             android:gravity="center" />
@@ -40,14 +42,25 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_speak_all"
             android:layout_width="wrap_content"
-            android:layout_height="56dp"
-            android:text="🔊 朗讀"
-            android:textSize="18sp"
+            android:layout_height="52dp"
+            android:text="朗讀"
+            android:textSize="17sp"
             android:textStyle="bold"
-            android:textColor="@color/primary_teal"
-            app:backgroundTint="@color/white"
-            app:cornerRadius="12dp" />
+            android:textColor="@color/almanac_vermilion"
+            app:icon="@drawable/ic_almanac_speak"
+            app:iconTint="@color/almanac_vermilion"
+            app:iconSize="20dp"
+            app:iconPadding="4dp"
+            app:backgroundTint="@color/bg_surface"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/almanac_vermilion_deep"
+            app:cornerRadius="10dp" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:background="@color/almanac_vermilion_deep" />
 
     <!-- 捲動主內容區 -->
     <androidx.core.widget.NestedScrollView
@@ -157,12 +170,16 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_save_prescription"
             android:layout_width="match_parent"
-            android:layout_height="72dp"
-            android:text="✅ 確認沒錯，儲存到用藥紀錄"
-            android:textSize="22sp"
+            android:layout_height="64dp"
+            android:text="確認沒錯，儲存到用藥紀錄"
+            android:textSize="20sp"
             android:textStyle="bold"
             android:textColor="@color/white"
+            app:icon="@drawable/ic_almanac_check"
+            app:iconTint="@color/white"
+            app:iconGravity="textStart"
+            app:iconPadding="8dp"
             app:backgroundTint="@color/success_green"
-            app:cornerRadius="12dp" />
+            app:cornerRadius="10dp" />
     </LinearLayout>
 </LinearLayout>

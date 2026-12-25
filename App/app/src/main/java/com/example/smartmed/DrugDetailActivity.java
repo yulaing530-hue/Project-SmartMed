@@ -63,11 +63,11 @@ public class DrugDetailActivity extends BaseActivity {
 
         tvName.setText(safeName);
         if (item.isLowConfidence()) {
-            tvBadge.setText("⚠️ 成分待確認・請核對藥袋");
+            tvBadge.setText("成分待確認・請核對藥袋");
             tvBadge.setBackgroundResource(R.drawable.bg_banner_warn);
             tvBadge.setTextColor(getColor(R.color.warn_orange));
         } else {
-            tvBadge.setText("✓ 已比對主成分");
+            tvBadge.setText("已比對主成分");
             tvBadge.setBackgroundResource(R.drawable.bg_banner_teal);
             tvBadge.setTextColor(getColor(R.color.primary_teal));
         }

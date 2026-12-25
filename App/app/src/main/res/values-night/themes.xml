@@ -1,7 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Keep high-contrast light theme for elderly readability (Stitch Design System). -->
+    <!-- Keep high-contrast Taiwan Daily Almanac light theme for elderly readability. -->
     <style name="Base.Theme.SmartMed" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">@color/primary_teal</item>
+        <item name="colorPrimary">@color/almanac_vermilion</item>
         <item name="colorOnPrimary">@color/white</item>
         <item name="colorSecondary">@color/success_green</item>
         <item name="colorOnSecondary">@color/white</item>
@@ -9,6 +9,6 @@
         <item name="colorSurface">@color/card_white</item>
         <item name="android:colorBackground">@color/bg_surface</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
-        <item name="android:statusBarColor">@color/primary_teal</item>
+        <item name="android:statusBarColor">@color/almanac_vermilion_deep</item>
     </style>
 </resources>

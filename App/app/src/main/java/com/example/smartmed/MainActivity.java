@@ -52,7 +52,7 @@ public class MainActivity extends BaseActivity {
     private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
     private int takenCountToday = 0;
 
-    private TextView tvTitle, tvElderGreeting, tvBlurWarning, tvUploadingStatus;
+    private TextView tvAlmanacDay, tvTitle, tvElderGreeting, tvBlurWarning, tvUploadingStatus;
     private TextView tvTodayDate, tvTodayProgress, tvNextMedSummary;
     private LinearLayout layoutHomeButtons, layoutPreview, layoutUploading;
     private ImageView ivPreview;
@@ -92,6 +92,7 @@ public class MainActivity extends BaseActivity {
         apiClient = new SmartMedApiClient();
         ttsHelper = new TtsHelper(this);
 
+        tvAlmanacDay = findViewById(R.id.tv_almanac_day);
         tvTitle = findViewById(R.id.tv_title);
         tvElderGreeting = findViewById(R.id.tv_elder_greeting);
         tvBlurWarning = findViewById(R.id.tv_blur_warning);
@@ -187,6 +188,9 @@ public class MainActivity extends BaseActivity {
     }
 
     private void refreshTodayCard() {
+        if (tvAlmanacDay != null) {
+            tvAlmanacDay.setText(new SimpleDateFormat("d", Locale.TAIWAN).format(new Date()));
+        }
         String dateLabel = new SimpleDateFormat("M月d日 EEEE", Locale.TAIWAN).format(new Date());
         tvTodayDate.setText("今日用藥｜" + dateLabel);
 
@@ -202,7 +206,7 @@ public class MainActivity extends BaseActivity {
         tvTodayProgress.setText("今日服藥進度：已完成 " + done + " / " + totalSlots + " 次");
 
         if (done >= totalSlots) {
-            tvNextMedSummary.setText("🎉 今日排程已全數服用完成，請記得多喝溫開水！");
+            tvNextMedSummary.setText("今日排程已全數服用完成，請記得多喝溫開水！");
         } else {
             ReminderSlot next = slots.get(done);
             tvNextMedSummary.setText("現在該吃｜" + next.timeHhmm + "（" + next.timing + "）\n"
@@ -247,7 +251,7 @@ public class MainActivity extends BaseActivity {
 
     private void showPhotoSourceChooser() {
         String title = currentMode == MODE_PILL_CHECK ? "吃藥前檢查：選擇照片來源" : "掃描藥單：選擇照片來源";
-        String[] options = {"📷  立即拍照", "🖼️  從手機相簿選取"};
+        String[] options = {"立即拍照", "從手機相簿選取"};
         new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setItems(options, (dialog, which) -> {
@@ -322,10 +326,10 @@ public class MainActivity extends BaseActivity {
 
                     if (currentMode == MODE_PILL_CHECK) {
                         tvTitle.setText("確認藥丸照片");
-                        btnConfirm.setText("✅ 檢查藥丸（預留）");
+                        btnConfirm.setText("檢查藥丸（預留）");
                     } else {
                         tvTitle.setText("請確認藥單是否清楚");
-                        btnConfirm.setText("✅ 確認送出辨識");
+                        btnConfirm.setText("確認送出辨識");
                     }
                 });
             } catch (Exception e) {
@@ -344,7 +348,7 @@ public class MainActivity extends BaseActivity {
         tvUploadingStatus.setText(statusText);
         btnConfirm.setEnabled(!loading);
         btnRetake.setEnabled(!loading);
-        btnConfirm.setText(loading ? "處理中，請稍候..." : "✅ 確認送出辨識");
+        btnConfirm.setText(loading ? "處理中，請稍候..." : "確認送出辨識");
     }
 
     private void startPrescriptionUpload(File uploadFile) {
@@ -366,7 +370,7 @@ public class MainActivity extends BaseActivity {
                 setPreviewLoadingState(false, "");
                 new AlertDialog.Builder(MainActivity.this)
                         .setTitle("辨識失敗")
-                        .setMessage(error + "\n\n提示：可點右上角「⚙️ 設定」檢查伺服器網址與測試連線。")
+                        .setMessage(error + "\n\n提示：可點右上角「設定」檢查伺服器網址與測試連線。")
                         .setPositiveButton("再試一次", null)
                         .setNegativeButton("回首頁", (d, w) -> {
                             cleanupTempFiles();
@@ -397,7 +401,7 @@ public class MainActivity extends BaseActivity {
         tvTitle.setText("智慧用藥小幫手");
         btnConfirm.setEnabled(true);
         btnRetake.setEnabled(true);
-        btnConfirm.setText("✅ 確認送出辨識");
+        btnConfirm.setText("確認送出辨識");
         ivPreview.setImageDrawable(null);
     }
 
