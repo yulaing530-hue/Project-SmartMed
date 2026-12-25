@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【後端 API 與資料庫】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/backend-data.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-25 18:59 +08:00 ｜ Git：frank @ 74dcf56
+生成時間：2026-12-25 22:14 +08:00 ｜ Git：frank @ c3c65c6
 負責範圍：FastAPI 26 支端點、雙 SQLite 資料庫、TFDA + DDInter 2.0 知識庫、SSE
 
 ## 1. 本軌道未完成任務（4 項｜已確認完成 0 項）
@@ -45,3 +45,4 @@
 - 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
 - 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
 - AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。
+- ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。

@@ -1058,6 +1058,74 @@ class TestFastApiV2Integration(unittest.TestCase):
             mem_rows = con.execute("SELECT drug_key FROM clinic_drug_memory WHERE clinic_nhi_id = '3531104947'").fetchall()
             self.assertGreaterEqual(len(mem_rows), 3)
 
+    def test_download_models_manifest_check_and_html_rejection(self) -> None:
+        import io
+        from unittest.mock import patch
+
+        from tools import download_models as dm
+
+        manifest = dm.get_manifest_payload(Path(self.tmp.name))
+        self.assertIn("drive.google.com/drive/folders/", manifest["gdrive_folder_url"])
+        self.assertEqual(len(manifest["files"]), 3)
+        for item in manifest["files"]:
+            self.assertEqual(len(item["sha256"]), 64)
+            self.assertTrue(item["gdrive_id"])
+
+        dest_dir = Path(self.tmp.name) / "models"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        # Missing file check
+        miss = dm.verify_local_models(["pill_detector_seg.onnx"], dest_dir)
+        self.assertFalse(miss["pill_detector_seg.onnx"]["ok"])
+        self.assertEqual(miss["pill_detector_seg.onnx"]["status"], "missing")
+
+        # Hash mismatch check
+        bad_file = dest_dir / "pill_detector_seg.onnx"
+        bad_file.write_bytes(b"corrupted")
+        mismatch = dm.verify_local_models(["pill_detector_seg.onnx"], dest_dir)
+        self.assertFalse(mismatch["pill_detector_seg.onnx"]["ok"])
+        self.assertEqual(mismatch["pill_detector_seg.onnx"]["status"], "sha256_mismatch")
+
+        # Matching hash check against synthetic spec
+        payload = b"SMARTMED_FAKE_ONNX_BYTES"
+        import hashlib
+
+        fake_sha = hashlib.sha256(payload).hexdigest()
+        fake_spec = {
+            "size": len(payload),
+            "sha256": fake_sha,
+            "gdrive_id": "FAKEID",
+            "role": "test",
+            "default": True,
+        }
+        with patch.dict(dm.MODEL_MANIFEST, {"fake.onnx": fake_spec}):
+            (dest_dir / "fake.onnx").write_bytes(payload)
+            ok_check = dm.verify_local_models(["fake.onnx"], dest_dir)
+            self.assertTrue(ok_check["fake.onnx"]["ok"])
+
+        # Reject Google Drive HTML login page without leaving corrupted file behind
+        class _FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.close()
+
+        dl_dir = Path(self.tmp.name) / "dl"
+        with patch.object(dm.urllib.request, "urlopen", side_effect=lambda *a, **kw: _FakeResp(b"<!DOCTYPE html><html>Sign in</html>")):
+            ok, msg = dm.download_single_file("fake.onnx", fake_spec, dl_dir)
+            self.assertFalse(ok)
+            self.assertIn("HTML", msg)
+            self.assertFalse((dl_dir / "fake.onnx").exists())
+            self.assertFalse((dl_dir / "fake.onnx.tmp").exists())
+
+        # Reject wrong SHA-256 payload cleanly
+        with patch.object(dm.urllib.request, "urlopen", side_effect=lambda *a, **kw: _FakeResp(b"WRONG_BINARY_DATA")):
+            ok2, msg2 = dm.download_single_file("fake.onnx", fake_spec, dl_dir)
+            self.assertFalse(ok2)
+            self.assertIn("SHA-256", msg2)
+            self.assertFalse((dl_dir / "fake.onnx").exists())
+            self.assertFalse((dl_dir / "fake.onnx.tmp").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,7 @@
 
 > 高齡者跨院用藥安全與雙端即時照護平台。目前階段：Pill-Graph 2.0 Stage 3 完成（待人工驗收）· 準備啟動 Stage 4。
 
-最後同步：2026-12-25 18:59 +08:00（分支 `frank` @ `74dcf56`）
+最後同步：2026-12-25 22:14 +08:00（分支 `frank` @ `c3c65c6`）
 
 ## 關鍵實測數據
 
@@ -11,8 +11,8 @@
 - TFDA 藥證：66,610 筆；外觀紀錄：6,558 筆
 - 雙層 DDI 規則：63,144 條（Tier 1 精選中文 33 + Tier 2 DDInter 2.0 63,111）
 - YOLO11s 偵測模型：mAP50 = 93.2%
-- 自動化測試：39 項
-- 已人工確認任務：0 / 14（0%）· 11 項待人工確認
+- 自動化測試：41 項
+- 已人工確認任務：0 / 14（0%）· 12 項待人工確認
 
 ## AI 同步必讀入口（全端與分軌道精簡版）
 
@@ -36,3 +36,4 @@
 - 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
 - 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
 - AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。
+- ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。

@@ -3,252 +3,627 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>智藥管家｜藥單辨識與用藥核對</title>
-  <link rel="stylesheet" href="/dashboard/styles.css" />
+  <title>智藥管家｜家屬照護總覽與用藥核對</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231D5B4C'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='%23FFFFFF' stroke-width='3.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
-        <rect x="2" y="2" width="24" height="24" rx="7" fill="#0B5E57" />
-        <path d="M14 7v14M7 14h14" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" />
-      </svg>
-      <div>
-        <h1>智藥管家</h1>
-      </div>
-    </div>
-
-    <nav class="view-tabs" aria-label="主要功能">
-      <button type="button" class="tab-btn is-active" data-view="lab" id="tab-lab">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M13 4h2a1 1 0 0 1 1 1v2M16 13v2a1 1 0 0 1-1 1h-2M7 16H5a1 1 0 0 1-1-1v-2M3 10h14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
-        藥單與藥丸核對
-      </button>
-      <button type="button" class="tab-btn" data-view="warroom" id="tab-warroom">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h3l2.2-5 3.6 10L14 10h3" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        家屬照護總覽
-      </button>
-    </nav>
-
-    <div class="status-cluster">
-      <span class="conn-pill" id="conn-pill">
-        <span class="conn-dot" aria-hidden="true"></span>
-        <span id="conn-text">尚未配對</span>
-      </span>
-    </div>
-  </header>
-
-  <main class="page">
-    <!-- ==================== VIEW 1: CLINIC BAG LAB ==================== -->
-    <section id="view-lab" class="view is-active">
-      <div class="lab-profile-bar">
-        <div class="profile-fields">
-          <label class="field inline-field">
-            <span>稱呼</span>
-            <input type="text" id="lab-name" placeholder="例如：王阿公" maxlength="20" />
-          </label>
-          <label class="field inline-field age-field">
-            <span>年齡</span>
-            <input type="number" id="lab-age" min="0" max="125" placeholder="輸入年齡" />
-          </label>
-          <div class="allergy-picker">
-            <span class="field-label">過敏藥物</span>
-            <button type="button" class="chip-toggle" data-allergy="PENICILLIN">盤尼西林</button>
-            <button type="button" class="chip-toggle" data-allergy="NSAID">NSAID 止痛藥</button>
-            <button type="button" class="chip-toggle" data-allergy="ASPIRIN">阿斯匹靈</button>
-            <button type="button" class="chip-toggle" data-allergy="SULFA">磺胺類</button>
+  <div class="app-shell">
+    <!-- Left Herbal-Ink Apothecary Index Rail -->
+    <aside class="rail" aria-label="主要導覽">
+      <div class="rail-top">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+          </span>
+          <div class="brand-text">
+            <h1>智藥管家</h1>
+            <span class="brand-sub">家屬照護端</span>
           </div>
         </div>
-        <div class="profile-actions">
-          <button type="button" class="btn btn-secondary" id="btn-save-profile">儲存設定</button>
-          <button type="button" class="btn btn-ghost" id="btn-show-pair-code">產生配對碼</button>
-        </div>
+
+        <nav class="rail-nav" aria-label="功能切換">
+          <button type="button" class="tab-btn is-active" data-view="warroom" id="tab-warroom" aria-current="page">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h3l2.2-5 3.6 10L14 10h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="tab-label">家屬照護總覽</span>
+            <span class="tab-count tabular hidden" id="nav-slot-badge">—</span>
+          </button>
+          <button type="button" class="tab-btn" data-view="lab" id="tab-lab">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M13 4h2a1 1 0 0 1 1 1v2M16 13v2a1 1 0 0 1-1 1h-2M7 16H5a1 1 0 0 1-1-1v-2M3 10h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span class="tab-label">用藥與藥丸核對</span>
+          </button>
+          <button type="button" class="tab-btn" data-view="medbox" id="tab-medbox">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 10h14M8.5 7h3M8.5 13h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span class="tab-label">藥箱與長輩設定</span>
+            <span class="tab-count tabular hidden" id="nav-rx-badge">0</span>
+          </button>
+        </nav>
       </div>
 
-      <div id="pair-code-banner" class="info-banner hidden" role="status">
-        <div>
-          <strong>親情配對碼：</strong>
-          <span id="pair-code-value" class="mono-code">------</span>
-          <span class="muted">（15 分鐘內有效）</span>
+      <div class="rail-foot">
+        <div class="rail-conn-row">
+          <span class="conn-pill" id="conn-pill">
+            <span class="conn-dot" aria-hidden="true"></span>
+            <span id="conn-text">尚未配對</span>
+          </span>
+          <button type="button" class="rail-reconnect-btn hidden" id="btn-rail-reconnect">重連</button>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-hide-pair-code">關閉</button>
+        <div class="rail-sync-time tabular hidden" id="rail-sync-time"></div>
+        <div class="rail-elder-card">
+          <div class="rail-elder" id="rail-elder-info">尚未連接長輩裝置</div>
+          <div class="rail-mode-tag hidden" id="rail-mode-tag"></div>
+          <div class="rail-allergies" id="rail-elder-allergies"></div>
+          <a class="rail-phone-link hidden" id="rail-pharm-link" href="#">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3.5h2.6l1.1 3.2-1.6 1.2a9.2 9.2 0 0 0 4.5 4.5l1.2-1.6 3.2 1.1v2.6a1.5 1.5 0 0 1-1.6 1.5A12.5 12.5 0 0 1 4 5.1 1.5 1.5 0 0 1 5.5 3.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <span id="rail-pharm-text">聯絡藥局</span>
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Warm Rice-Paper Workspace -->
+    <main class="workspace">
+      <!-- Global Network / Reconnection Notice -->
+      <div id="global-conn-banner" class="conn-banner hidden" role="status" aria-live="polite">
+        <div class="conn-banner-msg">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 6v5M10 13.8v.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span id="global-conn-text">即時連線暫時中斷，系統將自動重新連線。</span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-reconnect">立即重連</button>
       </div>
 
-      <div class="lab-grid">
-        <!-- Column 1: Prescription OCR & Safety Check -->
-        <section class="panel">
-          <div class="panel-head">
-            <h2>1. 上傳藥單辨識</h2>
-          </div>
-
-          <label class="dropzone" id="rx-dropzone" for="rx-file-input">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span class="drop-title">點擊選擇或拖放藥單照片</span>
-            <span class="drop-hint">支援 JPG、PNG、WEBP，上限 10 MB</span>
-            <input type="file" id="rx-file-input" accept="image/jpeg,image/png,image/webp" class="sr-only" />
-          </label>
-
-          <div id="rx-status" class="status-line hidden"></div>
-
-          <div id="rx-result" class="hidden">
-            <div class="meta-row" id="rx-meta-row"></div>
-            <div id="rx-past-date-box" class="past-date-box hidden"></div>
-            <div id="rx-warning-box" class="alert-box warn hidden"></div>
-            <div id="rx-pack-summary" class="pack-summary-box hidden"></div>
-            <div class="action-bar action-bar-top">
-              <button type="button" class="btn btn-primary" id="btn-save-rx">確認加入藥箱</button>
-              <button type="button" class="btn btn-ghost" id="btn-clear-rx">清除重來</button>
+      <!-- ==================== VIEW 1 (DEFAULT): CAREGIVER OVERVIEW ==================== -->
+      <section id="view-warroom" class="view is-active" aria-label="家屬照護總覽">
+        <!-- Pairing Gate (shown when unpaired) -->
+        <div id="pair-gate" class="pair-gate">
+          <div class="pair-gate-main">
+            <div class="pair-gate-head">
+              <h2>連接長輩照護總覽</h2>
+              <p class="muted">輸入長輩手機上顯示的 6 位數親情配對碼，即可同步查看今日四時段服藥進度、跨院用藥衝突與最新核對紀錄。</p>
             </div>
-            <div id="rx-split-notes" class="stack-sm"></div>
-            <div id="rx-safety-box" class="stack-sm"></div>
-
-            <div class="subhead-row">
-              <h3>藥品明細（可直接修改）</h3>
-              <button type="button" class="btn btn-outline btn-sm" id="btn-recheck-safety">重新檢查安全</button>
+            <form class="pair-form" id="pair-form" novalidate>
+              <label class="field pair-input-field">
+                <span>6 位數親情配對碼</span>
+                <input type="text" id="pair-input" class="mono-num tabular" inputmode="numeric" maxlength="6" placeholder="例如 482915" autocomplete="one-time-code" />
+              </label>
+              <button type="submit" class="btn btn-primary" id="btn-submit-pair">立即連接總覽</button>
+            </form>
+            <div id="pair-error" class="inline-error hidden" role="alert"></div>
+            <div class="gate-alt">
+              <button type="button" class="btn btn-secondary" id="btn-demo-seed">體驗展示案例（72 歲王阿公）</button>
+              <button type="button" class="btn btn-ghost" id="btn-follow-lab">查看本機藥箱</button>
             </div>
-            <div id="rx-meds-list" class="stack-sm"></div>
-          </div>
-        </section>
-
-        <!-- Column 2: Clinic Mixed-Bag Pill Verification -->
-        <section class="panel">
-          <div class="panel-head">
-            <h2>2. 吃藥前整包核對</h2>
-            <p class="panel-desc">把這一餐的藥丸倒在深色桌面上拍一張，幫你數顆數並標出外觀特徵。</p>
           </div>
 
-          <div class="slot-controls">
-            <label class="field">
-              <span>核對時段</span>
-              <select id="pill-slot-select">
-                <option value="morning">早餐 (08:00)</option>
-                <option value="noon">午餐 (12:30)</option>
-                <option value="evening">晚餐 (18:00)</option>
-                <option value="bedtime">睡前 (21:30)</option>
-              </select>
+          <div class="pair-guide" aria-label="配對步驟說明">
+            <h3>如何取得配對碼</h3>
+            <ol class="guide-steps">
+              <li>
+                <span class="step-num tabular">1</span>
+                <span>打開長輩手機上的智藥管家，進入「設定與配對」。</span>
+              </li>
+              <li>
+                <span class="step-num tabular">2</span>
+                <span>點選「產生 6 位數配對碼」（15 分鐘內有效）。</span>
+              </li>
+              <li>
+                <span class="step-num tabular">3</span>
+                <span>輸入配對碼並連線後，此頁面會自動保持即時同步。</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- Loading Skeleton for Overview -->
+        <div id="warroom-skeleton" class="skeleton-wrap hidden" aria-hidden="true">
+          <div class="sk-line sk-title"></div>
+          <div class="hero-band">
+            <div class="sheet sk-box"></div>
+            <div class="sheet sk-box"></div>
+          </div>
+          <div class="slots-datum-grid">
+            <div class="sheet sk-slot"></div>
+            <div class="sheet sk-slot"></div>
+            <div class="sheet sk-slot"></div>
+            <div class="sheet sk-slot"></div>
+          </div>
+        </div>
+
+        <!-- Active Caregiver Overview -->
+        <div id="warroom-body" class="hidden">
+          <header class="page-head">
+            <div class="page-head-main">
+              <h2 id="wr-elder-name">今日照護總覽</h2>
+              <div class="page-sub-row">
+                <span id="wr-date-summary" class="muted"></span>
+                <div id="wr-elder-tags" class="tag-row"></div>
+              </div>
+            </div>
+            <div class="head-actions">
+              <button type="button" class="btn btn-secondary" id="btn-wr-refresh">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.7-4.2L16 7.5M16 4v3.5h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="btn-label">重新整理</span>
+              </button>
+              <button type="button" class="btn btn-primary" id="btn-go-scan">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <span class="btn-label">拍藥袋或核對藥丸</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- Top Hero Band: Daily Progress + Key Clinical Risk Summary -->
+          <section class="hero-band" aria-label="今日摘要">
+            <div class="sheet kpi-sheet">
+              <div class="kpi-top">
+                <div>
+                  <div class="kpi-label">今日服藥進度</div>
+                  <div class="kpi-value tabular" id="wr-adh-pct">0%</div>
+                </div>
+                <div class="kpi-right">
+                  <div class="kpi-fraction tabular" id="wr-slot-fraction">已完成 0 / 0 時段</div>
+                  <div class="kpi-next" id="wr-next-slot">今日尚未排入服藥時段</div>
+                </div>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="wr-progress-bar">
+                <div class="progress-fill" id="wr-progress-fill" style="width:0%"></div>
+              </div>
+              <div class="kpi-meta" id="wr-kpi-meta"></div>
+            </div>
+
+            <div class="sheet top-alert-sheet is-clear" id="wr-top-alert">
+              <div class="top-alert-body">
+                <div class="top-alert-head-row">
+                  <span class="sev-badge CLEAR" id="wr-overall-badge">正常</span>
+                  <span class="top-alert-layer" id="wr-top-alert-layer"></span>
+                </div>
+                <h3 id="wr-top-alert-title">目前未發現跨院衝突或過敏風險</h3>
+                <p id="wr-top-alert-desc">可於下方檢視四時段服藥進度與近期動態。</p>
+              </div>
+              <div class="top-alert-foot">
+                <span id="wr-top-alert-meta">狀態正常</span>
+                <div class="top-alert-links">
+                  <button type="button" class="inline-action-btn hidden" id="btn-copy-top-script">複製問藥師話術</button>
+                  <a href="#wr-safety-section" class="inline-link" id="wr-jump-alerts">查看詳細說明</a>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Signature 4-Slot Daily Drawer Row on Shared Time Ruler -->
+          <section class="drawer-section" aria-label="今日四時段用藥">
+            <div class="section-head">
+              <h3>今日四時段抽屜</h3>
+              <div class="drawer-legend" aria-hidden="true">
+                <span><i class="lg-dot is-done"></i>已服藥</span>
+                <span><i class="lg-dot is-due"></i>待確認</span>
+                <span><i class="lg-dot is-upcoming"></i>未到時間</span>
+              </div>
+            </div>
+            <div class="slots-datum-grid" id="wr-slots-list"></div>
+            <div id="wr-prn-shelf" class="prn-shelf hidden"></div>
+          </section>
+
+          <!-- Lower 2-Column Area -->
+          <div class="overview-lower">
+            <div class="lower-primary">
+              <section class="sheet" id="wr-safety-section">
+                <div class="section-head">
+                  <h3>用藥安全提醒</h3>
+                  <div class="stat-strip" id="wr-summary-stats"></div>
+                </div>
+                <div class="alert-filter-row hidden" id="wr-alert-filters" role="group" aria-label="篩選提醒等級">
+                  <button type="button" class="filter-chip is-active" data-filter="ALL">全部</button>
+                  <button type="button" class="filter-chip" data-filter="HIGH_ONLY">危急與高風險</button>
+                  <button type="button" class="filter-chip" data-filter="MODERATE">注意提醒</button>
+                </div>
+                <div id="wr-alerts-list" class="stack-sm"></div>
+                <div id="wr-lasa-section" class="lasa-subsection hidden"></div>
+              </section>
+
+              <section class="sheet">
+                <div class="section-head">
+                  <h3>跨院處方重疊時間軸</h3>
+                  <span class="muted small-txt" id="wr-timeline-hint">紅條代表含用藥警示，虛線標示今日日期</span>
+                </div>
+                <div id="wr-timeline" class="timeline-box"></div>
+              </section>
+
+              <section class="sheet">
+                <div class="section-head">
+                  <h3>進行中處方一覽</h3>
+                  <span class="muted small-txt" id="wr-rx-overview-meta"></span>
+                </div>
+                <div id="wr-rx-overview-list" class="stack-sm"></div>
+              </section>
+            </div>
+
+            <div class="lower-side">
+              <section class="sheet">
+                <div class="section-head">
+                  <h3>近期照護動態</h3>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-wr-unpair">切換對象</button>
+                </div>
+                <div id="wr-events-list" class="event-feed"></div>
+              </section>
+
+              <section class="sheet contact-sheet hidden" id="wr-contacts-card">
+                <div class="section-head">
+                  <h3>緊急與藥局聯絡</h3>
+                </div>
+                <div id="wr-contacts-list" class="contact-list"></div>
+              </section>
+
+              <details class="sheet fold-sheet">
+                <summary>進階設定與展示體驗</summary>
+                <div class="fold-body">
+                  <p class="muted small-txt" id="wr-fold-desc">如需讓另一位家人一起監看，請前往「藥箱與長輩設定」產生新的 6 位數配對碼。</p>
+                  <div class="demo-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-wr-demo-seed">切換為展示案例（王阿公）</button>
+                  </div>
+                  <div class="demo-actions hidden" id="wr-demo-sim-group">
+                    <button type="button" class="btn btn-outline btn-sm" id="btn-sim-adherence">模擬中午服藥打卡</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="btn-sim-pill">模擬核對多拿藥丸</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: SCAN & PILL CHECK ==================== -->
+      <section id="view-lab" class="view" aria-label="用藥與藥丸核對">
+        <header class="page-head">
+          <div class="page-head-main">
+            <h2>用藥與藥丸核對</h2>
+            <div class="page-sub-row">
+              <span class="muted">先上傳或輸入藥單做安全檢查，吃藥前再拍一張核對顆數與外觀。</span>
+            </div>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-secondary" id="btn-open-my-warroom">同步檢視總覽</button>
+          </div>
+        </header>
+
+        <!-- Compact Active Context Strip (replaces cramped full profile form) -->
+        <div class="context-strip" id="lab-context-strip">
+          <div class="context-strip-main">
+            <span class="context-label">目前操作藥箱</span>
+            <strong id="lab-context-summary">本機藥箱（尚未填寫長輩稱呼）</strong>
+            <span class="muted small-txt" id="lab-context-allergies"></span>
+          </div>
+          <div class="context-strip-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-goto-settings">修改過敏與資料</button>
+          </div>
+        </div>
+
+        <div id="lab-remote-notice" class="info-banner is-warn hidden" role="status">
+          <span id="lab-remote-notice-text">目前照護總覽正在檢視其他長輩；此頁掃描與核對將記錄於本機藥箱。</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-switch-overview-local">切換總覽至本機藥箱</button>
+        </div>
+
+        <div class="lab-grid">
+          <!-- Column 1: Prescription Scan / Manual Entry & Safety Check -->
+          <section class="sheet">
+            <div class="section-head">
+              <h3>步驟 1：上傳或建立藥單</h3>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-manual-rx">手動輸入藥單</button>
+            </div>
+
+            <label class="dropzone" id="rx-dropzone" for="rx-file-input">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="drop-title">點擊選擇或拖放藥單照片</span>
+              <span class="drop-hint">支援 JPG、PNG、WEBP，上限 10 MB</span>
+              <input type="file" id="rx-file-input" accept="image/jpeg,image/png,image/webp" class="sr-only" />
             </label>
-            <label class="btn btn-primary upload-btn">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h1.6l1-1.6h5.8l1 1.6h1.6A1.5 1.5 0 0 1 17 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>
-              拍整包藥丸核對
-              <input type="file" id="pill-verify-input" accept="image/jpeg,image/png,image/webp" class="sr-only" />
-            </label>
-          </div>
 
-          <div id="slot-expected-box" class="expected-box">
-            <div class="row-between">
-              <strong id="slot-expected-title">本時段應服藥丸</strong>
-              <span id="slot-expected-count" class="meta-tag">尚未排藥</span>
+            <div id="rx-upload-preview" class="upload-thumb-bar hidden">
+              <div id="rx-upload-thumb-slot" class="upload-thumb-slot"></div>
+              <div class="upload-thumb-meta">
+                <strong id="rx-upload-name"></strong>
+                <span class="muted small-txt" id="rx-upload-size"></span>
+              </div>
             </div>
-            <div id="slot-expected-list" class="expected-list"></div>
-          </div>
 
-          <div id="pill-status" class="status-line hidden"></div>
-          <div id="pill-verify-output" class="hidden">
-            <div id="pill-verdict-box" class="alert-box"></div>
-            <div id="pill-preview-frame" class="preview-frame"></div>
-            <div id="pill-labels-box" class="stack-sm"></div>
-            <div id="pill-lasa-list" class="stack-sm"></div>
-            <div class="action-bar">
-              <button type="button" class="btn btn-success" id="btn-mark-slot-taken">標記本時段已服藥</button>
-            </div>
-          </div>
+            <div id="rx-status" class="status-line hidden" role="status" aria-live="polite"></div>
 
-          <details class="advanced-box" id="single-enroll-details">
-            <summary>大醫院單藥分袋：單顆拍照建檔（選用）</summary>
-            <div class="advanced-body">
+            <div id="rx-result" class="hidden">
+              <!-- Editable Prescription Header -->
+              <div class="rx-header-edit">
+                <label class="field">
+                  <span>院所名稱</span>
+                  <input type="text" id="rx-hospital-input" placeholder="例如：淡水馬偕醫院" maxlength="60" />
+                </label>
+                <label class="field">
+                  <span>就醫日期</span>
+                  <input type="date" id="rx-date-input" class="tabular" />
+                </label>
+              </div>
+
+              <div id="rx-past-date-box" class="past-date-box hidden"></div>
+              <div id="rx-warning-box" class="alert-box warn hidden"></div>
+
+              <!-- Safety-First: Alerts always appear above drug draft fields -->
+              <div id="rx-safety-box" class="stack-sm safety-top-gap"></div>
+              <div id="rx-split-notes" class="stack-sm"></div>
+              <div id="rx-lasa-box" class="stack-sm"></div>
+              <div id="rx-pack-summary" class="pack-summary-box hidden"></div>
+
+              <div class="action-bar">
+                <button type="button" class="btn btn-primary" id="btn-save-rx">確認加入藥箱</button>
+                <button type="button" class="btn btn-secondary" id="btn-recheck-safety">重新檢查安全</button>
+                <button type="button" class="btn btn-ghost" id="btn-clear-rx">清除重來</button>
+              </div>
+
               <div class="subhead-row">
-                <span class="muted">若拿到一袋一種藥的醫院藥袋，可先拍 1 顆協助之後比對。</span>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-lab">重新整理</button>
+                <h4>藥品明細（可直接修改或補登）</h4>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-draft-med">新增一項藥品</button>
               </div>
-              <div id="lab-medbox-list" class="stack-sm">
-                <p class="empty-hint">目前沒有已加入的藥品。</p>
+              <div id="rx-meds-list" class="stack-sm"></div>
+            </div>
+          </section>
+
+          <!-- Column 2: Mixed-Packet Pill Verification -->
+          <section class="sheet">
+            <div class="section-head-stack">
+              <h3>步驟 2：吃藥前整包核對</h3>
+              <p class="muted small-txt">把這一餐的藥丸倒在深色桌面（或核對墊）分開拍一張，自動數顆數與核對外觀。</p>
+            </div>
+
+            <div class="slot-controls">
+              <label class="field">
+                <span>核對時段</span>
+                <select id="pill-slot-select">
+                  <option value="morning">早餐 (08:00)</option>
+                  <option value="noon">午餐 (12:30)</option>
+                  <option value="evening">晚餐 (18:00)</option>
+                  <option value="bedtime">睡前 (21:00)</option>
+                </select>
+              </label>
+              <label class="btn btn-primary upload-btn" id="pill-verify-btn">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h1.6l1-1.6h5.8l1 1.6h1.6A1.5 1.5 0 0 1 17 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                <span id="pill-verify-btn-text">拍整包藥丸核對</span>
+                <input type="file" id="pill-verify-input" accept="image/jpeg,image/png,image/webp" class="sr-only" />
+              </label>
+            </div>
+
+            <div id="slot-expected-box" class="expected-box">
+              <div class="row-between">
+                <strong id="slot-expected-title">本時段應服藥丸</strong>
+                <span id="slot-expected-count" class="meta-tag tabular">尚未排藥</span>
+              </div>
+              <div id="slot-expected-list" class="expected-list"></div>
+            </div>
+
+            <div id="pill-status" class="status-line hidden" role="status" aria-live="polite"></div>
+
+            <div id="pill-verify-output" class="hidden">
+              <div id="pill-verdict-box" class="alert-box"></div>
+              <div id="pill-flip-banner" class="alert-box warn hidden"></div>
+              <div id="pill-missing-box" class="alert-box high hidden"></div>
+              <div id="pill-preview-frame" class="preview-frame"></div>
+              <div id="pill-labels-box" class="stack-sm"></div>
+              <div id="pill-lasa-list" class="stack-sm"></div>
+              <div class="action-bar" id="pill-verify-actions">
+                <button type="button" class="btn btn-primary" id="btn-mark-slot-taken">標記本時段已服藥</button>
+                <button type="button" class="btn btn-secondary" id="btn-retake-pill">重新拍一張</button>
               </div>
             </div>
-          </details>
+
+            <!-- Progressive Disclosure Auxiliary Tools -->
+            <div class="tools-accordion">
+              <details class="advanced-box" id="multi-enroll-details">
+                <summary>連拍多包自動建檔（2 至 4 包）</summary>
+                <div class="advanced-body">
+                  <p class="muted small-txt">不確定診所混包裡哪顆是哪種藥時，依序上傳 2 到 4 包不同時段的藥包照片，系統會自動依各時段出現頻次幫您記住外觀。</p>
+                  <div class="multi-enroll-grid">
+                    <label class="field">
+                      <span>第一包時段</span>
+                      <select class="mp-slot">
+                        <option value="morning" selected>早餐</option>
+                        <option value="noon">午餐</option>
+                        <option value="evening">晚餐</option>
+                        <option value="bedtime">睡前</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>第一包照片</span>
+                      <input type="file" class="mp-file" accept="image/jpeg,image/png,image/webp" />
+                    </label>
+                    <label class="field">
+                      <span>第二包時段</span>
+                      <select class="mp-slot">
+                        <option value="morning">早餐</option>
+                        <option value="noon" selected>午餐</option>
+                        <option value="evening">晚餐</option>
+                        <option value="bedtime">睡前</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>第二包照片</span>
+                      <input type="file" class="mp-file" accept="image/jpeg,image/png,image/webp" />
+                    </label>
+                    <label class="field">
+                      <span>第三包時段（選填）</span>
+                      <select class="mp-slot">
+                        <option value="morning">早餐</option>
+                        <option value="noon">午餐</option>
+                        <option value="evening" selected>晚餐</option>
+                        <option value="bedtime">睡前</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>第三包照片（選填）</span>
+                      <input type="file" class="mp-file" accept="image/jpeg,image/png,image/webp" />
+                    </label>
+                    <label class="field">
+                      <span>第四包時段（選填）</span>
+                      <select class="mp-slot">
+                        <option value="morning">早餐</option>
+                        <option value="noon">午餐</option>
+                        <option value="evening">晚餐</option>
+                        <option value="bedtime" selected>睡前</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>第四包照片（選填）</span>
+                      <input type="file" class="mp-file" accept="image/jpeg,image/png,image/webp" />
+                    </label>
+                  </div>
+                  <div class="action-bar">
+                    <button type="button" class="btn btn-secondary" id="btn-multi-enroll">開始自動建檔</button>
+                  </div>
+                  <div id="mp-status" class="status-line hidden" role="status" aria-live="polite"></div>
+                  <div id="mp-results" class="stack-sm"></div>
+                </div>
+              </details>
+
+              <details class="advanced-box" id="mat-download-details">
+                <summary>下載列印核對墊（量測藥丸實際大小）</summary>
+                <div class="advanced-body">
+                  <p class="muted small-txt">以 A5 或 A4 實際原尺寸（100% 不縮放）列印後平放於桌面拍照，系統可更準確測量每顆藥丸的實際毫米尺寸；沒有墊子一樣可以直接拍照核對。</p>
+                  <div class="action-bar">
+                    <a class="btn btn-secondary" href="/api/v2/pills/aruco-mat.png" download="smartmed-pill-mat.png">下載核對墊圖檔</a>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: MEDICINE CABINET & ELDER SETTINGS ==================== -->
+      <section id="view-medbox" class="view" aria-label="藥箱與長輩設定">
+        <header class="page-head">
+          <div class="page-head-main">
+            <h2>藥箱與長輩設定</h2>
+            <div class="page-sub-row">
+              <span class="muted">管理目前進行中的處方、藥丸外觀建檔、過敏藥物與親情配對碼。</span>
+            </div>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-secondary" id="btn-medbox-go-scan">前往新增藥單</button>
+          </div>
+        </header>
+
+        <div class="settings-grid">
+          <!-- Elder Profile & Contacts -->
+          <section class="sheet">
+            <div class="section-head">
+              <h3>長輩健康與聯絡資料</h3>
+            </div>
+            <form id="profile-form" class="profile-form-grid" novalidate>
+              <label class="field">
+                <span>長輩稱呼</span>
+                <input type="text" id="lab-name" placeholder="例如：王阿公" maxlength="20" />
+              </label>
+              <label class="field">
+                <span>年齡（歲）</span>
+                <input type="number" id="lab-age" min="0" max="125" placeholder="例如：72" class="tabular" />
+              </label>
+              <label class="field">
+                <span>性別</span>
+                <select id="lab-gender">
+                  <option value="">未設定</option>
+                  <option value="男">男</option>
+                  <option value="女">女</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>家屬聯絡人</span>
+                <input type="text" id="lab-caregiver-name" placeholder="例如：大女兒 小美" maxlength="30" />
+              </label>
+              <label class="field">
+                <span>家屬聯絡電話</span>
+                <input type="tel" id="lab-caregiver-phone" placeholder="例如：0912-345-678" maxlength="25" class="tabular" />
+              </label>
+              <label class="field">
+                <span>常去藥局電話</span>
+                <input type="tel" id="lab-pharmacist-phone" placeholder="例如：02-2620-0000" maxlength="25" class="tabular" />
+              </label>
+
+              <div class="allergy-section">
+                <span class="field-label">過敏藥物（點擊選擇，可複選）</span>
+                <div class="chip-row" id="preset-allergy-chips">
+                  <button type="button" class="chip-toggle" data-allergy="PENICILLIN" aria-pressed="false">盤尼西林</button>
+                  <button type="button" class="chip-toggle" data-allergy="NSAID" aria-pressed="false">消炎止痛藥</button>
+                  <button type="button" class="chip-toggle" data-allergy="ASPIRIN" aria-pressed="false">阿斯匹靈</button>
+                  <button type="button" class="chip-toggle" data-allergy="SULFA" aria-pressed="false">磺胺類</button>
+                  <button type="button" class="chip-toggle" data-allergy="CEPHALOSPORIN" aria-pressed="false">頭孢菌素類</button>
+                </div>
+                <div class="custom-allergy-row">
+                  <label class="field custom-allergy-input">
+                    <span>其他過敏藥名（選填）</span>
+                    <input type="text" id="custom-allergy-input" placeholder="輸入藥名或成分後按加入" maxlength="40" />
+                  </label>
+                  <button type="button" class="btn btn-secondary" id="btn-add-allergy">加入過敏項目</button>
+                </div>
+                <div class="chip-row" id="custom-allergy-list"></div>
+              </div>
+
+              <div class="profile-form-foot">
+                <button type="submit" class="btn btn-primary" id="btn-save-profile">儲存長輩設定</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- 6-Digit Pairing Code Panel -->
+          <section class="sheet pairing-panel">
+            <div class="section-head">
+              <h3>分享給其他家人查看</h3>
+            </div>
+            <p class="muted small-txt">產生一次性 6 位數親情配對碼，讓其他家人在自己的電腦或手機開啟家屬照護總覽，即時掌握服藥進度與警示。</p>
+
+            <div id="pair-code-box" class="pair-code-card hidden" role="status" aria-live="polite">
+              <div class="pair-code-label">有效親情配對碼</div>
+              <div class="pair-code-digits mono-num tabular" id="pair-code-value">--- ---</div>
+              <div class="pair-code-timer tabular" id="pair-code-countdown">15 分 00 秒內有效</div>
+              <div class="pair-code-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-pair-code">複製配對碼</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-hide-pair-code">關閉</button>
+              </div>
+            </div>
+
+            <div class="pairing-panel-foot">
+              <button type="button" class="btn btn-secondary" id="btn-show-pair-code">產生新的 6 位數配對碼</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- Prescription Cabinet Management -->
+        <section class="sheet">
+          <div class="section-head">
+            <div>
+              <h3>本機藥箱處方清單</h3>
+              <span class="muted small-txt" id="medbox-count-summary">讀取中...</span>
+            </div>
+            <div class="medbox-head-controls">
+              <label class="inline-check">
+                <input type="checkbox" id="chk-show-archived" />
+                <span>顯示已封存處方</span>
+              </label>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-lab">重新整理</button>
+            </div>
+          </div>
+
+          <div id="medbox-status" class="status-line hidden" role="status" aria-live="polite"></div>
+          <div id="lab-medbox-list" class="stack-md">
+            <p class="empty-hint">目前沒有已加入的處方。</p>
+          </div>
         </section>
-      </div>
-    </section>
+      </section>
 
-    <!-- ==================== VIEW 2: CAREGIVER WAR-ROOM ==================== -->
-    <section id="view-warroom" class="view">
-      <!-- Pairing Gate -->
-      <div id="pair-gate" class="pair-gate">
-        <h2>連接家屬照護總覽</h2>
-        <p class="muted">輸入長輩裝置顯示的 6 位數配對碼，即時查看用藥安全與服藥狀況。</p>
-        <div class="pair-form">
-          <input type="text" id="pair-input" inputmode="numeric" maxlength="6" placeholder="輸入 6 位數配對碼" aria-label="6 位數配對碼" />
-          <button type="button" class="btn btn-primary" id="btn-submit-pair">立即配對</button>
-        </div>
-        <div id="pair-error" class="inline-error hidden"></div>
-        <div class="gate-alt">
-          <button type="button" class="btn btn-outline" id="btn-demo-seed">載入範例資料（72 歲王阿公）</button>
-          <button type="button" class="btn btn-ghost" id="btn-follow-lab">查看剛才上傳的實測資料</button>
-        </div>
-      </div>
+      <footer class="footer">
+        <div>本系統僅供用藥輔助參考，實際用藥請以醫師或藥師指示為準。</div>
+      </footer>
+    </main>
+  </div>
 
-      <!-- Active War-Room -->
-      <div id="warroom-body" class="hidden">
-        <div class="warroom-bar">
-          <div class="elder-summary">
-            <h2 id="wr-elder-name">長輩照護總覽</h2>
-            <div id="wr-elder-tags" class="tag-row"></div>
-          </div>
-          <div class="warroom-actions">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-wr-unpair">切換對象</button>
-            <details class="demo-drawer">
-              <summary>展示工具</summary>
-              <div class="demo-drawer-menu">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-wr-demo-seed">載入範例</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btn-sim-adherence">模擬服藥</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btn-sim-pill">模擬多拿藥丸</button>
-              </div>
-            </details>
-          </div>
-        </div>
-
-        <div class="warroom-grid">
-          <div class="warroom-main">
-            <section class="panel">
-              <div class="panel-head row-between">
-                <h2>用藥安全警示</h2>
-                <span id="wr-overall-badge" class="sev-badge">安全</span>
-              </div>
-              <div id="wr-summary-stats" class="stat-strip"></div>
-              <div id="wr-alerts-list" class="stack-sm"></div>
-            </section>
-
-            <section class="panel">
-              <div class="panel-head">
-                <h2>跨院用藥重疊時間軸</h2>
-                <p class="panel-desc">檢視不同院所處方的日期重疊情形。</p>
-              </div>
-              <div id="wr-timeline" class="timeline-box"></div>
-            </section>
-          </div>
-
-          <aside class="warroom-side">
-            <section class="panel">
-              <div class="panel-head row-between">
-                <h2>今日服藥進度</h2>
-                <span id="wr-adh-pct" class="tabular-strong">0%</span>
-              </div>
-              <div id="wr-slots-list" class="stack-sm"></div>
-            </section>
-
-            <section class="panel">
-              <div class="panel-head">
-                <h2>最新動態</h2>
-              </div>
-              <div id="wr-events-list" class="event-feed"></div>
-            </section>
-          </aside>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="footer">
-    <div>本系統僅供用藥輔助參考，實際用藥請以醫師或藥師指示為準。</div>
-  </footer>
+  <!-- Toast Region -->
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Critical Allergy Confirm Dialog -->
   <dialog id="critical-dialog" class="modal">
@@ -256,11 +631,30 @@
     <p id="critical-dialog-msg"></p>
     <div id="critical-dialog-list" class="stack-sm"></div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-secondary" id="btn-critical-cancel">先不加入，聯繫藥師</button>
-      <button type="button" class="btn btn-danger" id="btn-critical-confirm">我已諮詢確認，仍要記錄</button>
+      <button type="button" class="btn btn-primary" id="btn-critical-cancel">先不加入，聯繫藥師</button>
+      <button type="button" class="btn btn-outline-danger" id="btn-critical-confirm">我已諮詢確認，仍要記錄</button>
     </div>
   </dialog>
 
-  <script src="/dashboard/app.js"></script>
+  <!-- Archive Prescription Confirm Dialog -->
+  <dialog id="archive-dialog" class="modal modal-neutral">
+    <h3>確認封存此張處方？</h3>
+    <p id="archive-dialog-msg" class="muted">封存後將移出今日服藥排程與核對清單，但仍會保留歷史服藥紀錄。</p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-secondary" id="btn-archive-cancel">取消</button>
+      <button type="button" class="btn btn-danger" id="btn-archive-confirm">確認封存移除</button>
+    </div>
+  </dialog>
+
+  <!-- Lightbox Dialog for Enlarged Pill / Annotated Photo -->
+  <dialog id="image-dialog" class="modal modal-image">
+    <div class="modal-image-head">
+      <h3 id="image-dialog-title">圖片預覽</h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-image-close">關閉</button>
+    </div>
+    <div class="modal-image-body" id="image-dialog-body"></div>
+  </dialog>
+
+  <script src="app.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2026-12-25 18:59 +08:00
-Git：frank @ 74dcf56 (feat(vision): complete Stage 2 YOLO11s-seg and DINOv2-LoRA ONNX models)
+生成時間：2026-12-25 22:14 +08:00
+Git：frank @ c3c65c6 (fix(vision): 修正備援辨識把小顆藥丸誤判成棕色)
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
@@ -13,8 +13,8 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - TFDA 藥證：66,610；外觀紀錄：6,558
 - DDI 規則：63,144（Tier 1 中文精選 33；Tier 2 DDInter 2.0 63,111）
 - YOLO11s ONNX mAP50：93.2%
-- 單元測試數：39
-- 已人工確認任務：0/14 (0%) · 11 項待人工確認
+- 單元測試數：41
+- 已人工確認任務：0/14 (0%) · 12 項待人工確認
 
 ## 2. 團隊必守 AI 規則與禁區
 - 先讀 hub/llms-full.txt 與 hub/team-progress.json 再開始寫程式，確保跟全組最新進度與決策一致。
@@ -25,6 +25,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
 - 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
 - AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。
+- ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。
 
 ## 3. 已鎖定架構決策（ADR，勿擅自推翻）
 - **ADR-01｜雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。（原因：更新 TFDA / DDInter 2.0 知識庫時不影響長輩用藥紀錄，且可附 SHA-256 驗證資料來源與新鮮度。）
@@ -45,7 +46,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 
 ## 6. 分工軌道與目前待辦任務
 
-### 待人工確認（11）
+### 待人工確認（12）
 - [T-001] (P0 / 後端 API 與資料庫 / 負責：Frank) 建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫
   - 相關檔案：data/drugs.db, tools/bootstrap_kb.py, server/clinical/kb.py
   - 驗收：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料
@@ -79,11 +80,11 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [T-011] (P2 / AI 與辨識核心 / 負責：Frank) 實作 Conformal Guard、本地刻字 OCR 與多包融合
   - 相關檔案：server/vision/aruco_mat.py, server/vision/conformal_guard.py, server/vision/imprint_local.py, server/vision/multi_packet.py, server/vision/pill_verify.py, server/main.py, tests/test_smartmed_api.py
   - 驗收：False Pass ≤ 2%，雙胞胎白圓錠主動提示翻面確認刻字
-
-### 進行中（2）
-- [T-012] (P1 / 家屬 Web 與臨床規則 / 負責：組員 D) 正式改版家屬 Web 戰情室（汰換測試原型）
-  - 相關檔案：server/web/index.html, server/web/app.js, server/web/styles.css
+- [T-012] (P1 / 家屬 Web 與臨床規則 / 負責：Frank) 正式改版家屬 Web 戰情室（汰換測試原型）
+  - 相關檔案：server/web/index.html, server/web/app.js, server/web/styles.css, DESIGN.md
   - 驗收：桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語
+
+### 進行中（1）
 - [T-013] (P1 / Android 長輩端 App / 負責：Android 組員) Android 長輩端接通 v2 API 與藥丸核對流程
   - 相關檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
   - 驗收：保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知
@@ -100,7 +101,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [done] 3. 視覺與 AI 辨識 / 三階段藥丸外觀核對：YOLO11s ONNX 偵測（OpenCV fallback）→ DINOv2-small 向量比對 → 選配 Gemini 2.5 Flash 刻字核對。｜路徑：server/vision/pill_verify.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, server/vision/imprint_vlm.py
 - [done] 5. 資料庫與模型權重 / 靜態臨床知識庫 drugs.db：51.99 MB、12 張表：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交互作用。｜路徑：data/drugs.db, data/seed_clinical_kb.json
 - [done] 5. 資料庫與模型權重 / 運行時資料庫 smartmed_app.db：9 張表：保存使用者設定、處方、診所記憶、依從紀錄、家屬配對連線與稽核事件。｜路徑：data/smartmed_app.db
-- [done] 5. 資料庫與模型權重 / YOLO11s ONNX 權重與快取：Colab T4 訓練的藥丸偵測模型（mAP50=93.2%），與 TFDA 參考圖快取目錄。｜路徑：models/pill_detector.onnx, models/training_metrics.json, data/pill_cache/
+- [done] 5. 資料庫與模型權重 / Stage 2 藥丸分割與特徵 ONNX 權重（Google Drive）：存放於 Google Drive SmartMed_Models（不進 Git）：pill_detector_seg.onnx（38.7 MB）與 pill_embedder.onnx（84.7 MB），乾淨 clone 後執行 python tools/download_models.py 下載至 models/ 並驗 SHA-256。｜路徑：models/pill_detector_seg.onnx, models/pill_embedder.onnx, models/training_metrics_seg.json, models/embedder_metrics.json, tools/download_models.py, data/pill_cache/
 - [done] 6. 資料工程與測試 / 匯入工具、訓練筆記與同步器：涵蓋 TFDA／DDInter 2.0 匯入、Colab 訓練筆記、離線評測、自動化測試與團隊 Hub 雙向同步腳本。｜路徑：tools/bootstrap_kb.py, tools/import_drugs.py, tools/add_base.py, tools/eval_pill_verify.py, tools/sync_hub.py, notebooks/SmartMed_YOLO11_Pill_Train.ipynb, tests/test_smartmed_api.py, tests/test_sync_hub.py
 - [done] 6. 團隊協作與 AI 同步 / Team & AI Sync Hub 2.0：Cloudflare Workers + D1 即時協作平台與遠端 MCP 2.0（11 支工具、AI 交接記憶、檔案碰撞雷達、分軌道上下文）。｜路徑：hub/index.html, hub/team-progress.json, hub/project-state.json, hub/llms.txt, hub/llms-full.txt, hub/sync-prompt.md, hub/README.md, workers/smartmed-hub/src/index.js, workers/smartmed-hub/migrations/0001_init.sql, workers/smartmed-hub/migrations/0002_boost.sql, workers/smartmed-hub/test/worker.test.mjs, AGENTS.md
 - [proto] 1. 使用端 / Android 長輩端 App：7 個 Activity 頁面、語音播報、提醒模組與圖片前處理；尚未完整接通 v2 藥丸核對頁。｜路徑：App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/AddPatientActivity.java, App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java
@@ -157,7 +158,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 
 ## 9. 雙 SQLite 資料庫摘要
 
-### data/drugs.db（靜態臨床知識庫，51.98 MB，12 張表）
+### data/drugs.db（靜態臨床知識庫，51.99 MB，12 張表）
 - `allergy_classes` (14 rows)：allergy_tag, ingredient_base, match_type, severity, class_label_zh, note_zh
 - `beers_criteria` (26 rows)：ingredient_base, risk_category, severity, fall_risk, acb_score, exclude_formulations_json, rationale_zh, guidance_zh, is_beers_avoid
 - `ddi_external` (63,111 rows)：ing_a, ing_b, severity, raw_level, ddinter_id_a, ddinter_id_b, source_name
@@ -171,16 +172,16 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - `kb_metadata` (5 rows)：source_key, source_name, source_url, version_tag, sha256, record_count, fetched_at, stale_after_days, reviewed_by
 - `nhi_drug_map` (80 rows)：nhi_code, license_no
 
-### data/smartmed_app.db（運行時 App 資料，0.2 MB，9 張表）
+### data/smartmed_app.db（運行時 App 資料，0.26 MB，9 張表）
 - `adherence_logs` (9 rows)：id, device_id, prescription_med_id, scheduled_date, slot_key, time_hhmm, status, verified_by_pill_check, recorded_at
-- `audit_events` (40 rows)：id, device_id, event_type, payload_json, created_at
-- `caregiver_sessions` (6 rows)：id, device_id, token_hash, expires_at, revoked_at, created_at
-- `clinic_drug_memory` (36 rows)：device_id, clinic_nhi_id, drug_key, license_no, updated_at
+- `audit_events` (58 rows)：id, device_id, event_type, payload_json, created_at
+- `caregiver_sessions` (11 rows)：id, device_id, token_hash, expires_at, revoked_at, created_at
+- `clinic_drug_memory` (37 rows)：device_id, clinic_nhi_id, drug_key, license_no, updated_at, personal_embedding_json
 - `legacy_scans` (0 rows)：id, device_id, created_at, meds_json
-- `pairing_codes` (0 rows)：code_hash, device_id, expires_at, failed_attempts, consumed_at, created_at
-- `prescription_meds` (152 rows)：id, prescription_id, name, nhi_code, license_no, dosage_form, strength_mg, visual_hint, dose_per_time, unit, times_per_day, days, total, timing, is_prn, start_date, end_date, ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json
-- `prescriptions` (20 rows)：id, device_id, hospital_name, clinic_nhi_id, department, visit_date, start_date, notice, deleted_at, created_at
-- `users` (11 rows)：device_id, device_secret_hash, elder_name, age, gender, allergies_json, caregiver_name, caregiver_phone, pharmacist_phone, created_at, updated_at
+- `pairing_codes` (2 rows)：code_hash, device_id, expires_at, failed_attempts, consumed_at, created_at
+- `prescription_meds` (159 rows)：id, prescription_id, name, nhi_code, license_no, dosage_form, strength_mg, visual_hint, dose_per_time, unit, times_per_day, days, total, timing, is_prn, start_date, end_date, ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json, appearance_candidates_json
+- `prescriptions` (25 rows)：id, device_id, hospital_name, clinic_nhi_id, department, visit_date, start_date, notice, deleted_at, created_at
+- `users` (24 rows)：device_id, device_secret_hash, elder_name, age, gender, allergies_json, caregiver_name, caregiver_phone, pharmacist_phone, created_at, updated_at
 
 ## 10. 共享資源與常用指令
 - [雲端與協作] 雲端團隊協作與 AI 同步中樞（Cloudflare Workers + D1 即時版）：`https://smartmed-hub.yoyo-labs.workers.dev/` — 正式即時協作平台：網頁點確認 0.1 秒同步 D1，llms-full.txt 與 JSON 動態產生
@@ -189,7 +190,8 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [雲端與協作] 同步本地掃描指標至 Cloudflare D1（PowerShell）：`$env:SMARTMED_HUB_PIN='<團隊口令>'; python tools/sync_hub.py --push https://smartmed-hub.yoyo-labs.workers.dev` — 不覆蓋雲端已確認任務狀態，僅更新程式碼/API/資料庫指標、新版網頁與補新任務
 - [雲端與協作] 從 Cloudflare D1 拉回雲端最新確認與交接紀錄（PowerShell）：`python tools/sync_hub.py --pull https://smartmed-hub.yoyo-labs.workers.dev` — 免口令拉回雲端已人工確認的任務、新增資源、決策與 AI 交接，同步回本機 JSON 與 AGENTS.md
 - [雲端與協作] GitHub 專案儲存庫：`https://github.com/yulaing530-hue/Project-SmartMed` — 原始碼主庫、分支（main / frank）與 GitHub Pages 自動部署來源
-- [雲端與協作] Google Drive 模型資料夾（SmartMed_Models）：`https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY` — 存放 pill_detector_seg.onnx（38.7 MB）、pill_embedder.onnx（84.7 MB）、pill_detector.onnx（36.2 MB）、best.pt 與各階段 training_metrics JSON
+- [雲端與協作] Google Drive 模型資料夾（SmartMed_Models）：`https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY` — 不進 Git！下載後放入專案 models/ 目錄：pill_detector_seg.onnx（38.7 MB，預設必載）、pill_embedder.onnx（84.7 MB，預設必載）、pill_detector.onnx（36.2 MB，舊版備援）、best.pt 與各階段 training_metrics JSON；建議直接跑 python tools/download_models.py 一鍵下載並驗 SHA-256。
+- [模型與訓練] 一鍵從 Google Drive 下載並校驗 ONNX 模型（給組員與 AI）：`python tools/download_models.py` — 自動從 Google Drive SmartMed_Models 下載 Stage 2 模型至 models/ 並驗證 SHA-256；加 --check 可離線檢查、--manifest 輸出機器可讀 JSON 清單給 AI 使用、--include-legacy 一併下載舊版 pill_detector.onnx。
 - [模型與訓練] Colab T4 訓練筆記本（YOLO11s）：`https://colab.research.google.com/drive/1f5gUakoIT6hkFYrxg4_EYspU5HAdl_b2` — 已修復解壓縮路徑的 T4 訓練腳本，產出 mAP50=93.2% 權重
 - [資料庫與腳本] 一鍵重建臨床知識庫（TFDA + DDInter 2.0）：`python tools/bootstrap_kb.py --download-all` — 下載並建立 data/drugs.db（約 2 分鐘，含 SHA-256 驗證）
 - [資料庫與腳本] 啟動本機 FastAPI 後端與 Web 原型：`uvicorn server.main:app --reload` — 啟動後瀏覽 http://127.0.0.1:8000/dashboard/

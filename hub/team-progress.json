@@ -64,10 +64,10 @@
     },
     {
       "id": "stage-4",
-      "title": "Pill-Graph 2.0 Stage 4：正式雙端 UI 與 150 張評測",
+      "title": "Pill-Graph 2.0 Stage 4：正式雙端 UI 與評測文件",
       "status": "in_progress",
-      "progress": 25,
-      "summary": "正式改版家屬 Web 儀表板、Android 接通 v2 API、完成 150 張盲測消融與 3 分鐘雙螢幕 Demo"
+      "progress": 45,
+      "summary": "已完成正式版家屬 Web 儀表板「藥房索引櫃」（T-012 待人工驗收）；待續 Android v2 全流程（T-013）與 5 層消融／正式部署連線指南（T-014）"
     }
   ],
   "tasks": [
@@ -229,15 +229,15 @@
       "id": "T-012",
       "title": "正式改版家屬 Web 戰情室（汰換測試原型）",
       "track": "web-clinical",
-      "owner": "組員 D",
-      "status": "in_progress",
+      "owner": "Frank",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
       "priority": "P1",
-      "files": ["server/web/index.html", "server/web/app.js", "server/web/styles.css"],
+      "files": ["server/web/index.html", "server/web/app.js", "server/web/styles.css", "DESIGN.md"],
       "acceptance": "桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語",
-      "notes": "目前 server/web/ 僅作測試模板，需依 DESIGN.md 與文案衛生規則正式重構。"
+      "notes": "已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構（預設進家屬照護總覽、第二頁用藥與藥丸核對、第三頁藥箱與長輩設定）；補齊藥箱處方管理與軟刪除封存、診所慣用外觀記憶、手動輸入／增刪藥單草稿、完整長輩資料／自訂過敏／家屬與藥局聯絡直撥、即時倒數 6 位數配對碼、安全提醒篩選與漸進折疊＋一鍵複製問藥師話術、相似外觀藥丸提醒、帶「今天」基準線的跨院時間軸、必要時備用藥專區、圖片放大燈箱，並強化正式上線穩定度（localStorage 憑證、指數退避＋抖動即時重連、401 過期優雅中止、離線／分頁回復偵測、429 頻率限制倒數、防重複送出與前端檔案預檢）。離線測試 39/39 全過、impeccable first-viewport 雙斷點全 ok、無頭瀏覽器全流程 E2E（含配對、藥丸核對、409 過敏彈窗、封存）實測 0 console/page error、0 英文術語外洩、1440×900 與 390×844 零水平溢位。待人工驗收。"
     },
     {
       "id": "T-013",
@@ -316,7 +316,14 @@
       "title": "Google Drive 模型資料夾（SmartMed_Models）",
       "type": "link",
       "url": "https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY",
-      "desc": "存放 pill_detector_seg.onnx（38.7 MB）、pill_embedder.onnx（84.7 MB）、pill_detector.onnx（36.2 MB）、best.pt 與各階段 training_metrics JSON"
+      "desc": "不進 Git！下載後放入專案 models/ 目錄：pill_detector_seg.onnx（38.7 MB，預設必載）、pill_embedder.onnx（84.7 MB，預設必載）、pill_detector.onnx（36.2 MB，舊版備援）、best.pt 與各階段 training_metrics JSON；建議直接跑 python tools/download_models.py 一鍵下載並驗 SHA-256。"
+    },
+    {
+      "category": "模型與訓練",
+      "title": "一鍵從 Google Drive 下載並校驗 ONNX 模型（給組員與 AI）",
+      "type": "command",
+      "value": "python tools/download_models.py",
+      "desc": "自動從 Google Drive SmartMed_Models 下載 Stage 2 模型至 models/ 並驗證 SHA-256；加 --check 可離線檢查、--manifest 輸出機器可讀 JSON 清單給 AI 使用、--include-legacy 一併下載舊版 pill_detector.onnx。"
     },
     {
       "category": "模型與訓練",
@@ -420,6 +427,7 @@
     "修改後端或視覺程式後，必跑離線測試：SMARTMED_ENABLE_DINOV2=0 SMARTMED_ENABLE_VLM=0 python -m unittest discover -s tests -q。",
     "任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。",
     "所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。",
-    "AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。"
+    "AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。",
+    "ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。"
   ]
 }

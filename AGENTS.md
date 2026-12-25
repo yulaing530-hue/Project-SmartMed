@@ -1,6 +1,6 @@
 # AGENTS.md — 智藥管家 SmartMed 2.0 團隊 AI 共同守則
 
-> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2026-12-25 18:59 +08:00）。
+> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2026-12-25 22:14 +08:00）。
 > 所有使用 Cursor / Claude Code / Codex / Antigravity / Copilot 的組員，AI 啟動後請一律先遵守本檔。
 
 ## 開工必讀（單一真相來源）
@@ -13,8 +13,8 @@
 ## 專案關鍵現況
 
 - 階段：Pill-Graph 2.0 Stage 3 完成（待人工驗收）· 準備啟動 Stage 4
-- 實測指標：28 支 API｜21 張資料表｜63,144 條 DDI 規則｜YOLO11s mAP50 = 93.2%｜39 項測試
-- 已人工確認任務：0 / 14（0%）· 11 項待人工確認
+- 實測指標：28 支 API｜21 張資料表｜63,144 條 DDI 規則｜YOLO11s mAP50 = 93.2%｜41 項測試
+- 已人工確認任務：0 / 14（0%）· 12 項待人工確認
 
 ## 硬性規範與禁區
 
@@ -26,6 +26,7 @@
 - 任務完成或新增 API / 資料表 / 決策後，更新 hub/team-progress.json 並執行 python tools/sync_hub.py 重新同步。
 - 所有對終端使用者的介面文案一律使用台灣繁體中文，嚴禁出現模型名、演算法術語或內部英文狀態碼。
 - AI 完成開發後只能將任務狀態設為 pending_review（待人工確認），嚴禁自行設為 done 或 human_verified: true；所有任務一律須經人工驗收確認後才顯示已完成。
+- ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。
 
 ## 已鎖定架構決策（ADR）
 
@@ -38,8 +39,14 @@
 ## 常用命令（PowerShell）
 
 ```powershell
+# 從 Google Drive 下載並校驗 ONNX 模型（乾淨 clone 後先跑）
+python tools/download_models.py
+
+# 檢查本機模型完整性（--manifest 可輸出 JSON 清單給 AI）
+python tools/download_models.py --check
+
 # 執行離線單元測試
-$env:SMARTMED_ENABLE_DINOV2='0'; $env:SMARTMED_ENABLE_VLM='0'; python -m unittest discover -s tests -q
+$env:SMARTMED_ENABLE_DINOV2='0'; $env:SMARTMED_ENABLE_VLM='0'; $env:SMARTMED_ENABLE_LOCAL_IMPRINT='0'; python -m unittest discover -s tests -q
 
 # 從 Cloudflare D1 拉回最新人工確認狀態與交接紀錄
 python tools/sync_hub.py --pull https://smartmed-hub.yoyo-labs.workers.dev
