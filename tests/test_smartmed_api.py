@@ -680,6 +680,68 @@ class TestPillVerifyOpenCV(unittest.TestCase):
         finally:
             tmp_dir.cleanup()
 
+    def test_stage2_yolo_seg_decoder_kmeans_and_embedder_preprocessing(self) -> None:
+        from server.vision.pill_detector_onnx import (
+            _compute_flat_edge_score,
+            _decode_yolo_seg_output,
+            _estimate_pill_appearance_in_box,
+        )
+        from server.vision.pill_embedder import _preprocess_imagenet_nchw, get_embedder_cache_prefix
+        from server.vision.pill_verify import _classify_color_lab, _classify_shape
+
+        # Synthetic 2-output YOLO11-seg tensor: (1, 4+1+32, 2) and proto (1, 32, 160, 160)
+        det = np.zeros((1, 37, 2), dtype=np.float32)
+        # Candidate 0: centered capsule-like box at (320, 320, 160, 80), conf=0.92
+        det[0, :4, 0] = [320.0, 320.0, 160.0, 80.0]
+        det[0, 4, 0] = 0.92
+        det[0, 5, 0] = 4.0  # mask coeff 0 = +4.0
+        # Candidate 1: low-conf noise
+        det[0, :4, 1] = [100.0, 100.0, 40.0, 40.0]
+        det[0, 4, 1] = 0.10
+
+        proto = np.full((1, 32, 160, 160), -2.0, dtype=np.float32)
+        # Channel 0 activates inside box region (proto coords [60:100, 60:100] -> input [240:400, 240:400])
+        proto[0, 0, 72:88, 64:96] = 2.0
+
+        seg_dets = _decode_yolo_seg_output(det, proto, scale=1.0, pad_x=0, pad_y=0, orig_w=640, orig_h=640, conf_thr=0.32)
+        self.assertEqual(len(seg_dets), 1)
+        self.assertEqual(seg_dets[0]["bbox_px"], [240, 280, 400, 360])
+        mk = seg_dets[0]["mask_crop"]
+        self.assertEqual(mk.shape, (80, 160))
+        self.assertGreater(int(np.count_nonzero(mk)), 1000)
+
+        # Two-tone capsule detection via K-Means (K=2) using explicit instance mask
+        bgr = np.full((120, 220, 3), 240, dtype=np.uint8)
+        inst_mask = np.zeros((80, 160), dtype=np.uint8)
+        cv2.ellipse(inst_mask, (80, 40), (74, 34), 0, 0, 360, 255, -1)
+        # Left half blue, right half white
+        cap_bgr = bgr[20:100, 30:190]
+        cap_bgr[:, :80] = (210, 100, 30)
+        cap_bgr[:, 80:] = (240, 240, 240)
+        lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+        app = _estimate_pill_appearance_in_box(lab, [30, 20, 190, 100], _classify_color_lab, _classify_shape, inst_mask=inst_mask)
+        self.assertTrue(app["is_two_tone"])
+        self.assertIn(app["color"], ("blue", "white"))
+        self.assertIn(app["secondary_color"], ("blue", "white"))
+        self.assertNotEqual(app["color"], app["secondary_color"])
+
+        # Flat-edge score higher for half-disk than full circle
+        full_c = np.zeros((100, 100), dtype=np.uint8)
+        cv2.circle(full_c, (50, 50), 40, 255, -1)
+        half_c = full_c.copy()
+        half_c[:, 50:] = 0
+        cnt_f = cv2.convexHull(max(cv2.findContours(full_c, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea))
+        cnt_h = cv2.convexHull(max(cv2.findContours(half_c, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea))
+        self.assertGreater(_compute_flat_edge_score(cnt_h), _compute_flat_edge_score(cnt_f))
+
+        # Embedder ImageNet NCHW preprocessing & cache prefix separation
+        gray_img = np.full((256, 256, 3), 128, dtype=np.uint8)
+        nchw = _preprocess_imagenet_nchw(gray_img, out_size=224)
+        self.assertEqual(nchw.shape, (1, 3, 224, 224))
+        self.assertEqual(nchw.dtype, np.float32)
+        self.assertEqual(get_embedder_cache_prefix(use_onnx=True), "v3_lora_")
+        self.assertEqual(get_embedder_cache_prefix(use_onnx=False), "v2_gray_")
+
 
 class TestFastApiV2Integration(unittest.TestCase):
     def setUp(self) -> None:

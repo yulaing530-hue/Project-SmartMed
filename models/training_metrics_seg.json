@@ -1,0 +1,11 @@
+{
+  "model": "yolo11s_seg_smartmed_pills",
+  "box_mAP50": 0.9612,
+  "box_mAP50_95": 0.6591,
+  "mask_mAP50": 0.9501,
+  "mask_mAP50_95": 0.5596,
+  "precision": 0.9425,
+  "recall": 0.964,
+  "hard_neg_fpr": 0.0,
+  "cpu_latency_ms": 138.37
+}

@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【AI 與辨識核心】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/ai-vision.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-25 17:29 +08:00 ｜ Git：frank @ 4905e90
+生成時間：2026-12-25 18:44 +08:00 ｜ Git：frank @ da66e86
 負責範圍：2D 藥單 OCR、三階段藥丸外觀核對、YOLO11s / DINOv2 訓練與評測
 
 ## 1. 本軌道未完成任務（6 項｜已確認完成 0 項）
@@ -21,20 +21,19 @@
   - 檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
   - 驗收：自動裁除 TFDA 尺規、拆分正反面雙視角，以長軸比例取代 sqrt(area)
   - 備註：已完成 RGB(128) 雙域灰底正規化、TFDA 尺規剔除與正反雙視角快取（v2_gray_*.npy）、多許可證取最大相似度與 major_axis_px；實拍熱快取 12.94s，Mylanta 0.59 / Famotidine 0.561 / Scanol 0.535。待人工驗收。
-- [T-010] (P1 / 待開始 / 負責：待認領) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）
-  - 檔案：notebooks/SmartMed_YOLO11_Pill_Train.ipynb, models/
+- [T-010] (P1 / 待人工確認 / 負責：Frank) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）
+  - 檔案：tools/train_yolo_seg.py, tools/train_dinov2_lora.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, models/training_metrics_seg.json, models/embedder_metrics.json
   - 驗收：改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規
-  - 備註：已拍板採用本機 RTX 4070 Laptop 8GB（獨立 .venv-cuda/ 環境訓練），Colab T4 作備援。
+  - 備註：已於本機 RTX 4070 8GB（.venv-cuda / torch 2.11.0+cu128）完成雙模型訓練並匯出 ONNX：YOLO11s-seg box_mAP50=0.9612, mask_mAP50=0.9501, precision=0.9425, recall=0.9640, hard_neg_fpr=0.0, cpu=138.37ms；DINOv2-LoRA (ePillID 816 train / 144 unseen val) Top-1 0.4157→0.7687 (+35.3%), Top-5 0.6870→0.9374, 白/中性藥 margin -0.0172→+0.0845, onnx_max_abs_diff=0.0, cpu=220.35ms。實拍 6 顆端到端本地 747.4ms、白藥相似度拉開至 0.142–0.523、平直切邊分數精準區分半錠/方錠（0.238–0.249 vs 圓錠 0.169–0.195）。待人工驗收。
 - [T-011] (P2 / 待開始 / 負責：待認領) 實作 Conformal Guard、本地刻字 OCR 與多包融合
   - 檔案：server/vision/pill_verify.py
   - 驗收：False Pass ≤ 2%，雙胞胎白圓錠主動提示翻面確認刻字
   - 備註：保持預設 100% 本地離線，雲端 VLM 僅作選配對照。
 
 ## 3. 本軌道檔案碰撞警告
-- `server/vision/pill_detector_onnx.py`：T-004(Frank)、T-009(Frank)
-- `server/vision/pill_embedder.py`：T-004(Frank)、T-009(Frank)
+- `server/vision/pill_detector_onnx.py`：T-004(Frank)、T-009(Frank)、T-010(Frank)
+- `server/vision/pill_embedder.py`：T-004(Frank)、T-009(Frank)、T-010(Frank)
 - `server/vision/pill_verify.py`：T-004(Frank)、T-008(Frank)、T-011(待認領)
-- `notebooks/SmartMed_YOLO11_Pill_Train.ipynb`：T-003(Frank)、T-010(待認領)
 
 ## 4. 已鎖定決策（ADR）
 - **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。

@@ -2,7 +2,7 @@
   "project": {
     "name": "智藥管家 SmartMed 2.0",
     "tagline": "高齡者跨院用藥安全與雙端即時照護平台",
-    "stage": "Pill-Graph 2.0 Stage 1 完成（待人工驗收）· 準備啟動 Stage 2（RTX 4070）",
+    "stage": "Pill-Graph 2.0 Stage 2 完成（待人工驗收）· 準備啟動 Stage 3",
     "repo_url": "https://github.com/yulaing530-hue/Project-SmartMed",
     "pages_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
     "updated_by": "Frank / 自動同步"
@@ -51,9 +51,9 @@
     {
       "id": "stage-2",
       "title": "Pill-Graph 2.0 Stage 2：核心模型升級",
-      "status": "todo",
-      "progress": 0,
-      "summary": "訓練 YOLO11s-seg 分割模型與 DINOv2-small LoRA（Sub-center ArcFace）"
+      "status": "pending_review",
+      "progress": 100,
+      "summary": "已於 RTX 4070 訓練匯出 YOLO11s-seg（box mAP50=96.1%, recall=96.4%, 硬負 FPR=0.0%）與 DINOv2-small LoRA（ePillID unseen Top-1 41.6%→76.9%, 白藥 margin -0.017→+0.085），離線測試 34/34 全過（待人工驗收）"
     },
     {
       "id": "stage-3",
@@ -201,15 +201,15 @@
       "id": "T-010",
       "title": "訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）",
       "track": "ai-vision",
-      "owner": "待認領",
-      "status": "todo",
+      "owner": "Frank",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
       "priority": "P1",
-      "files": ["notebooks/SmartMed_YOLO11_Pill_Train.ipynb", "models/"],
+      "files": ["tools/train_yolo_seg.py", "tools/train_dinov2_lora.py", "server/vision/pill_detector_onnx.py", "server/vision/pill_embedder.py", "models/training_metrics_seg.json", "models/embedder_metrics.json"],
       "acceptance": "改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規",
-      "notes": "已拍板採用本機 RTX 4070 Laptop 8GB（獨立 .venv-cuda/ 環境訓練），Colab T4 作備援。"
+      "notes": "已於本機 RTX 4070 8GB（.venv-cuda / torch 2.11.0+cu128）完成雙模型訓練並匯出 ONNX：YOLO11s-seg box_mAP50=0.9612, mask_mAP50=0.9501, precision=0.9425, recall=0.9640, hard_neg_fpr=0.0, cpu=138.37ms；DINOv2-LoRA (ePillID 816 train / 144 unseen val) Top-1 0.4157→0.7687 (+35.3%), Top-5 0.6870→0.9374, 白/中性藥 margin -0.0172→+0.0845, onnx_max_abs_diff=0.0, cpu=220.35ms。實拍 6 顆端到端本地 747.4ms、白藥相似度拉開至 0.142–0.523、平直切邊分數精準區分半錠/方錠（0.238–0.249 vs 圓錠 0.169–0.195）。待人工驗收。"
     },
     {
       "id": "T-011",

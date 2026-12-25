@@ -1,0 +1,29 @@
+{
+  "model": "dinov2_small_lora_subcenter_arcface_epillid",
+  "dataset": "ePillID (CVPR 2020, consumer->ref cross-domain)",
+  "num_train_classes": 816,
+  "num_train_images": 4785,
+  "num_unseen_val_classes": 144,
+  "num_unseen_gallery_ref": 288,
+  "num_unseen_query_cons": 575,
+  "num_white_neutral_val_classes": 78,
+  "emb_dim": 256,
+  "train_seconds": 1055.6,
+  "onnx_size_mb": 84.72,
+  "onnx_max_abs_diff": 0.0,
+  "cpu_latency_ms": 220.35,
+  "baseline_zeroshot": {
+    "top1_recall": 0.4157,
+    "top5_recall": 0.687,
+    "white_neutral_intra_sim": 0.7752,
+    "white_neutral_inter_sim": 0.7924,
+    "white_neutral_margin": -0.0172
+  },
+  "finetuned_lora": {
+    "top1_recall": 0.7687,
+    "top5_recall": 0.9374,
+    "white_neutral_intra_sim": 0.6407,
+    "white_neutral_inter_sim": 0.5563,
+    "white_neutral_margin": 0.0845
+  }
+}

@@ -14,3 +14,5 @@ data/*.db-wal
 data/pill_cache/
 models/*.onnx
 models/*.pt
+datasets/
+runs/

@@ -15,7 +15,13 @@ from PIL import Image
 from server.config import PROJECT_ROOT
 
 _MODEL_ID = "facebook/dinov2-small"
+_DEFAULT_EMBEDDER_ONNX_PATH = PROJECT_ROOT / "models" / "pill_embedder.onnx"
 _CACHE_DIR = PROJECT_ROOT / "data" / "pill_cache"
+_IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+_IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+_ORT_SESSION = None
+_ORT_SESSION_PATH: str | None = None
+_ORT_LOAD_FAILED = False
 _PROCESSOR = None
 _MODEL = None
 _LOAD_FAILED = False
@@ -24,6 +30,39 @@ _MEM_REF_CACHE: dict[str, list[np.ndarray]] = {}
 
 def _get_mode() -> str:
     return os.environ.get("SMARTMED_ENABLE_DINOV2", "auto").strip().lower()
+
+
+def get_embedder_onnx_path() -> Path:
+    custom = os.environ.get("SMARTMED_EMBEDDER_ONNX_PATH", "").strip()
+    return Path(custom) if custom else _DEFAULT_EMBEDDER_ONNX_PATH
+
+
+def _ensure_onnx_session():
+    global _ORT_SESSION, _ORT_SESSION_PATH, _ORT_LOAD_FAILED
+    if _get_mode() == "0":
+        return None
+    onnx_path = get_embedder_onnx_path()
+    if not onnx_path.is_file():
+        return None
+    path_str = str(onnx_path.resolve())
+    if _ORT_SESSION is not None and _ORT_SESSION_PATH == path_str:
+        return _ORT_SESSION
+    if _ORT_LOAD_FAILED and _ORT_SESSION_PATH == path_str:
+        return None
+    try:
+        import onnxruntime as ort
+
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 4
+        opts.inter_op_num_threads = 1
+        _ORT_SESSION = ort.InferenceSession(path_str, sess_options=opts, providers=["CPUExecutionProvider"])
+        _ORT_SESSION_PATH = path_str
+        _ORT_LOAD_FAILED = False
+        return _ORT_SESSION
+    except Exception:
+        _ORT_SESSION_PATH = path_str
+        _ORT_LOAD_FAILED = True
+        return None
 
 
 def _ensure_model():
@@ -49,9 +88,26 @@ def _ensure_model():
         return None, None
 
 
+def get_embedder_cache_prefix(use_onnx: bool | None = None) -> str:
+    if use_onnx is None:
+        use_onnx = _ensure_onnx_session() is not None
+    return "v3_lora_" if use_onnx else "v2_gray_"
+
+
 def is_dinov2_available() -> bool:
+    if _get_mode() == "0":
+        return False
+    if _ensure_onnx_session() is not None:
+        return True
     proc, model = _ensure_model()
     return proc is not None and model is not None
+
+
+def _preprocess_imagenet_nchw(bgr: np.ndarray, out_size: int = 224) -> np.ndarray:
+    resized = bgr if (bgr.shape[0] == out_size and bgr.shape[1] == out_size) else cv2.resize(bgr, (out_size, out_size), interpolation=cv2.INTER_AREA)
+    rgb = resized[:, :, ::-1].astype(np.float32) / 255.0
+    normed = (rgb - _IMAGENET_MEAN) / _IMAGENET_STD
+    return np.transpose(normed, (2, 0, 1))[None, ...].astype(np.float32)
 
 
 def _l2_normalize(vec: np.ndarray) -> np.ndarray:
@@ -70,8 +126,19 @@ def cosine_similarity(vec_a: np.ndarray, vec_b: np.ndarray) -> float:
 
 
 def embed_bgr(bgr: np.ndarray) -> np.ndarray | None:
+    if _get_mode() == "0" or bgr is None or bgr.size == 0:
+        return None
+    sess = _ensure_onnx_session()
+    if sess is not None:
+        try:
+            inp = _preprocess_imagenet_nchw(bgr, out_size=224)
+            in_name = sess.get_inputs()[0].name
+            vec = np.asarray(sess.run(None, {in_name: inp})[0], dtype=np.float32).reshape(-1)
+            return _l2_normalize(vec)
+        except Exception:
+            pass
     proc, model = _ensure_model()
-    if proc is None or model is None or bgr is None or bgr.size == 0:
+    if proc is None or model is None:
         return None
     try:
         import torch
@@ -291,18 +358,22 @@ def extract_tfda_pill_views(bgr: np.ndarray, out_size: int = 224) -> list[np.nda
 
 
 def _fetch_single_url_embeddings(url: str) -> list[np.ndarray]:
+    if _get_mode() == "0":
+        return []
+    prefix = get_embedder_cache_prefix()
     key = hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]
-    if key in _MEM_REF_CACHE:
-        return _MEM_REF_CACHE[key]
+    mem_key = f"{prefix}{key}"
+    if mem_key in _MEM_REF_CACHE:
+        return _MEM_REF_CACHE[mem_key]
 
     _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    npy_path = _CACHE_DIR / f"v2_gray_{key}.npy"
+    npy_path = _CACHE_DIR / f"{prefix}{key}.npy"
     if npy_path.is_file():
         try:
             arr = np.load(str(npy_path)).astype(np.float32)
             vecs = [arr] if arr.ndim == 1 else [arr[i] for i in range(arr.shape[0])]
             vecs = [v for v in vecs if v.size > 0]
-            _MEM_REF_CACHE[key] = vecs
+            _MEM_REF_CACHE[mem_key] = vecs
             return vecs
         except Exception:
             pass
@@ -329,11 +400,11 @@ def _fetch_single_url_embeddings(url: str) -> list[np.ndarray]:
             tmp_path = npy_path.with_suffix(".tmp.npy")
             np.save(str(tmp_path), stacked)
             os.replace(tmp_path, npy_path)
-            _MEM_REF_CACHE[key] = vecs
+            _MEM_REF_CACHE[mem_key] = vecs
             return vecs
     except Exception:
         pass
-    _MEM_REF_CACHE[key] = []
+    _MEM_REF_CACHE[mem_key] = []
     return []
 
 
