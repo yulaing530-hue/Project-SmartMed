@@ -350,7 +350,7 @@ test("dynamic llms.txt, llms-full.txt, per-track llms-track/*.txt, health, and v
 
   const health = await (await req(env, "/api/health")).json();
   assert.equal(health.ok, true);
-  assert.equal(health.server_version, "2.2.0");
+  assert.equal(health.server_version, "2.2.1");
 
   const ver = await (await req(env, "/api/version")).json();
   assert.ok(ver.version.startsWith("v2:"));
@@ -390,7 +390,7 @@ test("MCP 2.0 protocol: GET discovery, initialize, 11 tools, 6 resources, 3 prom
   };
 
   const init = await mcpCall("initialize");
-  assert.equal(init.result.serverInfo.version, "2.2.0");
+  assert.equal(init.result.serverInfo.version, "2.2.1");
   assert.ok(init.result.capabilities.prompts);
 
   const toolsList = await mcpCall("tools/list");
@@ -599,10 +599,28 @@ test("POST /api/git-event: auth, conflict detection, auto-handoff, dedup, and PR
   const pushJson = await pushRes.json();
   assert.equal(pushJson.action, "git_push");
   assert.equal(pushJson.handoff_created, true);
-  assert.equal(pushJson.conflicts.length, 2);
+  // Only T-001 (in_progress, owner 組員 B) is flagged; T-002 (pending_review) is ignored
+  assert.equal(pushJson.conflicts.length, 1);
+  assert.equal(pushJson.conflicts[0].task_id, "T-001");
   assert.equal(pushJson.state.handoffs.length, 1);
   assert.equal(pushJson.state.handoffs[0].track, "backend-data");
   assert.match(pushJson.state.handoffs[0].summary, /feat\/kb-fix@def5678/);
+
+  // Same owner pushing their own in_progress task does NOT trigger a conflict alert
+  const selfPushRes = await req(env, "/api/git-event", {
+    method: "POST",
+    pin: TEST_PIN,
+    body: {
+      event_type: "push",
+      actor: "組員 B",
+      branch: "feat/kb-self",
+      commit: "bbb2222",
+      commit_msg: "self update",
+      changed_files: ["server/clinical/kb.py"],
+    },
+  });
+  assert.equal(selfPushRes.status, 201);
+  assert.equal((await selfPushRes.json()).conflicts.length, 0);
 
   // Same commit re-sent does NOT create duplicate handoff
   const dupRes = await req(env, "/api/git-event", {
@@ -620,7 +638,7 @@ test("POST /api/git-event: auth, conflict detection, auto-handoff, dedup, and PR
   assert.equal(dupRes.status, 201);
   const dupJson = await dupRes.json();
   assert.equal(dupJson.handoff_created, false);
-  assert.equal(dupJson.state.handoffs.length, 1);
+  assert.equal(dupJson.state.handoffs.length, 2);
 
   // PR event logs pr_event with target_id PR #7
   const prRes = await req(env, "/api/git-event", {
@@ -661,7 +679,7 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
     const badEnv = { ...makeEnv(), DISCORD_WEBHOOK_URL: "https://evil.example.com/api/webhooks/1/2", __AWAIT_WEBHOOK_FOR_TEST: true };
     await seedSnapshot(badEnv);
     const badHealth = await (await req(badEnv, "/api/health")).json();
-    assert.equal(badHealth.server_version, "2.2.0");
+    assert.equal(badHealth.server_version, "2.2.1");
     assert.equal(badHealth.discord_configured, false);
     const badTest = await req(badEnv, "/api/integrations/discord/test", { method: "POST", pin: TEST_PIN });
     assert.equal(badTest.status, 400);

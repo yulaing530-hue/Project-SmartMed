@@ -1,4 +1,4 @@
-const SERVER_VERSION = "2.2.0";
+const SERVER_VERSION = "2.2.1";
 const SESSION_COOKIE_NAME = "smartmed_hub_session";
 const SESSION_TTL_SEC = 7 * 24 * 60 * 60;
 
@@ -2513,7 +2513,13 @@ export default {
         const track = inferTrackFromFiles(changedFiles);
 
         const curState = await buildLiveState(env, url.origin);
-        const conflicts = checkRequestedFilesConflicts(changedFiles, curState.tasks);
+        const actorLow = actor.toLowerCase();
+        const conflicts = checkRequestedFilesConflicts(changedFiles, curState.tasks).filter((c) => {
+          if (c.status !== "in_progress") return false;
+          const ownerLow = String(c.owner || "").trim().toLowerCase();
+          if (!ownerLow || ownerLow === "待認領") return true;
+          return ownerLow !== actorLow;
+        });
 
         const targetId = eventType === "pull_request" && prNumber ? `PR #${prNumber}` : branch;
         const summary = eventType === "pull_request"
