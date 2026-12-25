@@ -95,6 +95,59 @@ class TestNormalizationAndKB(unittest.TestCase):
         finally:
             con.close()
 
+    def _build_official_db(self) -> Path:
+        """Run the real TFDA import with a small fake dataset instead of the network download."""
+        from unittest.mock import patch
+
+        import tools.bootstrap_kb as bk
+
+        def row(lic: str, name: str, form: str, ing: str) -> dict[str, str]:
+            return {"許可證字號": lic, "英文品名": name, "中文品名": name, "劑型": form, "主成分略述": ing, "註銷狀態": ""}
+
+        rows = [
+            # Same license number as the PANADOL seed row, but a different real product
+            row("衛署藥製字第037563號", 'SAFELON CREAM "EVEREST"', "乳膏劑", "TESTCREAMINGREDIENT"),
+            row("衛署藥製字第020333號", 'VOREN ENTERIC COATED TABLETS (DICLOFENAC) "YUNG SHIN"', "腸溶錠", "DICLOFENAC SODIUM"),
+            row("衛署藥製字第025524號", 'VOREN ENTERIC COATED TABLETS 50MG "YUNG SHIN"', "腸溶錠", "DICLOFENAC SODIUM"),
+            row("衛署藥製字第045305號", 'VOREN-K SUGAR COATED TABLETS 25MG "YUNG SHIN"', "糖衣錠", "DICLOFENAC POTASSIUM"),
+        ]
+        rows += [row(f"測試字第{i:06d}號", f"FILLER {i}", "錠劑", "FILLERINE") for i in range(1000)]
+        rows += [dict(r) for r in rows[-5:]]  # TFDA repeats some licenses on several rows
+        db_path = Path(self.tmp.name) / "official.db"
+        with patch.object(bk, "_download_zip_csv_rows", side_effect=[(rows, "0" * 64), ([], "0" * 64)]), patch("builtins.print"):
+            bk.download_and_swap_tfda(db_path, SEED_KB_PATH)
+        self.official_count = len({r["許可證字號"] for r in rows})
+        return db_path
+
+    def test_official_import_drops_seed_drugs_and_ingredients(self) -> None:
+        db_path = self._build_official_db()
+        report = verify_kb_integrity(db_path)
+        self.assertTrue(report["ok"], f"Orphans: {report['orphans']}")
+        self.assertEqual(report["drugs_count"], self.official_count)
+        con = open_kb_ro(db_path)
+        try:
+            recorded = con.execute("SELECT record_count FROM kb_metadata WHERE source_key = 'tfda_36'").fetchone()[0]
+            self.assertEqual(recorded, self.official_count)
+            res = lookup_drug(con, "ANYNAME", nhi_code="AC37563100")
+            self.assertEqual(res["license_no"], "衛署藥製字第037563號")
+            self.assertEqual(res["ingredients"], ["TESTCREAMINGREDIENT"])
+        finally:
+            con.close()
+
+    def test_unknown_strength_license_stays_candidate_and_is_not_locked(self) -> None:
+        con = open_kb_ro(self._build_official_db())
+        try:
+            res = lookup_drug(con, "Voren 25 mg", unit="錠")
+        finally:
+            con.close()
+        self.assertEqual(res["ingredients"], ["DICLOFENAC"])
+        self.assertFalse(res["appearance_locked"])
+        self.assertIsNone(res["license_no"])
+        self.assertEqual(
+            {c["license_no"] for c in res["appearance_candidates"]},
+            {"衛署藥製字第020333號", "衛署藥製字第045305號"},
+        )
+
     def test_legacy_drugs_db_migration(self) -> None:
         legacy_db = Path(self.tmp.name) / "legacy_drugs.db"
         con = sqlite3.connect(str(legacy_db))
