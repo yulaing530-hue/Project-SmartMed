@@ -11,7 +11,7 @@
         android:translateY="18.6">
         <!-- 朱紅頂條積木 -->
         <path
-            android:fillColor="#C6282F"
+            android:fillColor="#B8292F"
             android:pathData="M26,14H94A12,12 0,0 1,106 26A12,12 0,0 1,94 38H26A12,12 0,0 1,14 26A12,12 0,0 1,26 14Z" />
 
         <!-- 直立膠囊雙眼 -->
@@ -22,21 +22,24 @@
             android:fillColor="#FFFFFF"
             android:pathData="M82,20.75A3.3,3.3 0,0 1,85.3 24.05V27.95A3.3,3.3 0,0 1,82 31.25A3.3,3.3 0,0 1,78.7 27.95V24.05A3.3,3.3 0,0 1,82 20.75Z" />
 
-        <!-- 下方純白紙身 -->
+        <!-- 下方純白紙身＋深墨細框 -->
         <path
             android:fillColor="#FFFFFF"
             android:pathData="M26,43H94A12,12 0,0 1,106 55V77L77,106H26A12,12 0,0 1,14 94V55A12,12 0,0 1,26 43Z" />
         <path
             android:fillColor="#00000000"
             android:pathData="M26,43H94A12,12 0,0 1,106 55V77L77,106H26A12,12 0,0 1,14 94V55A12,12 0,0 1,26 43Z"
-            android:strokeWidth="2"
-            android:strokeColor="#C8BCA6"
+            android:strokeWidth="2.6"
+            android:strokeColor="#20312B"
             android:strokeLineJoin="round" />
 
-        <!-- 獨立折角三角 -->
+        <!-- 獨立折角三角＋深墨細框 -->
         <path
-            android:fillColor="#BCAE93"
-            android:pathData="M84,106V88A4,4 0,0 1,88 84H106Z" />
+            android:fillColor="#C7B89E"
+            android:pathData="M84,106V88A4,4 0,0 1,88 84H106Z"
+            android:strokeWidth="2.2"
+            android:strokeColor="#20312B"
+            android:strokeLineJoin="round" />
 
         <!-- 45° 分離雙半膠囊 -->
         <group
@@ -44,10 +47,10 @@
             android:translateX="57.5"
             android:translateY="74">
             <path
-                android:fillColor="#4E9A74"
+                android:fillColor="#3E8E68"
                 android:pathData="M-12.5,-12H-5A2.5,2.5 0,0 1,-2.5 -9.5V9.5A2.5,2.5 0,0 1,-5 12H-12.5A12,12 0,0 1,-24.5 0A12,12 0,0 1,-12.5 -12Z" />
             <path
-                android:fillColor="#115B34"
+                android:fillColor="#0F5230"
                 android:pathData="M12.5,-12H5A2.5,2.5 0,0 0,2.5 -9.5V9.5A2.5,2.5 0,0 0,5 12H12.5A12,12 0,0 0,24.5 0A12,12 0,0 0,12.5 -12Z" />
         </group>
     </group>

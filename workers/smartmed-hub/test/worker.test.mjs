@@ -709,8 +709,8 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
     assert.equal(avatarBytes[1], 0x50);
     assert.equal(avatarBytes[2], 0x4e);
     assert.equal(avatarBytes[3], 0x47);
-    assert.match(calls[0].body.avatar_url, /\/brand\/avatar\.png$/);
-    assert.match(calls[0].body.embeds[0].footer.icon_url, /\/brand\/avatar\.png$/);
+    assert.match(calls[0].body.avatar_url, /\/brand\/avatar\.png(\?v=[a-z0-9_-]+)?$/);
+    assert.match(calls[0].body.embeds[0].footer.icon_url, /\/brand\/avatar\.png(\?v=[a-z0-9_-]+)?$/);
 
     // silent_notify suppresses webhook on sync-snapshot
     const beforeSilent = calls.length;
