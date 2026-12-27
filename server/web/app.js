@@ -55,6 +55,9 @@
   let rateLimitTimer = null;
   let currentUploadPreviewUrl = null;
   let topAlertScriptText = "";
+  let demoAutoplayCancelled = false;
+  let demoAutoplayRunning = false;
+  let demoStepBusy = false;
 
   const PRESET_ALLERGIES = new Set(["PENICILLIN", "NSAID", "ASPIRIN", "SULFA", "CEPHALOSPORIN"]);
 
@@ -126,6 +129,7 @@
     prescription_saved: "已加入新處方。",
     prescription_deleted: "已封存移除處方。",
     adherence_updated: "已更新服藥紀錄。",
+    dose_overdue: "偵測到逾期未服藥時段提醒。",
     pill_verified: "已完成藥丸核對。",
     reference_pill_enrolled: "已建立藥丸外觀參考。",
     multi_packet_enrolled: "已完成多包藥丸自動建檔。",
@@ -584,7 +588,46 @@
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
     renderCustomAllergyChips();
+    refreshWebhookStatusUI();
     updateLabContextStrip();
+  }
+
+  function isMonitoringRemoteElder() {
+    return Boolean(isCaregiverActive && monitoredDeviceId && monitoredDeviceId !== deviceId);
+  }
+
+  function refreshWebhookStatusUI() {
+    const remote = isMonitoringRemoteElder();
+    const targetProfile = (remote && lastOverviewData && lastOverviewData.profile)
+      ? lastOverviewData.profile
+      : localProfile;
+    const targetNote = document.getElementById("webhook-target-note");
+    if (targetNote) {
+      const name = (targetProfile && targetProfile.elder_name) || (remote ? "目前監看中的長輩" : "未命名長輩");
+      targetNote.textContent = remote
+        ? `套用對象：${name}（目前監看中的已配對長輩）`
+        : `套用對象：本機藥箱（${name}）`;
+    }
+    applyWebhookStatusToUI(targetProfile);
+  }
+
+  function applyWebhookStatusToUI(profile) {
+    const badge = document.getElementById("webhook-status-badge");
+    const preview = document.getElementById("webhook-masked-preview");
+    const configured = Boolean(profile && profile.webhook_configured);
+    if (badge) {
+      badge.className = `sev-badge ${configured ? "COMPLETED" : "EMPTY"}`;
+      badge.textContent = configured ? "已啟用推播" : "尚未設定";
+    }
+    if (preview) {
+      if (configured && profile.webhook_masked) {
+        preview.textContent = `目前通知位址：${profile.webhook_masked}`;
+        preview.classList.remove("hidden");
+      } else {
+        preview.textContent = "";
+        preview.classList.add("hidden");
+      }
+    }
   }
 
   // ---------- View Navigation ----------
@@ -1067,6 +1110,16 @@
     });
   }
 
+  let pendingRxIdempotencyKey = "";
+  let pendingRxPayloadJson = "";
+
+  function generateIdempotencyKey() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `rx-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
   async function saveDraftPrescription(ackCritical = false) {
     const validMeds = getValidDraftMeds();
     if (!validMeds.length) {
@@ -1082,14 +1135,22 @@
       start_date: useToday ? localTodayStr() : (currentScanDraft.visit_date || localTodayStr()),
       acknowledge_critical_alerts: ackCritical,
     };
+    const payloadJson = JSON.stringify(payload);
+    if (!pendingRxIdempotencyKey || pendingRxPayloadJson !== payloadJson) {
+      pendingRxIdempotencyKey = generateIdempotencyKey();
+      pendingRxPayloadJson = payloadJson;
+    }
 
     const btn = document.getElementById("btn-save-rx");
     await withBusy(btn, "加入中...", async () => {
       try {
         const res = await fetch("/api/v2/prescriptions", {
           method: "POST",
-          headers: elderHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify(payload),
+          headers: elderHeaders({
+            "Content-Type": "application/json",
+            "Idempotency-Key": pendingRxIdempotencyKey,
+          }),
+          body: payloadJson,
         });
         if (res.status === 409) {
           const body = await res.json();
@@ -1097,6 +1158,8 @@
           return;
         }
         await parseApiJson(res);
+        pendingRxIdempotencyKey = "";
+        pendingRxPayloadJson = "";
         if (expired && !useToday) {
           setStatusLine("rx-status", "已加入藥箱（因藥單日期已過，未排入今日核對）。", "warn");
         } else {
@@ -1868,6 +1931,7 @@
     document.getElementById("warroom-skeleton").classList.add("hidden");
     document.getElementById("pair-gate").classList.remove("hidden");
     document.getElementById("warroom-body").classList.add("hidden");
+    refreshWebhookStatusUI();
     updateLabContextStrip();
   }
 
@@ -1903,15 +1967,18 @@
     }
 
     const simGroup = document.getElementById("wr-demo-sim-group");
+    const demoPlaybook = document.getElementById("wr-demo-playbook");
     const demoSeedBtn = document.getElementById("btn-wr-demo-seed");
     const foldDesc = document.getElementById("wr-fold-desc");
     if (simGroup) simGroup.classList.toggle("hidden", !isDemoElder);
+    if (demoPlaybook) demoPlaybook.classList.toggle("hidden", !isDemoElder);
     if (demoSeedBtn) demoSeedBtn.textContent = isDemoElder ? "重新載入展示案例" : "切換為展示案例（王阿公）";
     if (foldDesc) {
       foldDesc.textContent = isDemoElder
         ? "目前為展示案例模式，可點選下方按鈕即時體驗打卡與異常攔截推播。"
         : "如需讓另一位家人一起監看，請前往「藥箱與長輩設定」產生新的 6 位數配對碼。";
     }
+    renderPrintClinicalSheet(data);
 
     document.getElementById("rail-elder-allergies").textContent = localizedAllergies.length
       ? `過敏：${localizedAllergies.join("、")}`
@@ -2000,6 +2067,7 @@
     renderSlots(schedule);
     renderContactsCard(p);
     renderEvents(data.recent_events || []);
+    refreshWebhookStatusUI();
     updateLabContextStrip();
   }
 
@@ -2432,6 +2500,7 @@
       "prescription_saved",
       "prescription_deleted",
       "adherence_updated",
+      "dose_overdue",
       "pill_verified",
       "reference_pill_enrolled",
       "multi_packet_enrolled",
@@ -2440,6 +2509,197 @@
     ]) {
       eventSource.addEventListener(evtName, refresh);
     }
+  }
+
+  // ---------- A4 Printable Clinical Medication Summary ----------
+  function renderPrintClinicalSheet(data) {
+    const sheet = document.getElementById("print-clinical-sheet");
+    if (!sheet) return;
+    clearNode(sheet);
+    if (!data) return;
+
+    const p = data.profile || {};
+    const rxs = data.prescriptions || [];
+    const sr = data.safety_report || {};
+    const alerts = sr.alerts || [];
+    const schedule = data.today_schedule || {};
+    const slots = schedule.slots || [];
+    const prnMeds = schedule.prn_meds || [];
+    const elderName = p.elder_name || "未填寫姓名";
+    const ageText = p.age !== null && p.age !== undefined ? `${p.age} 歲` : "未填寫";
+    const genderText = p.gender || "未填寫";
+    const allergiesZh = (p.allergies || []).map(formatAllergyZh);
+    const contactParts = [];
+    if (p.caregiver_name || p.caregiver_phone) {
+      contactParts.push(`家屬：${[p.caregiver_name, p.caregiver_phone].filter(Boolean).join(" ")}`);
+    }
+    if (p.pharmacist_phone) {
+      contactParts.push(`常去藥局：${p.pharmacist_phone}`);
+    }
+
+    sheet.appendChild(
+      el("header", { className: "pcs-header" }, [
+        el("div", {}, [
+          el("h1", { text: "智藥管家｜跨院用藥總表" }),
+          el("div", { className: "pcs-subtitle", text: "供看診醫師與藥師快速評估跨院處方與過敏風險" }),
+        ]),
+        el("div", { className: "pcs-meta-right tabular" }, [
+          el("div", { text: `製表日期：${localTodayStr()} ${localNowTimeStr().slice(0, 5)}` }),
+          el("div", { text: `進行中處方：${rxs.length} 張` }),
+        ]),
+      ])
+    );
+
+    sheet.appendChild(
+      el("section", { className: "pcs-patient-grid" }, [
+        el("div", { className: "pcs-patient-cell" }, [
+          el("strong", { text: "長輩姓名／稱呼" }),
+          el("span", { text: elderName }),
+        ]),
+        el("div", { className: "pcs-patient-cell" }, [
+          el("strong", { text: "年齡與性別" }),
+          el("span", { text: `${ageText}／${genderText}` }),
+        ]),
+        el("div", { className: "pcs-patient-cell" }, [
+          el("strong", { text: "藥物過敏紀錄" }),
+          el("span", {
+            className: allergiesZh.length ? "pcs-allergy-highlight" : "",
+            text: allergiesZh.length ? allergiesZh.join("、") : "目前無登記過敏",
+          }),
+        ]),
+        el("div", { className: "pcs-patient-cell" }, [
+          el("strong", { text: "緊急聯絡與藥局" }),
+          el("span", { text: contactParts.length ? contactParts.join("；") : "未填寫" }),
+        ]),
+      ])
+    );
+
+    // Clinical Safety Summary Section
+    const safetySec = el("section", { className: "pcs-section" }, [
+      el("h2", { text: "一、跨院用藥安全重點（需請醫師／藥師確認）" }),
+    ]);
+    if (!alerts.length) {
+      safetySec.appendChild(
+        el("div", { className: "pcs-alert-box is-clear" }, [
+          el("div", { className: "pcs-alert-title", text: "目前進行中處方未發現過敏阻擋、重複成分或交互作用警示。" }),
+        ])
+      );
+    } else {
+      for (const a of alerts) {
+        const sev = a.severity || "MODERATE";
+        const sevZh = SEVERITY_LABEL_ZH[sev] || "注意";
+        const layerZh = formatLayerZh(a.layer);
+        const boxCls = sev === "MODERATE" ? "pcs-alert-box is-moderate" : "pcs-alert-box";
+        const detailLines = [];
+        if (a.detail_zh) detailLines.push(sanitizeDisplayText(a.detail_zh));
+        if (a.pharmacist_script_zh) detailLines.push(`建議確認：${sanitizeDisplayText(a.pharmacist_script_zh)}`);
+        safetySec.appendChild(
+          el("div", { className: boxCls }, [
+            el("div", {
+              className: "pcs-alert-title",
+              text: `[${sevZh}${layerZh ? `・${layerZh}` : ""}] ${sanitizeDisplayText(a.title_zh || "")}`,
+            }),
+            detailLines.length ? el("div", { className: "pcs-alert-detail", text: detailLines.join(" ") }) : null,
+          ])
+        );
+      }
+    }
+    sheet.appendChild(safetySec);
+
+    // Cross-hospital Medication Table
+    const tableSec = el("section", { className: "pcs-section" }, [
+      el("h2", { text: "二、目前進行中跨院處方明細" }),
+    ]);
+    const tbody = el("tbody");
+    let medRowCount = 0;
+    for (const rx of rxs) {
+      const hosp = rx.hospital_name || "診所藥單";
+      const visitDate = rx.visit_date || "";
+      for (const m of rx.meds || []) {
+        medRowCount += 1;
+        const timingZh = TIMING_LABEL_ZH[m.timing] || (m.is_prn ? "必要時" : "飯後");
+        const freqZh = m.is_prn ? "必要時服用" : `每日 ${m.times_per_day} 次（${timingZh}）`;
+        const doseZh = `每次 ${m.dose_per_time} ${m.unit || "份"}`;
+        const dateRange = `${m.start_date || visitDate} ~ ${m.end_date || ""}`.trim();
+        const ingredientsTxt = (m.ingredients || []).join(", ") || "待確認";
+        const appTxt = formatAppearance(m) || (m.dosage_form || "—");
+        tbody.appendChild(
+          el("tr", {}, [
+            el("td", { text: `${hosp}${visitDate ? `\n(${visitDate})` : ""}` }),
+            el("td", { text: m.name || "" }),
+            el("td", { text: ingredientsTxt }),
+            el("td", { text: `${doseZh}\n${freqZh}` }),
+            el("td", { className: "tabular", text: `${m.days || 1} 天\n${dateRange}` }),
+            el("td", { text: appTxt }),
+          ])
+        );
+      }
+    }
+    if (medRowCount === 0) {
+      tbody.appendChild(
+        el("tr", {}, [
+          el("td", { colspan: "6", text: "目前尚無進行中的處方藥品。" }),
+        ])
+      );
+    }
+    tableSec.appendChild(
+      el("table", { className: "pcs-table" }, [
+        el("thead", {}, [
+          el("tr", {}, [
+            el("th", { text: "院所／就醫日" }),
+            el("th", { text: "藥品名稱" }),
+            el("th", { text: "主要成分" }),
+            el("th", { text: "劑量與頻次" }),
+            el("th", { text: "療程期間" }),
+            el("th", { text: "外觀與備註" }),
+          ]),
+        ]),
+        tbody,
+      ])
+    );
+    sheet.appendChild(tableSec);
+
+    // Today's Adherence Summary
+    const adhSec = el("section", { className: "pcs-section" }, [
+      el("h2", { text: `三、今日（${schedule.date || localTodayStr()}）服藥狀況摘要（完成率 ${schedule.adherence_pct || 0}%）` }),
+    ]);
+    const slotRow = el("div", { className: "pcs-slots-row" });
+    for (const s of slots) {
+      const statusZh = s.total_count > 0 ? (SEVERITY_LABEL_ZH[s.status] || s.status) : "無排藥";
+      const medNames = (s.meds || []).map((x) => x.name).join("、");
+      slotRow.appendChild(
+        el("div", { className: "pcs-slot-box" }, [
+          el("strong", { text: `${s.label_zh} ${s.time_hhmm}（${statusZh}）` }),
+          el("div", { text: medNames || "此時段無固定用藥" }),
+        ])
+      );
+    }
+    adhSec.appendChild(slotRow);
+    if (prnMeds.length) {
+      adhSec.appendChild(
+        el("div", {
+          className: "pcs-alert-detail",
+          text: `必要時備用藥：${prnMeds.map((m) => `${m.name}（每次 ${m.dose_per_time} ${m.unit || "份"}）`).join("、")}`,
+        })
+      );
+    }
+    sheet.appendChild(adhSec);
+
+    sheet.appendChild(
+      el("footer", { className: "pcs-footer" }, [
+        el("span", { text: "本總表由「智藥管家」依家屬與長輩記錄彙整，僅供看診溝通輔助，實際處方與停藥請以醫師／藥師指示為準。" }),
+        el("span", { className: "tabular", text: "A4 看診用藥摘要" }),
+      ])
+    );
+  }
+
+  function exportClinicalPdf() {
+    if (!lastOverviewData) {
+      showToast("請先連接長輩照護總覽後再匯出總表。", "warn");
+      return;
+    }
+    renderPrintClinicalSheet(lastOverviewData);
+    window.print();
   }
 
   function formatWaitSeconds(sec) {
@@ -2614,7 +2874,136 @@
       });
     });
 
-    // 6-digit pairing code generation
+    // Export A4 clinical summary PDF
+    document.getElementById("btn-export-clinical-pdf").addEventListener("click", exportClinicalPdf);
+    document.getElementById("btn-demo-export-pdf").addEventListener("click", exportClinicalPdf);
+
+    // Check overdue doses manually from Caregiver Overview
+    document.getElementById("btn-check-overdue").addEventListener("click", async (e) => {
+      await withBusy(e.currentTarget, "檢查中...", async () => {
+        try {
+          const data = await parseApiJson(
+            await fetch("/api/v2/caregiver/check-overdue", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ grace_minutes: 30 }),
+            })
+          );
+          const overdue = data.overdue_slots || [];
+          if (!overdue.length) {
+            showToast("目前沒有超過 30 分鐘未打卡的服藥時段。");
+          } else if (data.newly_notified_count > 0) {
+            showToast(`偵測到 ${overdue.length} 個逾期時段，已送出 ${data.newly_notified_count} 筆漏服提醒。`, "warn", 4200);
+            tryLoadWarRoomOverview(true);
+          } else {
+            showToast(`目前有 ${overdue.length} 個逾期時段（今日已發送過提醒，不重複推播）。`, "warn", 4000);
+          }
+        } catch (err) {
+          showToast(err.message, "danger");
+        }
+      });
+    });
+
+    // Save / test / clear caregiver webhook notification (targets monitored elder when paired)
+    const buildProfilePayload = (overrideWebhook) => {
+      const ageVal = document.getElementById("lab-age").value;
+      const parsedAge = ageVal === "" ? null : Number(ageVal);
+      const payload = {
+        elder_name: document.getElementById("lab-name").value.trim(),
+        age: Number.isFinite(parsedAge) ? parsedAge : null,
+        gender: document.getElementById("lab-gender").value,
+        allergies: Array.from(selectedAllergies),
+        caregiver_name: document.getElementById("lab-caregiver-name").value.trim(),
+        caregiver_phone: document.getElementById("lab-caregiver-phone").value.trim(),
+        pharmacist_phone: document.getElementById("lab-pharmacist-phone").value.trim(),
+      };
+      if (overrideWebhook !== undefined) {
+        payload.caregiver_webhook_url = overrideWebhook;
+      }
+      return payload;
+    };
+
+    const updateWebhookForActiveTarget = async (webhookValue) => {
+      if (isMonitoringRemoteElder()) {
+        const data = await parseApiJson(
+          await fetch("/api/v2/caregiver/webhook", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ caregiver_webhook_url: webhookValue }),
+          })
+        );
+        if (lastOverviewData && data.profile) {
+          lastOverviewData.profile = data.profile;
+        }
+        refreshWebhookStatusUI();
+        return data;
+      }
+      const data = await parseApiJson(
+        await fetch("/api/v2/profile", {
+          method: "PUT",
+          headers: elderHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(buildProfilePayload(webhookValue)),
+        })
+      );
+      applyProfileToForm(data.profile || {});
+      return data;
+    };
+
+    document.getElementById("btn-save-webhook").addEventListener("click", async (e) => {
+      const urlInput = document.getElementById("lab-webhook-url");
+      const rawUrl = (urlInput.value || "").trim();
+      if (!rawUrl) {
+        setStatusLine("webhook-status-line", "請先貼上有效的 https:// 群組通知網址。", "warn");
+        return;
+      }
+      await withBusy(e.currentTarget, "儲存中...", async () => {
+        try {
+          await updateWebhookForActiveTarget(rawUrl);
+          urlInput.value = "";
+          setStatusLine("webhook-status-line", "已啟用家屬異常與漏服主動通知。");
+          showToast("已儲存群組通知網址。");
+        } catch (err) {
+          setStatusLine("webhook-status-line", err.message, "danger");
+        }
+      });
+    });
+
+    document.getElementById("btn-test-webhook").addEventListener("click", async (e) => {
+      const candidate = (document.getElementById("lab-webhook-url").value || "").trim();
+      const useCaregiverRoute = isMonitoringRemoteElder();
+      await withBusy(e.currentTarget, "測試中...", async () => {
+        try {
+          const data = await parseApiJson(
+            await fetch(useCaregiverRoute ? "/api/v2/caregiver/webhook/test" : "/api/v2/profile/webhook/test", {
+              method: "POST",
+              headers: useCaregiverRoute
+                ? { "Content-Type": "application/json" }
+                : elderHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify({ webhook_url: candidate || null }),
+            })
+          );
+          setStatusLine("webhook-status-line", data.message_zh || "測試通知已送出，請查看家人群組。");
+          showToast("測試通知已送出。");
+        } catch (err) {
+          setStatusLine("webhook-status-line", err.message, "danger");
+        }
+      });
+    });
+
+    document.getElementById("btn-clear-webhook").addEventListener("click", async (e) => {
+      await withBusy(e.currentTarget, "停用中...", async () => {
+        try {
+          await updateWebhookForActiveTarget("");
+          document.getElementById("lab-webhook-url").value = "";
+          setStatusLine("webhook-status-line", "已停用群組主動通知。");
+          showToast("已停用群組主動通知。");
+        } catch (err) {
+          setStatusLine("webhook-status-line", err.message, "danger");
+        }
+      });
+    });
+
+    // 6-digit pairing code + QR generation
     document.getElementById("btn-show-pair-code").addEventListener("click", async () => {
       const btn = document.getElementById("btn-show-pair-code");
       await withBusy(btn, "產生中...", async () => {
@@ -2625,9 +3014,22 @@
           const valEl = document.getElementById("pair-code-value");
           valEl.textContent = spaced;
           valEl.dataset.rawCode = rawCode;
+          valEl.dataset.pairUrl = data.pair_url || `${window.location.origin}/dashboard/?pair=${rawCode}`;
+
+          const qrWrap = document.getElementById("pair-qr-wrap");
+          const qrImg = document.getElementById("pair-qr-img");
+          const copyLinkBtn = document.getElementById("btn-copy-pair-link");
+          if (data.qr_png_base64 && qrWrap && qrImg) {
+            qrImg.src = data.qr_png_base64;
+            qrWrap.classList.remove("hidden");
+          }
+          if (copyLinkBtn) {
+            copyLinkBtn.classList.toggle("hidden", !valEl.dataset.pairUrl);
+          }
+
           document.getElementById("pair-code-box").classList.remove("hidden");
           startPairCodeCountdown(data.expires_at);
-          showToast("已產生新的 6 位數親情配對碼。");
+          showToast("已產生新的 6 位數親情配對碼與快速掃描圖碼。");
         } catch (err) {
           showToast(`無法產生配對碼：${err.message}`, "danger");
         }
@@ -2637,6 +3039,11 @@
     document.getElementById("btn-copy-pair-code").addEventListener("click", () => {
       const raw = document.getElementById("pair-code-value").dataset.rawCode || "";
       copyText(raw, "已複製 6 位數配對碼。");
+    });
+
+    document.getElementById("btn-copy-pair-link").addEventListener("click", () => {
+      const link = document.getElementById("pair-code-value").dataset.pairUrl || "";
+      copyText(link, "已複製快速配對連結，傳給家人點開即可自動連線。");
     });
 
     document.getElementById("btn-hide-pair-code").addEventListener("click", () => {
@@ -2890,14 +3297,156 @@
       });
     });
 
+    // Live Demo Playbook 4-step controls + auto-play
+    const highlightDemoStep = (stepNum, statusText) => {
+      document.querySelectorAll(".demo-step-btn").forEach((b) => {
+        b.classList.toggle("is-active-step", Number(b.dataset.step) === stepNum);
+      });
+      const st = document.getElementById("demo-playbook-status");
+      if (st && statusText) st.textContent = statusText;
+    };
+
+    const runDemoStep = async (stepNum) => {
+      if (stepNum === 1) {
+        highlightDemoStep(1, "步驟 1／4：正在重置 72 歲王阿公跨院衝突初始狀態...");
+        const data = await parseApiJson(await fetch("/api/v2/demo/seed", { method: "POST" }));
+        writeStored(UNPAIRED_GATE_KEY, "");
+        isCaregiverActive = true;
+        renderWarRoom(data.overview);
+        markSyncedNow();
+        connectSSE();
+        highlightDemoStep(1, "步驟 1 完成：已回到 72 歲王阿公的跨院處方初始狀態。");
+      } else if (stepNum === 2) {
+        highlightDemoStep(2, "步驟 2／4：正在模擬新處方觸發盤尼西林過敏與重複用藥警示...");
+        await parseApiJson(
+          await fetch("/api/v2/demo/simulate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "scan", slot_key: "noon" }),
+          })
+        );
+        await tryLoadWarRoomOverview(true, { connectStream: false });
+        highlightDemoStep(2, "步驟 2 完成：已於照護動態即時推送危急處方攔截警示。");
+      } else if (stepNum === 3) {
+        highlightDemoStep(3, "步驟 3／4：正在模擬吃藥前拍到 4 顆藥丸（應服 3 顆）異常攔截...");
+        await parseApiJson(
+          await fetch("/api/v2/demo/simulate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "pill_verify", slot_key: "noon" }),
+          })
+        );
+        await tryLoadWarRoomOverview(true, { connectStream: false });
+        highlightDemoStep(3, "步驟 3 完成：已於照護動態即時推送多拿藥丸攔截提醒。");
+      } else if (stepNum === 4) {
+        highlightDemoStep(4, "步驟 4／4：正在模擬長輩核對無誤並完成中午服藥打卡...");
+        await parseApiJson(
+          await fetch("/api/v2/demo/simulate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "adherence", slot_key: "noon" }),
+          })
+        );
+        await tryLoadWarRoomOverview(true, { connectStream: false });
+        highlightDemoStep(4, "步驟 4 完成：今日服藥進度與午餐時段抽屜已即時更新。");
+      }
+    };
+
+    for (const stepNum of [1, 2, 3, 4]) {
+      const btn = document.getElementById(`btn-demo-step-${stepNum}`);
+      if (btn) {
+        btn.addEventListener("click", async () => {
+          if (demoStepBusy) return;
+          if (demoAutoplayRunning) {
+            demoAutoplayCancelled = true;
+          }
+          demoStepBusy = true;
+          try {
+            await runDemoStep(stepNum);
+          } catch (err) {
+            showToast(err.message, "danger");
+          } finally {
+            demoStepBusy = false;
+          }
+        });
+      }
+    }
+
+    const autoplayBtn = document.getElementById("btn-demo-autoplay");
+    if (autoplayBtn) {
+      autoplayBtn.addEventListener("click", async () => {
+        if (demoAutoplayRunning) {
+          demoAutoplayCancelled = true;
+          autoplayBtn.textContent = "一鍵依序自動演練";
+          highlightDemoStep(0, "已停止自動演練，可改由下方單步點選展示。");
+          return;
+        }
+        demoAutoplayRunning = true;
+        demoAutoplayCancelled = false;
+        autoplayBtn.textContent = "停止自動演練";
+        try {
+          for (const step of [1, 2, 3, 4]) {
+            if (demoAutoplayCancelled) break;
+            await runDemoStep(step);
+            if (step < 4 && !demoAutoplayCancelled) {
+              await new Promise((r) => setTimeout(r, 2200));
+            }
+          }
+          if (!demoAutoplayCancelled) {
+            showToast("四步驟展示劇本已演練完成。");
+          }
+        } catch (err) {
+          showToast(`演練中斷：${err.message}`, "danger");
+        } finally {
+          demoAutoplayRunning = false;
+          autoplayBtn.textContent = "一鍵依序自動演練";
+        }
+      });
+    }
+
     document.getElementById("btn-wr-unpair").addEventListener("click", () => {
+      demoAutoplayCancelled = true;
       writeStored(UNPAIRED_GATE_KEY, "1");
       showPairGate();
       showToast("已切回配對頁，可輸入新的 6 位數配對碼。");
     });
 
+    // Auto-pair from QR Code URL (?pair=123456), stripping code from address bar immediately
+    const urlParams = new URLSearchParams(window.location.search);
+    const qrPairCode = (urlParams.get("pair") || "").replace(/\D/g, "");
+    if (urlParams.has("pair")) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
     // Boot
     await ensureLabDevice();
+    if (/^\d{6}$/.test(qrPairCode)) {
+      try {
+        const res = await fetch("/api/v2/caregiver/pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pairing_code: qrPairCode }),
+        });
+        const data = await parseApiJson(res);
+        writeStored(UNPAIRED_GATE_KEY, "");
+        isCaregiverActive = true;
+        renderWarRoom(data.overview);
+        markSyncedNow();
+        connectSSE();
+        showToast("已透過掃描圖碼自動連接長輩照護總覽。");
+        await refreshLabMedBox();
+        return;
+      } catch (err) {
+        const errEl = document.getElementById("pair-error");
+        if (errEl) {
+          errEl.textContent = `${err.message} 請重新產生配對圖碼或輸入新的 6 位數配對碼。`;
+          errEl.classList.remove("hidden");
+        }
+        showPairGate();
+        await refreshLabMedBox();
+        return;
+      }
+    }
     await Promise.all([tryLoadWarRoomOverview(), refreshLabMedBox()]);
   });
 })();

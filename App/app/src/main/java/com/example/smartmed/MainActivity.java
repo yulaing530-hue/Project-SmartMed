@@ -613,6 +613,7 @@ public class MainActivity extends BaseActivity {
         }
         appPrefs.saveCachedSchedule(serverUrl, currentSchedule);
         appPrefs.enqueueOfflineAdherence(serverUrl, items);
+        ReminderModule.scheduleSlotReminders(this, currentSchedule);
         refreshTodayCard();
 
         Toast.makeText(this, "已先記錄於本機，恢復連線後將自動同步。", Toast.LENGTH_LONG).show();

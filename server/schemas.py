@@ -13,6 +13,7 @@ class ProfileUpdateRequest(BaseModel):
     caregiver_name: str = ""
     caregiver_phone: str = ""
     pharmacist_phone: str = ""
+    caregiver_webhook_url: str | None = None
 
 
 class DraftMedInput(BaseModel):
@@ -80,6 +81,20 @@ class ClinicMemoryPinRequest(BaseModel):
     clinic_nhi_id: str
     drug_key: str
     license_no: str
+
+
+class WebhookUpdateRequest(BaseModel):
+    caregiver_webhook_url: str = ""
+
+
+class WebhookTestRequest(BaseModel):
+    webhook_url: str | None = None
+
+
+class OverdueCheckRequest(BaseModel):
+    grace_minutes: int = Field(default=30, ge=0, le=720)
+    target_date: str | None = None
+    now_hhmm: str | None = None
 
 
 class ApiError(Exception):

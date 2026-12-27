@@ -1,13 +1,13 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2026-12-27 23:50 +08:00",
+  "generated_at": "2026-12-28 01:01 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "main",
-    "commit": "d968aac",
-    "commit_date": "2026-12-27T23:32:40+08:00",
-    "commit_msg": "feat(eval,docs): add 5-layer ablation/conformal harness and v2 API/HTTPS deployment docs (T-014)"
+    "commit": "462285d",
+    "commit_date": "2026-12-27T23:50:38+08:00",
+    "commit_msg": "fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
@@ -57,6 +57,21 @@
       "method": "PUT",
       "path": "/api/v2/profile",
       "group": "系統與裝置認證"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/profile/webhook/test",
+      "group": "系統與裝置認證"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v2/caregiver/webhook",
+      "group": "家屬協作與即時串流"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/caregiver/webhook/test",
+      "group": "家屬協作與即時串流"
     },
     {
       "method": "POST",
@@ -122,6 +137,16 @@
       "method": "POST",
       "path": "/api/v2/adherence/slot",
       "group": "排程與用藥依從"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/adherence/check-overdue",
+      "group": "排程與用藥依從"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/caregiver/check-overdue",
+      "group": "家屬協作與即時串流"
     },
     {
       "method": "POST",
@@ -1067,6 +1092,7 @@
       "DrugDetailActivity",
       "HistoryActivity",
       "MainActivity",
+      "MultiPacketEnrollActivity",
       "PillVerifyActivity",
       "ScanResultActivity",
       "SettingsFamilyActivity"
@@ -1093,6 +1119,10 @@
         "to": "SettingsFamilyActivity"
       },
       {
+        "from": "PillVerifyActivity",
+        "to": "MultiPacketEnrollActivity"
+      },
+      {
         "from": "ScanResultActivity",
         "to": "DrugDetailActivity"
       },
@@ -1106,7 +1136,7 @@
       }
     ]
   },
-  "test_count": 54,
+  "test_count": 65,
   "modules": [
     {
       "id": "api",
@@ -1741,6 +1771,33 @@
   ],
   "handoffs": [
     {
+      "id": 13,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@462285d] fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI",
+      "changed_files": [
+        ".github/workflows/ci.yml",
+        "AGENTS.md",
+        "hub/index.html",
+        "hub/llms-full.txt",
+        "hub/llms-track/ai-vision.txt",
+        "hub/llms-track/android-app.txt",
+        "hub/llms-track/backend-data.txt",
+        "hub/llms-track/web-clinical.txt",
+        "hub/llms.txt",
+        "hub/project-state.json",
+        "hub/sync-prompt.md",
+        "server/db.py",
+        "server/vision/prescription_ocr.py",
+        "tests/test_ocr_and_security.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-27 23:51 +08:00"
+    },
+    {
       "id": 12,
       "author": "yulaing530-hue",
       "track": "ai-vision",
@@ -2098,6 +2155,22 @@
   ],
   "activity_logs": [
     {
+      "id": 50,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@462285d] fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI（14 檔）",
+      "created_at": "2026-12-27 23:51 +08:00"
+    },
+    {
+      "id": 49,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-27 23:50 +08:00"
+    },
+    {
       "id": 48,
       "actor": "yulaing530-hue",
       "action": "git_push",
@@ -2318,22 +2391,6 @@
       "actor": "王品翔",
       "action": "human_confirm",
       "target_id": "T-006",
-      "detail": "人工確認完成（2026-12-25 22:49）",
-      "created_at": "2026-12-25 22:49 +08:00"
-    },
-    {
-      "id": 20,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-002",
-      "detail": "更新任務內容",
-      "created_at": "2026-12-25 22:49 +08:00"
-    },
-    {
-      "id": 19,
-      "actor": "王品翔",
-      "action": "human_confirm",
-      "target_id": "T-002",
       "detail": "人工確認完成（2026-12-25 22:49）",
       "created_at": "2026-12-25 22:49 +08:00"
     }
@@ -2592,7 +2649,7 @@
     "ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。"
   ],
   "metrics": {
-    "route_count": 28,
+    "route_count": 33,
     "table_count": 21,
     "drugs_table_count": 12,
     "app_table_count": 9,
@@ -2601,8 +2658,8 @@
     "ddi_curated": 33,
     "ddi_external": 63111,
     "ddi_total": 63144,
-    "test_count": 54,
-    "android_activity_count": 8,
+    "test_count": 65,
+    "android_activity_count": 9,
     "yolo_map50": 93.2,
     "tasks_done": 4,
     "tasks_pending_review": 10,
@@ -2610,7 +2667,7 @@
     "tasks_blocked": 0,
     "tasks_total": 14,
     "tasks_pct": 29,
-    "handoffs_count": 12,
+    "handoffs_count": 13,
     "conflicts_count": 3
   }
 }

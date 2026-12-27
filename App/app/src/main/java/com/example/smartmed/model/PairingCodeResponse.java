@@ -14,4 +14,10 @@ public class PairingCodeResponse {
 
     @SerializedName("dashboard_path")
     public String dashboardPath;
+
+    @SerializedName("pair_url")
+    public String pairUrl;
+
+    @SerializedName("qr_png_base64")
+    public String qrPngBase64;
 }

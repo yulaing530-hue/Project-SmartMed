@@ -1179,6 +1179,105 @@ class TestFastApiV2Integration(unittest.TestCase):
             self.assertFalse((dl_dir / "fake.onnx").exists())
             self.assertFalse((dl_dir / "fake.onnx.tmp").exists())
 
+    def test_idempotency_prescriptions_delete_and_adherence_slot(self) -> None:
+        from unittest.mock import patch
+
+        from server.db import get_app_db
+
+        reg = self.client.post("/api/v2/auth/device", headers={"X-Device-Id": "elder-idem"})
+        self.assertEqual(reg.status_code, 200)
+        headers = {
+            "X-Device-Id": "elder-idem",
+            "X-Device-Secret": reg.json()["device_secret"],
+        }
+
+        def _count(table: str, where: str = "device_id = ?", params: tuple = ("elder-idem",)) -> int:
+            with get_app_db(self.sm.APP_DB_PATH) as con:
+                row = con.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}", params).fetchone()
+                return int(row[0])
+
+        rx_body = {
+            "hospital_name": "冪等測試診所",
+            "meds": [{"name": "Scanol(500mg)", "dose_per_time": 1, "unit": "錠", "times_per_day": 3, "days": 3}],
+        }
+        idem_headers = {**headers, "Idempotency-Key": "rx-key-001"}
+
+        with patch.object(self.sm, "_dispatch_device_webhook") as mock_hook:
+            # 1) POST /api/v2/prescriptions with Idempotency-Key
+            r1 = self.client.post("/api/v2/prescriptions", headers=idem_headers, json=rx_body)
+            self.assertEqual(r1.status_code, 201)
+            self.assertNotIn("x-idempotent-replayed", {k.lower() for k in r1.headers.keys()})
+            rx_id = r1.json()["prescription_id"]
+            ev_after_create = _count("audit_events")
+            hook_after_create = mock_hook.call_count
+
+            # Replay with same key & same payload -> same prescription_id, no duplicate row/event/webhook
+            r2 = self.client.post("/api/v2/prescriptions", headers=idem_headers, json=rx_body)
+            self.assertEqual(r2.status_code, 201)
+            self.assertEqual(r2.headers.get("X-Idempotent-Replayed"), "true")
+            self.assertEqual(r2.json()["prescription_id"], rx_id)
+            self.assertEqual(_count("prescriptions"), 1)
+            self.assertEqual(_count("audit_events"), ev_after_create)
+            self.assertEqual(mock_hook.call_count, hook_after_create)
+
+            # Reuse same key with different payload -> 422 IDEMPOTENCY_KEY_REUSED
+            diff_body = {**rx_body, "hospital_name": "不同診所"}
+            r_diff = self.client.post("/api/v2/prescriptions", headers=idem_headers, json=diff_body)
+            self.assertEqual(r_diff.status_code, 422)
+            self.assertEqual(r_diff.json()["error"]["code"], "IDEMPOTENCY_KEY_REUSED")
+            self.assertEqual(_count("prescriptions"), 1)
+
+            # 2) DELETE /api/v2/prescriptions/{id} repeated -> same deleted_at, no duplicate audit event
+            d1 = self.client.delete(f"/api/v2/prescriptions/{rx_id}", headers=headers)
+            self.assertEqual(d1.status_code, 200)
+            ev_after_del = _count("audit_events")
+            self.assertEqual(ev_after_del, ev_after_create + 1)
+
+            d2 = self.client.delete(f"/api/v2/prescriptions/{rx_id}", headers=headers)
+            self.assertEqual(d2.status_code, 200)
+            self.assertEqual(d2.json()["deleted_at"], d1.json()["deleted_at"])
+            self.assertEqual(_count("audit_events"), ev_after_del)
+
+            # 3) POST /api/v2/adherence/slot monotonic & no duplicate audit_events/webhook
+            rx2 = self.client.post(
+                "/api/v2/prescriptions",
+                headers={**headers, "Idempotency-Key": "rx-key-002"},
+                json=rx_body,
+            )
+            self.assertEqual(rx2.status_code, 201)
+            ev_base = _count("audit_events")
+            mock_hook.reset_mock()
+
+            # First SKIPPED -> updates & sends webhook once
+            s1 = self.client.post("/api/v2/adherence/slot", headers=headers, json={"slot_key": "noon", "status": "SKIPPED"})
+            self.assertEqual(s1.status_code, 200)
+            self.assertGreaterEqual(s1.json()["updated_count"], 1)
+            self.assertEqual(mock_hook.call_count, 1)
+            self.assertEqual(_count("audit_events"), ev_base + 1)
+
+            # Repeated SKIPPED -> no change, no duplicate event/webhook
+            s2 = self.client.post("/api/v2/adherence/slot", headers=headers, json={"slot_key": "noon", "status": "SKIPPED"})
+            self.assertEqual(s2.status_code, 200)
+            self.assertEqual(s2.json()["updated_count"], 0)
+            self.assertEqual(mock_hook.call_count, 1)
+            self.assertEqual(_count("audit_events"), ev_base + 1)
+
+            # Transition SKIPPED -> TAKEN -> updates & appends audit event
+            t1 = self.client.post("/api/v2/adherence/slot", headers=headers, json={"slot_key": "noon", "status": "TAKEN"})
+            self.assertEqual(t1.status_code, 200)
+            self.assertGreaterEqual(t1.json()["updated_count"], 1)
+            self.assertEqual(_count("audit_events"), ev_base + 2)
+
+            # Repeated TAKEN and downgrade attempt SKIPPED -> both no-op
+            t2 = self.client.post("/api/v2/adherence/slot", headers=headers, json={"slot_key": "noon", "status": "TAKEN"})
+            self.assertEqual(t2.status_code, 200)
+            self.assertEqual(t2.json()["updated_count"], 0)
+            s3 = self.client.post("/api/v2/adherence/slot", headers=headers, json={"slot_key": "noon", "status": "SKIPPED"})
+            self.assertEqual(s3.status_code, 200)
+            self.assertEqual(s3.json()["updated_count"], 0)
+            self.assertEqual(_count("audit_events"), ev_base + 2)
+            self.assertEqual(mock_hook.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

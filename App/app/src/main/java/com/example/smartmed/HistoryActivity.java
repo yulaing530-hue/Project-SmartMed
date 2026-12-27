@@ -19,6 +19,7 @@ import com.example.smartmed.network.SmartMedApiClient;
 import com.example.smartmed.reminder.ReminderModule;
 import com.example.smartmed.util.DisplayTextSanitizer;
 import com.example.smartmed.util.TtsHelper;
+import com.example.smartmed.widget.SmartMedWidgetProvider;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -248,6 +249,7 @@ public class HistoryActivity extends BaseActivity {
                 deletingPrescriptionId = -1L;
                 adapter.setDeletingRecordId(-1L);
                 appPrefs.saveCachedSchedule(serverUrl, null);
+                SmartMedWidgetProvider.updateAllWidgets(HistoryActivity.this);
                 Toast.makeText(HistoryActivity.this, message, Toast.LENGTH_SHORT).show();
                 refreshAllData();
             }

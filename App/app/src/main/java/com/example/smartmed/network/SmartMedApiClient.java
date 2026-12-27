@@ -10,6 +10,7 @@ import com.example.smartmed.model.AdherenceSyncItem;
 import com.example.smartmed.model.HealthStatus;
 import com.example.smartmed.model.LasaPair;
 import com.example.smartmed.model.MedItem;
+import com.example.smartmed.model.MultiPacketEnrollResponse;
 import com.example.smartmed.model.PairingCodeResponse;
 import com.example.smartmed.model.PillVerifyResponse;
 import com.example.smartmed.model.PrescriptionCreateRequest;
@@ -118,6 +119,11 @@ public class SmartMedApiClient {
 
     public interface PillVerifyCallback {
         void onSuccess(PillVerifyResponse response);
+        void onError(String error);
+    }
+
+    public interface MultiPacketEnrollCallback {
+        void onSuccess(MultiPacketEnrollResponse response);
         void onError(String error);
     }
 
@@ -289,6 +295,7 @@ public class SmartMedApiClient {
 
     private static final String HDR_DEVICE_ID = "X-" + "Device-Id";
     private static final String HDR_DEVICE_SECRET = "X-" + "Device-Secret";
+    private static final String HDR_IDEMPOTENCY_KEY = "Idempotency-Key";
     private static final MediaType MEDIA_TYPE_JSON = MediaType.parse("application/json; charset=utf-8");
     private static final MediaType MEDIA_TYPE_JPEG = MediaType.parse("image/jpeg");
 
@@ -563,12 +570,25 @@ public class SmartMedApiClient {
     }
 
     public void createPrescription(String baseUrl, PrescriptionCreateRequest request, CreatePrescriptionCallback callback) {
+        createPrescription(baseUrl, request, UUID.randomUUID().toString(), callback);
+    }
+
+    public void createPrescription(
+            String baseUrl,
+            PrescriptionCreateRequest request,
+            String idempotencyKey,
+            CreatePrescriptionCallback callback
+    ) {
         PrescriptionCreateRequest safeReq = request != null ? request : new PrescriptionCreateRequest();
         String payloadJson = gson.toJson(safeReq);
+        final String idemKey = (idempotencyKey != null && !idempotencyKey.trim().isEmpty())
+                ? idempotencyKey.trim()
+                : UUID.randomUUID().toString();
         executeAuthenticated(
                 baseUrl,
                 (urlSnapshot, deviceId, deviceSecret) -> withDeviceHeaders(new Request.Builder()
                         .url(urlSnapshot + "/api/v2/prescriptions")
+                        .header(HDR_IDEMPOTENCY_KEY, idemKey)
                         .post(RequestBody.create(payloadJson, MEDIA_TYPE_JSON)), deviceId, deviceSecret).build(),
                 (code, bodyStr) -> {
                     if (code == 409) {
@@ -775,6 +795,69 @@ public class SmartMedApiClient {
                 },
                 msg -> post(() -> {
                     if (callback != null) callback.onError(msg);
+                })
+        );
+    }
+
+    public void multiPacketEnroll(String baseUrl,
+                                  List<File> files,
+                                  List<String> mimeTypes,
+                                  List<String> slotKeys,
+                                  String localDate,
+                                  boolean autoSave,
+                                  MultiPacketEnrollCallback callback) {
+        if (files == null || slotKeys == null || files.size() < 2 || files.size() > 4 || files.size() != slotKeys.size()) {
+            post(() -> {
+                if (callback != null) callback.onError("請選取 2 至 4 包不同時段的藥包照片。");
+            });
+            return;
+        }
+        for (File f : files) {
+            if (f == null || !f.exists()) {
+                post(() -> {
+                    if (callback != null) callback.onError(MSG_FILE_MISSING);
+                });
+                return;
+            }
+        }
+        final String joinedSlots = String.join(",", slotKeys);
+        executeAuthenticated(
+                baseUrl,
+                (urlSnapshot, deviceId, secret) -> {
+                    MultipartBody.Builder mb = new MultipartBody.Builder().setType(MultipartBody.FORM);
+                    for (int i = 0; i < files.size(); i++) {
+                        File f = files.get(i);
+                        String mime = (mimeTypes != null && i < mimeTypes.size()) ? mimeTypes.get(i) : "image/jpeg";
+                        MediaType mt = parseImageMediaType(mime);
+                        mb.addFormDataPart("files", f.getName(), RequestBody.create(f, mt));
+                    }
+                    mb.addFormDataPart("slot_keys", joinedSlots);
+                    mb.addFormDataPart("auto_save", autoSave ? "true" : "false");
+                    if (localDate != null && !localDate.trim().isEmpty()) {
+                        mb.addFormDataPart("local_date", localDate.trim());
+                    }
+                    return withDeviceHeaders(
+                            new Request.Builder()
+                                    .url(urlSnapshot + "/api/v2/pills/multi-packet-enroll")
+                                    .post(mb.build()),
+                            deviceId,
+                            secret
+                    ).build();
+                },
+                (code, bodyStr) -> {
+                    if (code < 200 || code >= 300) {
+                        throw new ApiClientException(extractErrorMessage(code, bodyStr));
+                    }
+                    MultiPacketEnrollResponse parsed = gson.fromJson(bodyStr, MultiPacketEnrollResponse.class);
+                    if (parsed == null) {
+                        throw new ApiClientException(MSG_PARSE_ERROR);
+                    }
+                    post(() -> {
+                        if (callback != null) callback.onSuccess(parsed);
+                    });
+                },
+                error -> post(() -> {
+                    if (callback != null) callback.onError(error);
                 })
         );
     }

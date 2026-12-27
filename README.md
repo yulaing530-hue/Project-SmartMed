@@ -6,11 +6,11 @@
 | --- | --- |
 | 臨床知識庫（`data/drugs.db`） | **66,594+** 筆 TFDA 藥證（22,561 活躍）· **6,486+** 筆外觀紀錄 · **12** 張資料表 |
 | 雙層藥物交互作用（DDI） | **63,144** 條（Tier 1 中文精選 **33** 條優先 ＋ Tier 2 DDInter 2.0 **63,111** 條，零重複告警） |
-| 運行時資料庫（`data/smartmed_app.db`） | **9** 張資料表（與唯讀臨床庫完全分離） |
-| 後端 API（FastAPI） | **28** 支端點 ＋ SSE 即時事件推播（見 [docs/api.md](docs/api.md)） |
+| 運行時資料庫（`data/smartmed_app.db`） | **11** 張資料表（與唯讀臨床庫完全分離） |
+| 後端 API（FastAPI） | **33** 支端點 ＋ SSE 即時事件推播 ＋ 家屬主動通知 Webhook（見 [docs/api.md](docs/api.md)） |
 | 藥丸偵測／分割模型（`YOLO11s-seg ONNX`） | `box mAP50 = 96.1%` · `mask mAP50 = 95.0%` · `hard_neg_fpr = 0.0%` |
 | 藥丸外觀向量模型（`DINOv2-small LoRA`） | ePillID unseen Top-1 `41.6% → 76.9%`（Sub-center ArcFace） |
-| 自動化測試（離線模式） | **48 / 48** Python 單元測試 ＋ **28 / 28** Android JVM 測試 ＋ **10 / 10** Hub Worker 測試 |
+| 自動化測試（離線模式） | **65 / 65** Python 單元測試 ＋ **31 / 31** Android JVM 測試 ＋ **10 / 10** Hub Worker 測試 |
 
 ---
 
@@ -32,14 +32,14 @@
 1. **偵測分割**：`YOLO11s-seg ONNX`（缺權重時自動降級 OpenCV）框出每顆藥丸並支援 A5 ArUco 核對墊（±0.35 mm）。
 2. **外觀向量與匈牙利指派**：`DINOv2-small LoRA`（RGB 128 雙域灰底正規化）搭配顆次級匈牙利最佳指派與 Split Conformal Guard（誤通過率 ≤ α）。
 3. **刻字輔助核對（選配）**：2×2 拼圖本地 `PP-OCRv6` 刻字比對＋翻面再拍引導（另支援選配 VLM），低信心誠實拒答。
-4. **放大對照證據**：回傳標註預覽圖、每顆藥丸截圖與官方參考圖並排，方便長輩與照顧者複核。
+4. **多包自動建檔與放大對照證據**：支援一次上傳 2–4 包不同時段分裝藥進行跨餐聯合建檔（`POST /api/v2/pills/multi-packet-enroll`）並提供 A5 ArUco 核對墊下載；核對結果回傳標註預覽圖、每顆藥丸截圖與官方參考圖並排，方便長輩與照顧者複核。
 
 ### 4. 雙端即時照護閉環
-- **Android 長輩端（`App/`）**：台灣撕頁農民曆高齡介面、G5-B C3 品牌圖示、`PillVerifyActivity`（6 種白話判定與國語語音朗讀）、完整 v2 API 整合、離線服藥佇列自動回補（`POST /api/v2/adherence/sync`）與 API 36 安全通知。
-- **家屬即時戰情室（`server/web/`）**：正式版「藥房索引櫃」設計（3 視圖），6 位數配對碼免帳密連線，透過 SSE 即時同步服藥與風險事件。
+- **Android 長輩端（`App/`，`v2.0.0`）**：台灣撕頁農民曆高齡介面、G5-B C3 品牌圖示、`PillVerifyActivity`（6 種白話判定與國語語音朗讀）、**`MultiPacketEnrollActivity` 多包自動建檔**、**`SmartMedWidgetProvider` 桌面大字今日進度小工具**、**`BootCompletedReceiver` 開機／更新／調時自動重生鬧鐘**、**配對碼與 QR Code 顯示**、正式版 HTTPS／開發版區網分離 `network_security_config.xml`、離線服藥佇列自動回補（`POST /api/v2/adherence/sync`）與 API 36 安全通知。
+- **家屬即時戰情室（`server/web/`）**：正式版「藥房索引櫃」設計（3 視圖），支援 **6 位數配對碼與 QR Code 掃碼（`?pair=` 自動配對）** 免帳密連線、**A4 看診用藥總表列印（`@media print`）**、**主動通知 Webhook（Discord / Slack / HTTPS JSON）設定與漏服檢查**、**A5 核對墊下載與多包自動建檔**、**現場展示四步驟劇本**，以及透過 SSE 即時同步服藥與風險事件。
 
 ### 5. 5 層消融評測與正式部署文件
-- **API 參考手冊（28 支端點）**：[docs/api.md](docs/api.md)
+- **API 參考手冊（33 支端點）**：[docs/api.md](docs/api.md)
 - **正式 HTTPS 部署與連線穩定指南**：[docs/deployment.md](docs/deployment.md)
 - **5 層消融與 Split Conformal 校準腳本**：
 
@@ -63,17 +63,17 @@ python tools/eval_pill_verify.py --calib-gt path\to\calib.json --gt path\to\blin
 flowchart TD
     subgraph CLIENTS["使用端 Clients"]
         AND["Android 長輩端 (App/)"]
-        WEB["家屬 Web 儀表板原型 (server/web/)"]
+        WEB["家屬 Web 戰情室 (server/web/)"]
     end
 
     subgraph API["FastAPI 後端 (server/)"]
-        MAIN["server/main.py (26 支端點)"]
-        SSE["server/events.py (SSE 即時推播)"]
+        MAIN["server/main.py (33 支端點)"]
+        SSE["server/events.py (SSE 即時推播) + notifications.py"]
     end
 
     subgraph VISION["視覺與 AI 辨識管線 (server/vision/)"]
         OCR["prescription_ocr.py (RapidOCR 2D + 個資遮蔽)"]
-        PV["pill_verify.py (YOLO11s ONNX -> DINOv2 -> 選配 VLM)"]
+        PV["pill_verify.py (YOLO11s-seg ONNX -> DINOv2 -> 選配 VLM)"]
     end
 
     subgraph CLINICAL["4 層臨床安全引擎 (server/clinical/)"]
@@ -82,8 +82,8 @@ flowchart TD
 
     subgraph DATA["雙 SQLite 與模型權重"]
         DRUGDB[("data/drugs.db (唯讀臨床庫, 12 表)")]
-        APPDB[("data/smartmed_app.db (運行時庫, 9 表)")]
-        MODEL["models/pill_detector.onnx (mAP50=93.2%)"]
+        APPDB[("data/smartmed_app.db (運行時庫, 11 表)")]
+        MODEL["models/pill_detector_seg.onnx + pill_embedder.onnx"]
     end
 
     AND -->|"HTTP / JSON"| MAIN
@@ -151,11 +151,16 @@ pip install -r server/requirements.txt
 python tools/bootstrap_kb.py --download-all
 ```
 
-### 3. 取得藥丸偵測模型（選配，缺檔自動降級 OpenCV）
+### 3. 取得藥丸偵測與外觀模型（選配，缺檔自動降級 OpenCV）
 
-從團隊共享 Google Drive `SmartMed_Models` 下載 `pill_detector.onnx` 與 `training_metrics.json`，放到 `models/` 目錄下。訓練流程見 [notebooks/SmartMed_YOLO11_Pill_Train.ipynb](notebooks/SmartMed_YOLO11_Pill_Train.ipynb)。
+模型權重統一存放於團隊共享 Google Drive `SmartMed_Models`，乾淨 clone 後可一鍵下載並做 SHA-256 校驗（訓練流程見 [notebooks/SmartMed_YOLO11_Pill_Train.ipynb](notebooks/SmartMed_YOLO11_Pill_Train.ipynb)）：
 
-### 4. 啟動後端 API 與 Web 測試原型
+```powershell
+python tools/download_models.py
+python tools/download_models.py --check
+```
+
+### 4. 啟動後端 API 與家屬 Web 戰情室
 
 ```powershell
 uvicorn server.main:app --reload
@@ -168,6 +173,7 @@ uvicorn server.main:app --reload
 ```powershell
 $env:SMARTMED_ENABLE_DINOV2 = "0"
 $env:SMARTMED_ENABLE_VLM = "0"
+$env:SMARTMED_ENABLE_LOCAL_IMPRINT = "0"
 python -m unittest discover -s tests -q
 ```
 
@@ -193,16 +199,16 @@ cd App
 
 | 分類 | 路徑 | 說明 |
 | --- | --- | --- |
-| 使用端（Android） | `App/` | 長輩端 Android 專案（7 個 Activity、提醒、語音播報） |
-| 使用端（Web 原型） | `server/web/` | 家屬 Web 戰情室測試原型／模板（Stage 4 正式重構） |
+| 使用端（Android） | `App/` | 長輩端 Android 專案（8 個 Activity、開機鬧鐘重生、桌面大字小工具、多包建檔、語音播報） |
+| 使用端（Web） | `server/web/` | 家屬 Web 正式版戰情室「藥房索引櫃」（A4 看診列印、QR 配對、主動通知設定、展示劇本） |
 | 靜態設計原型 | `prototype/index.html` | 互動設計原型 |
-| 後端 API 與事件 | `server/` | FastAPI 26 支端點、SSE 推播、雙庫存取與 Dockerfile |
-| 視覺與 AI 辨識 | `server/vision/` | 2D 藥單 OCR、YOLO11s ONNX、DINOv2-small、選配 VLM |
+| 後端 API 與事件 | `server/` | FastAPI 33 支端點、SSE 推播、Webhook 主動通知、純 Python QR 編碼、雙庫存取與 Dockerfile |
+| 視覺與 AI 辨識 | `server/vision/` | 2D 藥單 OCR、YOLO11s-seg ONNX、DINOv2-small、多包聯合建檔、選配 VLM |
 | 臨床安全引擎 | `server/clinical/` | 成分正規化、TFDA 查詢、4 層安全檢查 |
-| 資料庫與模型 | `data/`、`models/` | `drugs.db`、`smartmed_app.db`、`pill_detector.onnx` |
-| 資料工程與測試 | `tools/`、`notebooks/`、`tests/` | 匯入腳本、Colab 訓練筆記、離線評測、30 項自動化測試 |
+| 資料庫與模型 | `data/`、`models/` | `drugs.db`、`smartmed_app.db`、`pill_detector_seg.onnx`、`pill_embedder.onnx` |
+| 資料工程與測試 | `tools/`、`notebooks/`、`tests/` | 匯入腳本、模型下載校驗、Colab 訓練筆記、離線評測、65 項 Python 自動化測試 |
 | 團隊協作平台 | `hub/`、`workers/smartmed-hub/` | 互動看板、`llms*.txt`、Cloudflare Worker 與 MCP Server |
-| 文件與規格 | `PRODUCT.md`、`DESIGN.md`、`docs/` | 產品定位、視覺規範、API 文件與架構圖 |
+| 文件與規格 | `PRODUCT.md`、`DESIGN.md`、`docs/` | 產品定位、視覺規範、API 手冊、HTTPS 部署指南與架構圖 |
 
 > [!CAUTION]
 > **開發禁區與隱私規範**
@@ -215,7 +221,8 @@ cd App
 
 - [docs/architecture.md](docs/architecture.md) — 完整 7 張 Mermaid 架構圖與檔案速查表
 - [docs/smartmed_v2_team_proposal.md](docs/smartmed_v2_team_proposal.md) — 系統重構計畫書、分工契約與 3 分鐘 Demo 腳本
-- [docs/api.md](docs/api.md) — API 介面說明
+- [docs/api.md](docs/api.md) — API 參考手冊（完整 33 支端點與冪等／通知契約）
+- [docs/deployment.md](docs/deployment.md) — 正式 HTTPS 部署、Docker／Cloud Run、Android 2.0 連線安全與漏服排程指南
 - [PRODUCT.md](PRODUCT.md) — 產品定位與核心目標
 - [DESIGN.md](DESIGN.md) / [App/DESIGN.md](App/DESIGN.md) — 視覺與無障礙設計規範
 - [AGENTS.md](AGENTS.md) — 團隊 AI 共同開發守則

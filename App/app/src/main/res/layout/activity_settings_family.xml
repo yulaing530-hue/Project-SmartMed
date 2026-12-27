@@ -261,11 +261,23 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="請將以下六位數配對碼提供給家人"
+                            android:text="家人可用手機掃描圖碼免輸入，或直接輸入六位數配對碼"
                             android:textSize="17sp"
                             android:textStyle="bold"
                             android:textColor="@color/text_primary"
-                            android:layout_marginBottom="6dp" />
+                            android:layout_marginBottom="8dp" />
+
+                        <ImageView
+                            android:id="@+id/iv_pairing_qr"
+                            android:layout_width="210dp"
+                            android:layout_height="210dp"
+                            android:layout_gravity="center_horizontal"
+                            android:layout_marginBottom="10dp"
+                            android:padding="8dp"
+                            android:background="@color/card_white"
+                            android:scaleType="fitCenter"
+                            android:contentDescription="家人快速配對掃描圖碼"
+                            android:visibility="gone" />
 
                         <TextView
                             android:id="@+id/tv_pairing_code"
@@ -303,7 +315,22 @@
                             app:backgroundTint="@color/card_white"
                             app:cornerRadius="10dp"
                             app:strokeWidth="2dp"
-                            app:strokeColor="@color/card_stroke" />
+                            app:strokeColor="@color/card_stroke"
+                            android:layout_marginBottom="8dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_share_pairing_link"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="分享快速配對連結給家人"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/white"
+                            app:backgroundTint="@color/success_green"
+                            app:cornerRadius="10dp"
+                            android:visibility="gone" />
                     </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton

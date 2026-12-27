@@ -1,19 +1,19 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2026-12-27 23:50 +08:00
-Git：main @ d968aac (feat(eval,docs): add 5-layer ablation/conformal harness and v2 API/HTTPS deployment docs (T-014))
+生成時間：2026-12-28 01:01 +08:00
+Git：main @ 462285d (fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI)
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
 目前階段：Pill-Graph 2.0 Stage 4 進行中（家屬 Web 改版＋品牌視覺定稿，待人工驗收）
 
 ## 1. 核心數據快照
-- API 端點數：28
+- API 端點數：33
 - 資料表數：21（drugs.db 12 張 + smartmed_app.db 9 張）
 - TFDA 藥證：66,610；外觀紀錄：6,558
 - DDI 規則：63,144（Tier 1 中文精選 33；Tier 2 DDInter 2.0 63,111）
 - YOLO11s ONNX mAP50：93.2%
-- 單元測試數：54
+- 單元測試數：65
 - 已人工確認任務：4/14 (29%) · 10 項待人工確認
 
 ## 2. 團隊必守 AI 規則與禁區
@@ -36,6 +36,8 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - **ADR-05｜server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。（原因：避免組員誤認現有原型為最終設計而綁死 UI 結構。）
 
 ## 4. 最近 AI 與組員交接紀錄
+- [2026-12-27 23:51 +08:00] yulaing530-hue（軌道：all）：[main@462285d] fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI
+  - 修改檔案：.github/workflows/ci.yml, AGENTS.md, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, server/db.py, server/vision/prescription_ocr.py, tests/test_ocr_and_security.py
 - [2026-12-27 23:33 +08:00] yulaing530-hue（軌道：ai-vision）：[main@d968aac] feat(eval,docs): add 5-layer ablation/conformal harness and v2 API/HTTPS deployment docs (T-014)
   - 修改檔案：AGENTS.md, README.md, docs/api.md, docs/deployment.md, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, hub/team-progress.json, server/vision/pill_verify.py, tests/test_eval_harness.py, tools/eval_pill_verify.py
 - [2026-12-27 23:32 +08:00] Frank（軌道：web-clinical｜任務：T-014）：完成 Stage 4C T-014（5 層消融評測與 Split Conformal 校準腳本、28 支完整 API 文件、正式 HTTPS 部署連線指南與 README 更新），同時完成並推送 T-013 UX 瑕疵修正（c57e1d4）。
@@ -59,8 +61,6 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
   - 修改檔案：App/app/src/main/res/drawable/ic_launcher_background.xml, App/app/src/main/res/drawable/ic_launcher_foreground.xml, App/app/src/main/res/mipmap-hdpi/ic_launcher.webp, App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp, DESIGN.md, assets/brand/smartmed-favicon.svg, assets/brand/smartmed-mark.svg, prototype/index.html, server/web/index.html, workers/smartmed-hub/src/index.js
 - [2026-12-26 00:47 +08:00] yulaing530-hue（軌道：all）：[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar
   - 修改檔案：App/app/src/main/res/drawable/ic_launcher_background.xml, App/app/src/main/res/drawable/ic_launcher_foreground.xml, App/app/src/main/res/drawable/ic_launcher_monochrome.xml, App/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml, App/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml, App/app/src/main/res/mipmap-hdpi/ic_launcher.webp, App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp, DESIGN.md, assets/brand/smartmed-favicon.svg, assets/brand/smartmed-mark-mono.svg, assets/brand/smartmed-mark.svg, prototype/index.html, server/web/index.html, server/web/styles.css, workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
-- [2026-12-25 23:38 +08:00] yulaing530-hue（軌道：all）：[main@a1fb8c6] fix(hub): filter git-event conflict alerts to other owners' in_progress tasks (v2.2.1)
-  - 修改檔案：workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
 
 ## 5. 檔案重疊碰撞警告
 - [HIGH] `server/vision/pill_detector_onnx.py` → T-004(Frank)、T-009(Frank)、T-010(Frank)
@@ -131,7 +131,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [plan] 6. 下一階段規劃 / Pill-Graph 2.0 升級路線：Stage 1（P0 品牌查詢修正、10 碼健保碼、匈牙利指派）→ Stage 2（YOLO11s-seg + DINOv2-LoRA）→ Stage 3（Conformal Guard）→ Stage 4（正式雙端）。｜路徑：server/clinical/kb.py, server/vision/pill_verify.py, server/web/, App/
 - [legacy] 7. 文件與遺留區 / 早期 MVP 與舊版測試檔：歷史遺留檔案，保留作對照參考，開發時請勿與主專案混改。｜路徑：Project-SmartMed/, meds.db, yolov8n.pt, yolov8n.onnx, test_pill.jpg
 
-## 8. 28 支 FastAPI 端點契約
+## 8. 33 支 FastAPI 端點契約
 
 ### 頁面與舊版相容（4）
 - `GET /dashboard`
@@ -139,12 +139,22 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - `POST /upload`
 - `GET /history`
 
-### 系統與裝置認證（5）
+### 系統與裝置認證（6）
 - `GET /api/v2/health`
 - `POST /api/v2/auth/device`
 - `GET /api/v2/profile`
 - `PUT /api/v2/profile`
+- `POST /api/v2/profile/webhook/test`
 - `POST /api/v2/pairing/code`
+
+### 家屬協作與即時串流（7）
+- `PUT /api/v2/caregiver/webhook`
+- `POST /api/v2/caregiver/webhook/test`
+- `POST /api/v2/caregiver/check-overdue`
+- `POST /api/v2/caregiver/pair`
+- `POST /api/v2/caregiver/follow-device`
+- `GET /api/v2/caregiver/overview`
+- `GET /api/v2/caregiver/events`
 
 ### 藥單掃描與管理（5）
 - `POST /api/v2/prescriptions/scan`
@@ -160,16 +170,11 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - `POST /api/v2/pills/multi-packet-enroll`
 - `POST /api/v2/pills/verify`
 
-### 排程與用藥依從（3）
+### 排程與用藥依從（4）
 - `GET /api/v2/schedule/today`
 - `POST /api/v2/adherence/slot`
+- `POST /api/v2/adherence/check-overdue`
 - `POST /api/v2/adherence/sync`
-
-### 家屬協作與即時串流（4）
-- `POST /api/v2/caregiver/pair`
-- `POST /api/v2/caregiver/follow-device`
-- `GET /api/v2/caregiver/overview`
-- `GET /api/v2/caregiver/events`
 
 ### Demo 展示輔助（2）
 - `POST /api/v2/demo/seed`
@@ -226,6 +231,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - `MainActivity` -> `PillVerifyActivity`
 - `MainActivity` -> `ScanResultActivity`
 - `MainActivity` -> `SettingsFamilyActivity`
+- `PillVerifyActivity` -> `MultiPacketEnrollActivity`
 - `ScanResultActivity` -> `DrugDetailActivity`
 - `ScanResultActivity` -> `HistoryActivity`
 - `SettingsFamilyActivity` -> `AddPatientActivity`

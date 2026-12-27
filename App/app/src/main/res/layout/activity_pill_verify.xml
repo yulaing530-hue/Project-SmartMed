@@ -228,6 +228,22 @@
                 app:cornerRadius="10dp"
                 app:strokeWidth="2dp"
                 app:strokeColor="@color/card_stroke"
+                android:layout_marginBottom="10dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_open_multi_packet_enroll"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="連拍多包自動建檔（2 至 4 包）"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                android:textColor="@color/almanac_vermilion"
+                app:backgroundTint="@color/surface_tint"
+                app:cornerRadius="10dp"
+                app:strokeWidth="2dp"
+                app:strokeColor="@color/almanac_vermilion"
                 android:layout_marginBottom="14dp" />
 
             <!-- 載入中提示 -->

@@ -189,6 +189,11 @@ public class PillVerifyActivity extends BaseActivity {
                 galleryLauncher.launch("image/*");
             }
         });
+        View btnMultiEnroll = findViewById(R.id.btn_open_multi_packet_enroll);
+        if (btnMultiEnroll != null) {
+            btnMultiEnroll.setOnClickListener(v ->
+                    startActivity(new Intent(this, MultiPacketEnrollActivity.class)));
+        }
         btnFlipRetake.setOnClickListener(v -> {
             if (!isVerifying) {
                 openCamera();
@@ -791,6 +796,7 @@ public class PillVerifyActivity extends BaseActivity {
                 : 0;
         appPrefs.saveCachedSchedule(serverUrl, currentSchedule);
         appPrefs.enqueueOfflineAdherence(serverUrl, items);
+        ReminderModule.scheduleSlotReminders(this, currentSchedule);
         return true;
     }
 

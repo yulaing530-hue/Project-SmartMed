@@ -20,13 +20,17 @@ import com.example.smartmed.model.MedItem;
 import com.example.smartmed.model.ReminderSlot;
 import com.example.smartmed.model.TodaySchedule;
 import com.example.smartmed.util.TimingMapper;
+import com.example.smartmed.widget.SmartMedWidgetProvider;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 用藥提醒模組：
@@ -200,6 +204,7 @@ public final class ReminderModule {
         if (context == null) {
             return;
         }
+        SmartMedWidgetProvider.updateAllWidgets(context);
         cancelAllSlotReminders(context);
         AppPrefs prefs = new AppPrefs(context);
         if (!prefs.isDoseReminderEnabled() || schedule == null || schedule.slots == null) {
@@ -241,6 +246,68 @@ public final class ReminderModule {
             );
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
         }
+    }
+
+    /**
+     * 從本機快取排程重建所有鬧鐘（供手機重開機、時區變更或版本更新後自動呼叫）。
+     */
+    public static void rescheduleFromCachedSchedule(Context context) {
+        if (context == null) {
+            return;
+        }
+        AppPrefs prefs = new AppPrefs(context);
+        if (!prefs.isDoseReminderEnabled()) {
+            cancelAllSlotReminders(context);
+            return;
+        }
+        TodaySchedule cached = prefs.getCachedSchedule(prefs.getServerUrl());
+        if (cached == null) {
+            return;
+        }
+        String todayStr = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        TodaySchedule effective = todayStr.equals(cached.date)
+                ? cached
+                : TodaySchedule.resetForDate(cached, todayStr);
+        scheduleSlotReminders(context, effective);
+    }
+
+    /**
+     * 當單一時段鬧鐘響起後，自動預約隔日同時段提醒，避免長輩未開 App 時次日失靈。
+     */
+    public static void rescheduleSingleSlotForNextDay(Context context,
+                                                      String slotKey,
+                                                      String slotLabel,
+                                                      String timeHhmm,
+                                                      String medSummary,
+                                                      int notificationId) {
+        if (context == null) {
+            return;
+        }
+        AppPrefs prefs = new AppPrefs(context);
+        if (!prefs.isDoseReminderEnabled()) {
+            return;
+        }
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) {
+            return;
+        }
+        int requestCode = notificationId > 0 ? notificationId : requestCodeForSlot(slotKey);
+        long nextTriggerAt = computeNextTriggerMillis(timeHhmm, true, System.currentTimeMillis());
+
+        Intent intent = new Intent(context, DoseReminderReceiver.class);
+        intent.putExtra(DoseReminderReceiver.EXTRA_SLOT_KEY, slotKey);
+        intent.putExtra(DoseReminderReceiver.EXTRA_SLOT_LABEL, slotLabel);
+        intent.putExtra(DoseReminderReceiver.EXTRA_TIME_HHMM, timeHhmm);
+        intent.putExtra(DoseReminderReceiver.EXTRA_MED_SUMMARY, medSummary);
+        intent.putExtra(DoseReminderReceiver.EXTRA_NOTIFICATION_ID, requestCode);
+
+        PendingIntent pi = PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerAt, pi);
     }
 
     public static boolean sendTestNotification(Context context) {

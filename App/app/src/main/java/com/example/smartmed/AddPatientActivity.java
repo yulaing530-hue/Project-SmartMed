@@ -16,6 +16,7 @@ import com.example.smartmed.config.AppPrefs;
 import com.example.smartmed.model.ProfileDto;
 import com.example.smartmed.network.SmartMedApiClient;
 import com.example.smartmed.util.DisplayTextSanitizer;
+import com.example.smartmed.widget.SmartMedWidgetProvider;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 
@@ -301,6 +302,7 @@ public class AddPatientActivity extends BaseActivity {
         appPrefs.setCaregiverPhone(caregiverPhone);
         appPrefs.setPharmacistPhone(pharmacistPhone);
         appPrefs.setElderNotes(notes);
+        SmartMedWidgetProvider.updateAllWidgets(this);
 
         StringBuilder summary = new StringBuilder();
         summary.append("稱呼：").append(name).append("\n");

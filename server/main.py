@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import re
 import sqlite3
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -41,22 +43,34 @@ from server.db import (
     clear_pair_failures,
     consume_pairing_code,
     create_pairing_code,
+    find_overdue_slots,
     get_app_db,
+    get_idempotency_record,
+    get_user_webhook_url,
     init_app_db,
     issue_caregiver_session_direct,
     list_recent_events,
     load_active_meds_flat,
     load_active_prescriptions,
+    record_alert_dispatch_if_new,
     record_pair_failure,
     register_or_verify_device,
     resolve_caregiver_device,
     row_to_med_dict,
     row_to_profile,
+    save_idempotency_record,
     slots_for_med,
     upsert_adherence_monotonic,
 )
 from server.demo_seed import seed_demo_elder
 from server.events import broker
+from server.notifications import (
+    dispatch_webhook_async,
+    resolve_effective_webhook_url,
+    send_webhook_sync,
+    validate_webhook_url,
+)
+from server.qr_code import generate_qr_data_uri
 from server.schemas import (
     AdherenceSlotRequest,
     AdherenceSyncRequest,
@@ -64,9 +78,12 @@ from server.schemas import (
     CaregiverPairRequest,
     ClinicMemoryPinRequest,
     DemoSimulateRequest,
+    OverdueCheckRequest,
     PrescriptionCreateRequest,
     PrescriptionPreviewRequest,
     ProfileUpdateRequest,
+    WebhookTestRequest,
+    WebhookUpdateRequest,
 )
 from server.vision.aruco_mat import generate_aruco_mat_png
 from server.vision.multi_packet import enroll_pills_from_multiple_packets
@@ -258,6 +275,43 @@ def _publish_event(device_id: str, event_type: str, payload: dict[str, Any]) -> 
     return ev
 
 
+def _dispatch_device_webhook(
+    device_id: str,
+    *,
+    event_type: str,
+    severity: str,
+    title_zh: str,
+    message_zh: str,
+) -> bool:
+    with get_app_db(APP_DB_PATH) as con:
+        u = con.execute("SELECT elder_name, caregiver_webhook_url FROM users WHERE device_id = ?", (device_id,)).fetchone()
+    elder_name = str(u["elder_name"] or "").strip() if u else ""
+    webhook_url = str(u["caregiver_webhook_url"] or "").strip() if u else ""
+    return dispatch_webhook_async(
+        webhook_url,
+        event_type=event_type,
+        severity=severity,
+        title_zh=title_zh,
+        message_zh=message_zh,
+        elder_name=elder_name,
+    )
+
+
+_SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9.\-:\[\]]+$")
+
+
+def _public_base_url(request: Request) -> str:
+    fwd_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    fwd_host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
+    scheme = fwd_proto if fwd_proto in ("http", "https") else (request.url.scheme or "http")
+    if fwd_host and _SAFE_HOST_RE.fullmatch(fwd_host):
+        return f"{scheme}://{fwd_host}"
+    base_host = request.url.netloc or (request.headers.get("host") or "").strip()
+    if base_host and _SAFE_HOST_RE.fullmatch(base_host):
+        return f"{scheme}://{base_host}"
+    return str(request.base_url).rstrip("/")
+
+
 # ---------- Dashboard Static Routes ----------
 @app.get("/dashboard", include_in_schema=False)
 def redirect_dashboard() -> RedirectResponse:
@@ -403,25 +457,52 @@ def v2_update_profile(
 ) -> dict[str, Any]:
     did, _ = _require_elder_device(x_device_id, x_device_secret, allow_auto_create=True)
     cleaned_allergies = sorted({normalize_allergy_tag(a) for a in body.allergies if a and a.strip()})
+    validated_webhook: str | None = None
+    if body.caregiver_webhook_url is not None:
+        try:
+            validated_webhook = validate_webhook_url(body.caregiver_webhook_url)
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_WEBHOOK_URL", str(exc))
     now_iso = taipei_now_iso()
     with get_app_db(APP_DB_PATH, write=True) as con:
-        con.execute(
-            """UPDATE users
-               SET elder_name = ?, age = ?, gender = ?, allergies_json = ?,
-                   caregiver_name = ?, caregiver_phone = ?, pharmacist_phone = ?, updated_at = ?
-               WHERE device_id = ?""",
-            (
-                body.elder_name.strip(),
-                body.age,
-                body.gender.strip(),
-                json.dumps(cleaned_allergies, ensure_ascii=False),
-                body.caregiver_name.strip(),
-                body.caregiver_phone.strip(),
-                body.pharmacist_phone.strip(),
-                now_iso,
-                did,
-            ),
-        )
+        if validated_webhook is not None:
+            con.execute(
+                """UPDATE users
+                   SET elder_name = ?, age = ?, gender = ?, allergies_json = ?,
+                       caregiver_name = ?, caregiver_phone = ?, pharmacist_phone = ?,
+                       caregiver_webhook_url = ?, updated_at = ?
+                   WHERE device_id = ?""",
+                (
+                    body.elder_name.strip(),
+                    body.age,
+                    body.gender.strip(),
+                    json.dumps(cleaned_allergies, ensure_ascii=False),
+                    body.caregiver_name.strip(),
+                    body.caregiver_phone.strip(),
+                    body.pharmacist_phone.strip(),
+                    validated_webhook,
+                    now_iso,
+                    did,
+                ),
+            )
+        else:
+            con.execute(
+                """UPDATE users
+                   SET elder_name = ?, age = ?, gender = ?, allergies_json = ?,
+                       caregiver_name = ?, caregiver_phone = ?, pharmacist_phone = ?, updated_at = ?
+                   WHERE device_id = ?""",
+                (
+                    body.elder_name.strip(),
+                    body.age,
+                    body.gender.strip(),
+                    json.dumps(cleaned_allergies, ensure_ascii=False),
+                    body.caregiver_name.strip(),
+                    body.caregiver_phone.strip(),
+                    body.pharmacist_phone.strip(),
+                    now_iso,
+                    did,
+                ),
+            )
         profile = row_to_profile(con.execute("SELECT * FROM users WHERE device_id = ?", (did,)).fetchone())
     age_txt = f"{profile['age']} 歲" if profile.get("age") is not None else "未填年齡"
     _publish_event(
@@ -437,14 +518,89 @@ def v2_update_profile(
     return {"profile": profile}
 
 
+def _run_webhook_test_for_device(did: str, elder_name: str, candidate_raw: str | None) -> dict[str, Any]:
+    candidate = (candidate_raw or "").strip() if candidate_raw is not None else ""
+    if not candidate:
+        with get_app_db(APP_DB_PATH) as con:
+            candidate = resolve_effective_webhook_url(get_user_webhook_url(con, did))
+    if not candidate:
+        raise ApiError(400, "WEBHOOK_NOT_CONFIGURED", "尚未設定家屬主動通知網址。")
+    try:
+        validated = validate_webhook_url(candidate)
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_WEBHOOK_URL", str(exc))
+    ok, msg = send_webhook_sync(
+        validated,
+        event_type="webhook_test",
+        severity="INFO",
+        title_zh="家屬異常與漏服通知連線測試",
+        message_zh="已成功接通智藥管家主動通知。日後若有危急用藥衝突、藥丸顆數不符或漏服提醒，系統將即時推播至此。",
+        elder_name=elder_name,
+    )
+    if not ok:
+        raise ApiError(502, "WEBHOOK_DELIVERY_FAILED", msg)
+    return {"ok": True, "message_zh": msg}
+
+
+@app.post("/api/v2/profile/webhook/test")
+def v2_test_webhook(
+    body: WebhookTestRequest,
+    x_device_id: str | None = Header(default=None),
+    x_device_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    did, profile = _require_elder_device(x_device_id, x_device_secret, allow_auto_create=True)
+    return _run_webhook_test_for_device(did, profile.get("elder_name") or "", body.webhook_url)
+
+
+@app.put("/api/v2/caregiver/webhook")
+def v2_caregiver_update_webhook(
+    body: WebhookUpdateRequest,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    did = _require_caregiver(request, authorization)
+    try:
+        validated = validate_webhook_url(body.caregiver_webhook_url)
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_WEBHOOK_URL", str(exc))
+    now_iso = taipei_now_iso()
+    with get_app_db(APP_DB_PATH, write=True) as con:
+        con.execute(
+            "UPDATE users SET caregiver_webhook_url = ?, updated_at = ? WHERE device_id = ?",
+            (validated, now_iso, did),
+        )
+        row = con.execute("SELECT * FROM users WHERE device_id = ?", (did,)).fetchone()
+        if row is None:
+            raise ApiError(404, "USER_NOT_FOUND", "找不到配對的長輩資料。")
+        profile = row_to_profile(row)
+    return {"profile": profile}
+
+
+@app.post("/api/v2/caregiver/webhook/test")
+def v2_caregiver_test_webhook(
+    body: WebhookTestRequest,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    did = _require_caregiver(request, authorization)
+    with get_app_db(APP_DB_PATH) as con:
+        row = con.execute("SELECT elder_name FROM users WHERE device_id = ?", (did,)).fetchone()
+    elder_name = str(row["elder_name"] or "").strip() if row else ""
+    return _run_webhook_test_for_device(did, elder_name, body.webhook_url)
+
+
 @app.post("/api/v2/pairing/code")
 def v2_create_pairing_code(
+    request: Request,
     x_device_id: str | None = Header(default=None),
     x_device_secret: str | None = Header(default=None),
 ) -> dict[str, Any]:
     did, _ = _require_elder_device(x_device_id, x_device_secret, allow_auto_create=True)
     with get_app_db(APP_DB_PATH, write=True) as con:
-        return create_pairing_code(con, did)
+        res = create_pairing_code(con, did)
+    pair_url = f"{_public_base_url(request)}/dashboard/?pair={res['pairing_code']}"
+    qr_uri = generate_qr_data_uri(pair_url, scale=8, border=4)
+    return {**res, "pair_url": pair_url, "qr_png_base64": qr_uri}
 
 
 # ---------- v2 Prescription Scan, Preview Safety, Save & Soft-Delete ----------
@@ -528,10 +684,18 @@ def v2_create_prescription(
     body: PrescriptionCreateRequest,
     x_device_id: str | None = Header(default=None),
     x_device_secret: str | None = Header(default=None),
-) -> dict[str, Any]:
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+) -> Any:
     did, profile = _require_elder_device(x_device_id, x_device_secret, allow_auto_create=True)
     if not body.meds:
         raise ApiError(400, "EMPTY_MEDS", "至少需要 1 項藥品才能入庫。")
+
+    idem_key = (idempotency_key or "").strip()[:128]
+    request_hash = ""
+    if idem_key:
+        request_hash = hashlib.sha256(
+            json.dumps(body.model_dump(mode="json"), sort_keys=True, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
 
     today_str = taipei_today().isoformat()
     visit_date = (body.visit_date or today_str)[:10]
@@ -540,6 +704,21 @@ def v2_create_prescription(
 
     # Always re-resolve ingredients & re-run 4-layer safety on server (NEVER trust client ingredients!)
     with get_app_db(APP_DB_PATH, write=True) as app_con:
+        if idem_key:
+            existing_idem = get_idempotency_record(app_con, did, "POST:/api/v2/prescriptions", idem_key)
+            if existing_idem is not None:
+                if existing_idem["request_hash"] != request_hash:
+                    raise ApiError(
+                        422,
+                        "IDEMPOTENCY_KEY_REUSED",
+                        "相同的冪等金鑰不可用於不同的處方內容，請重新整理後再試。",
+                    )
+                return JSONResponse(
+                    status_code=existing_idem["status_code"],
+                    content=existing_idem["response"],
+                    headers={"X-Idempotent-Replayed": "true"},
+                )
+
         active_meds = load_active_meds_flat(app_con, did)
         kb_con = open_kb_ro(DRUGS_DB_PATH)
         try:
@@ -644,14 +823,35 @@ def v2_create_prescription(
                 "summary_zh": f"已確認入庫「{body.hospital_name or '診所藥單'}」共 {len(saved_meds)} 種藥（安全等級：{safety['overall_level']}）。",
             },
         )
+        resp_payload = {
+            "prescription_id": rx_id,
+            "created_at": now_iso,
+            "meds": saved_meds,
+            "safety_report": safety,
+            "today_schedule": today_schedule,
+        }
+        if idem_key:
+            save_idempotency_record(
+                app_con,
+                did,
+                "POST:/api/v2/prescriptions",
+                idem_key,
+                request_hash,
+                201,
+                resp_payload,
+            )
     broker.publish_sync(did, ev)
-    return {
-        "prescription_id": rx_id,
-        "created_at": now_iso,
-        "meds": saved_meds,
-        "safety_report": safety,
-        "today_schedule": today_schedule,
-    }
+    if safety["overall_level"] in ("CRITICAL", "HIGH"):
+        top_titles = [a.get("title_zh", "") for a in safety.get("alerts", [])[:2] if a.get("title_zh")]
+        detail = "；".join(top_titles) if top_titles else "偵測到跨院用藥衝突或過敏風險，請盡速確認。"
+        _dispatch_device_webhook(
+            did,
+            event_type="prescription_saved",
+            severity=safety["overall_level"],
+            title_zh=f"新處方偵測到用藥風險（{body.hospital_name or '診所藥單'}）",
+            message_zh=detail,
+        )
+    return resp_payload
 
 
 @app.get("/api/v2/prescriptions")
@@ -674,20 +874,24 @@ def v2_delete_prescription(
 ) -> dict[str, Any]:
     did, _ = _require_elder_device(x_device_id, x_device_secret, allow_auto_create=False)
     now_iso = taipei_now_iso()
+    ev = None
     with get_app_db(APP_DB_PATH, write=True) as con:
         rx = con.execute("SELECT id, device_id, hospital_name, deleted_at FROM prescriptions WHERE id = ?", (prescription_id,)).fetchone()
         if rx is None or rx["device_id"] != did:
             raise ApiError(404, "PRESCRIPTION_NOT_FOUND", "找不到指定的藥單。")
+        deleted_at = rx["deleted_at"]
         if rx["deleted_at"] is None:
             con.execute("UPDATE prescriptions SET deleted_at = ? WHERE id = ?", (now_iso, prescription_id))
-        ev = append_audit_event(
-            con,
-            did,
-            "prescription_deleted",
-            {"prescription_id": prescription_id, "summary_zh": f"已封存移除「{rx['hospital_name']}」處方（保留歷史服藥紀錄）。"},
-        )
-    broker.publish_sync(did, ev)
-    return {"deleted": True, "prescription_id": prescription_id, "deleted_at": now_iso}
+            deleted_at = now_iso
+            ev = append_audit_event(
+                con,
+                did,
+                "prescription_deleted",
+                {"prescription_id": prescription_id, "summary_zh": f"已封存移除「{rx['hospital_name']}」處方（保留歷史服藥紀錄）。"},
+            )
+    if ev is not None:
+        broker.publish_sync(did, ev)
+    return {"deleted": True, "prescription_id": prescription_id, "deleted_at": deleted_at}
 
 
 @app.post("/api/v2/clinic-memory")
@@ -898,6 +1102,14 @@ async def v2_verify_pills(
             "summary_zh": result["summary_zh"],
         },
     )
+    if result["verdict"] in ("COUNT_MISMATCH", "LOOKALIKE_CONFIRM_IMPRINT", "LOOKALIKE_FLIP_TO_VERIFY"):
+        _dispatch_device_webhook(
+            did,
+            event_type="pill_verified",
+            severity="HIGH" if result["verdict"] == "COUNT_MISMATCH" else "MODERATE",
+            title_zh=f"吃藥前核對異常（{SLOT_LABELS_ZH.get(chosen_slot, chosen_slot)}）",
+            message_zh=result.get("summary_zh") or "偵測到藥丸數量或外觀需再次確認，請協助長輩核對。",
+        )
     return result
 
 
@@ -931,6 +1143,8 @@ def v2_mark_adherence_slot(
     if status not in ("TAKEN", "SKIPPED"):
         raise ApiError(400, "INVALID_STATUS", "狀態僅支援 TAKEN 或 SKIPPED。")
     td = body.scheduled_date or taipei_today().isoformat()
+    changed_count = 0
+    ev = None
     with get_app_db(APP_DB_PATH, write=True) as con:
         active = load_active_meds_flat(con, did, on_date=td)
         targets = [
@@ -939,7 +1153,7 @@ def v2_mark_adherence_slot(
             or (body.med_id is None and not m["is_prn"] and body.slot_key in slots_for_med(m["times_per_day"], m["timing"], m["is_prn"]))
         ]
         for m in targets:
-            upsert_adherence_monotonic(
+            if upsert_adherence_monotonic(
                 con,
                 did,
                 m["id"],
@@ -947,23 +1161,116 @@ def v2_mark_adherence_slot(
                 body.slot_key,
                 status,
                 verified_by_pill_check=body.verified_by_pill_check,
-            )
+            ):
+                changed_count += 1
         schedule = build_today_schedule(con, did, target_date=td)
-        ev = append_audit_event(
-            con,
+        if changed_count > 0:
+            ev = append_audit_event(
+                con,
+                did,
+                "adherence_updated",
+                {
+                    "slot_key": body.slot_key,
+                    "status": status,
+                    "count": changed_count,
+                    "verified_by_pill_check": body.verified_by_pill_check,
+                    "adherence_pct": schedule["adherence_pct"],
+                    "summary_zh": f"{SLOT_LABELS_ZH.get(body.slot_key, body.slot_key)}已更新為 {'已服藥' if status == 'TAKEN' else '略過'}（今日進度 {schedule['taken_count']}/{schedule['total_scheduled']}）。",
+                },
+            )
+    if ev is not None:
+        broker.publish_sync(did, ev)
+    if changed_count > 0 and status == "SKIPPED":
+        _dispatch_device_webhook(
             did,
-            "adherence_updated",
-            {
-                "slot_key": body.slot_key,
-                "status": status,
-                "count": len(targets),
-                "verified_by_pill_check": body.verified_by_pill_check,
-                "adherence_pct": schedule["adherence_pct"],
-                "summary_zh": f"{SLOT_LABELS_ZH.get(body.slot_key, body.slot_key)}已更新為 {'已服藥' if status == 'TAKEN' else '略過'}（今日進度 {schedule['taken_count']}/{schedule['total_scheduled']}）。",
-            },
+            event_type="adherence_updated",
+            severity="MODERATE",
+            title_zh=f"長輩標記略過服藥（{SLOT_LABELS_ZH.get(body.slot_key, body.slot_key)}）",
+            message_zh=f"今日進度 {schedule['taken_count']}/{schedule['total_scheduled']}，建議關心長輩略過用藥原因。",
         )
-    broker.publish_sync(did, ev)
-    return {"schedule": schedule, "updated_count": len(targets)}
+    return {"schedule": schedule, "updated_count": changed_count}
+
+
+def _run_overdue_check_for_device(did: str, body: OverdueCheckRequest) -> dict[str, Any]:
+    dispatched: list[dict[str, Any]] = []
+    events_to_publish: list[dict[str, Any]] = []
+    with get_app_db(APP_DB_PATH, write=True) as con:
+        try:
+            overdue_slots = find_overdue_slots(
+                con,
+                did,
+                target_date=body.target_date,
+                now_hhmm=body.now_hhmm,
+                grace_minutes=body.grace_minutes,
+            )
+        except ValueError as exc:
+            raise ApiError(400, "INVALID_DATETIME", str(exc))
+        for item in overdue_slots:
+            dedup_key = f"overdue:{item['scheduled_date']}:{item['slot_key']}"
+            if record_alert_dispatch_if_new(con, did, dedup_key):
+                meds_preview = "、".join(item["pending_meds"][:3])
+                if len(item["pending_meds"]) > 3:
+                    meds_preview += f" 等 {len(item['pending_meds'])} 種藥"
+                summary = (
+                    f"【漏服提醒】{item['label_zh']}（應於 {item['time_hhmm']} 服藥）已逾期 "
+                    f"{item['overdue_minutes']} 分鐘尚未完成打卡，待服藥品：{meds_preview or '詳見藥單'}。"
+                )
+                ev = append_audit_event(
+                    con,
+                    did,
+                    "dose_overdue",
+                    {
+                        "slot_key": item["slot_key"],
+                        "scheduled_date": item["scheduled_date"],
+                        "overdue_minutes": item["overdue_minutes"],
+                        "pending_count": item["pending_count"],
+                        "summary_zh": summary,
+                    },
+                )
+                events_to_publish.append(ev)
+                dispatched.append({**item, "summary_zh": summary})
+
+    for ev in events_to_publish:
+        broker.publish_sync(did, ev)
+    for item in dispatched:
+        _dispatch_device_webhook(
+            did,
+            event_type="dose_overdue",
+            severity="HIGH",
+            title_zh=f"漏服提醒：{item['label_zh']}逾期 {item['overdue_minutes']} 分鐘未打卡",
+            message_zh=item["summary_zh"],
+        )
+
+    return {
+        "overdue_slots": overdue_slots,
+        "newly_notified_count": len(dispatched),
+        "newly_notified": dispatched,
+    }
+
+
+@app.post("/api/v2/adherence/check-overdue")
+def v2_check_overdue_doses(
+    body: OverdueCheckRequest,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_device_id: str | None = Header(default=None),
+    x_device_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    if x_device_id and x_device_id.strip():
+        did, _ = _require_elder_device(x_device_id, x_device_secret, allow_auto_create=False)
+    else:
+        did = _require_caregiver(request, authorization)
+    return _run_overdue_check_for_device(did, body)
+
+
+@app.post("/api/v2/caregiver/check-overdue")
+def v2_caregiver_check_overdue_doses(
+    body: OverdueCheckRequest,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    did = _require_caregiver(request, authorization)
+    return _run_overdue_check_for_device(did, body)
 
 
 @app.post("/api/v2/adherence/sync")
@@ -1124,6 +1431,7 @@ def v2_demo_simulate(body: DemoSimulateRequest) -> dict[str, Any]:
         broker.publish_sync(DEMO_DEVICE_ID, ev)
         return {"ok": True, "event": ev, "schedule": sch}
     if body.action == "pill_verify":
+        summary = "【即時模擬】吃藥前核對攔截：中午應吃 3 顆，桌上偵測到 4 顆（多拿 1 顆）！"
         ev = _publish_event(
             DEMO_DEVICE_ID,
             "pill_verified",
@@ -1132,18 +1440,33 @@ def v2_demo_simulate(body: DemoSimulateRequest) -> dict[str, Any]:
                 "verdict": "COUNT_MISMATCH",
                 "expected_count": 3,
                 "detected_count": 4,
-                "summary_zh": "【即時模擬】吃藥前核對攔截：中午應吃 3 顆，桌上偵測到 4 顆（多拿 1 顆）！",
+                "summary_zh": summary,
             },
         )
+        _dispatch_device_webhook(
+            DEMO_DEVICE_ID,
+            event_type="pill_verified",
+            severity="HIGH",
+            title_zh=f"吃藥前核對異常（{SLOT_LABELS_ZH.get(body.slot_key, body.slot_key)}）",
+            message_zh=summary,
+        )
         return {"ok": True, "event": ev}
+    summary = "【即時模擬】收到新處方掃描，已觸發盤尼西林過敏與跨院重複警示！"
     ev = _publish_event(
         DEMO_DEVICE_ID,
         "prescription_saved",
         {
             "hospital_name": "模擬測試診所",
             "overall_level": "CRITICAL",
-            "summary_zh": "【即時模擬】收到新處方掃描，已觸發盤尼西林過敏與跨院重複警示！",
+            "summary_zh": summary,
         },
+    )
+    _dispatch_device_webhook(
+        DEMO_DEVICE_ID,
+        event_type="prescription_saved",
+        severity="CRITICAL",
+        title_zh="新處方偵測到危急用藥風險（模擬測試診所）",
+        message_zh=summary,
     )
     return {"ok": True, "event": ev}
 

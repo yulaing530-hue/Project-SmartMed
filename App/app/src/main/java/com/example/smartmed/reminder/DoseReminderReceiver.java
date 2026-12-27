@@ -12,6 +12,7 @@ import com.example.smartmed.MainActivity;
 import com.example.smartmed.R;
 import com.example.smartmed.config.AppPrefs;
 import com.example.smartmed.util.TimingMapper;
+import com.example.smartmed.widget.SmartMedWidgetProvider;
 
 /**
  * 接收用藥提醒排程廣播，顯示高齡友善的高優先權吃藥通知。
@@ -30,14 +31,13 @@ public class DoseReminderReceiver extends BroadcastReceiver {
             return;
         }
         AppPrefs prefs = new AppPrefs(context);
-        if (!prefs.isDoseReminderEnabled() || !ReminderModule.hasNotificationPermission(context)) {
+        if (!prefs.isDoseReminderEnabled()) {
             return;
         }
 
-        ReminderModule.ensureNotificationChannel(context);
-
         String slotKey = intent.getStringExtra(EXTRA_SLOT_KEY);
         String slotLabel = intent.getStringExtra(EXTRA_SLOT_LABEL);
+        String timeHhmm = intent.getStringExtra(EXTRA_TIME_HHMM);
         if (slotLabel == null || slotLabel.trim().isEmpty()) {
             slotLabel = TimingMapper.slotKeyToLabelZh(slotKey);
         }
@@ -46,6 +46,17 @@ public class DoseReminderReceiver extends BroadcastReceiver {
             medSummary = "請記得核對藥包後依醫囑按時服藥，並搭配溫開水。";
         }
         int notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 1001);
+
+        // 先自動續排隔日同時段提醒並刷新桌面小工具，避免通知權限短暫關閉導致次日鬧鐘斷鏈
+        ReminderModule.rescheduleSingleSlotForNextDay(
+                context, slotKey, slotLabel, timeHhmm, medSummary, notificationId
+        );
+        SmartMedWidgetProvider.updateAllWidgets(context);
+
+        if (!ReminderModule.hasNotificationPermission(context)) {
+            return;
+        }
+        ReminderModule.ensureNotificationChannel(context);
 
         Intent openAppIntent = new Intent(context, MainActivity.class);
         openAppIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);

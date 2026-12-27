@@ -11,7 +11,8 @@ __pycache__
 meds.db
 data/*.csv
 data/smartmed_app.db*
-data/drugs.db*
+data/drugs.db-shm
+data/drugs.db-wal
 data/merged_groups.txt
 *.jpg
 *.jpeg

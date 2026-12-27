@@ -23,6 +23,7 @@ from server.config import (
     taipei_now_iso,
     taipei_today,
 )
+from server.notifications import mask_webhook_url
 
 _APP_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS users (
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS users (
     caregiver_name TEXT DEFAULT '',
     caregiver_phone TEXT DEFAULT '',
     pharmacist_phone TEXT DEFAULT '',
+    caregiver_webhook_url TEXT DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -141,6 +143,26 @@ CREATE TABLE IF NOT EXISTS legacy_scans (
     meds_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_legacy_device ON legacy_scans(device_id);
+
+CREATE TABLE IF NOT EXISTS alert_dispatches (
+    device_id TEXT NOT NULL REFERENCES users(device_id) ON DELETE CASCADE,
+    dedup_key TEXT NOT NULL,
+    dispatched_at TEXT NOT NULL,
+    PRIMARY KEY (device_id, dedup_key)
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    device_id TEXT NOT NULL REFERENCES users(device_id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    status_code INTEGER NOT NULL,
+    response_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    PRIMARY KEY (device_id, endpoint, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS idx_idem_expires ON idempotency_keys(expires_at);
 """
 
 # In-memory per-IP pairing failure tracker (simple single-worker rate limit)
@@ -152,6 +174,9 @@ def hash_secret(value: str) -> str:
 
 
 def _ensure_app_columns(con: sqlite3.Connection) -> None:
+    u_cols = {row[1] for row in con.execute("PRAGMA table_info(users)").fetchall()}
+    if "caregiver_webhook_url" not in u_cols:
+        con.execute("ALTER TABLE users ADD COLUMN caregiver_webhook_url TEXT DEFAULT ''")
     pm_cols = {row[1] for row in con.execute("PRAGMA table_info(prescription_meds)").fetchall()}
     if "appearance_candidates_json" not in pm_cols:
         con.execute("ALTER TABLE prescription_meds ADD COLUMN appearance_candidates_json TEXT DEFAULT '[]'")
@@ -224,9 +249,11 @@ def purge_expired_tokens(con: sqlite3.Connection) -> dict[str, int]:
         "DELETE FROM caregiver_sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)",
         (now_iso, cutoff_7d),
     )
+    c_idem = con.execute("DELETE FROM idempotency_keys WHERE expires_at < ?", (now_iso,))
     return {
         "pairing_codes_deleted": int(c_codes.rowcount if c_codes.rowcount and c_codes.rowcount > 0 else 0),
         "caregiver_sessions_deleted": int(c_sess.rowcount if c_sess.rowcount and c_sess.rowcount > 0 else 0),
+        "idempotency_keys_deleted": int(c_idem.rowcount if c_idem.rowcount and c_idem.rowcount > 0 else 0),
     }
 
 
@@ -268,6 +295,7 @@ def register_or_verify_device(con: sqlite3.Connection, device_id: str, provided_
 
 
 def row_to_profile(row: sqlite3.Row) -> dict[str, Any]:
+    raw_webhook = (row["caregiver_webhook_url"] if "caregiver_webhook_url" in row.keys() else "") or ""
     return {
         "device_id": row["device_id"],
         "elder_name": row["elder_name"] or "",
@@ -277,8 +305,143 @@ def row_to_profile(row: sqlite3.Row) -> dict[str, Any]:
         "caregiver_name": row["caregiver_name"] or "",
         "caregiver_phone": row["caregiver_phone"] or "",
         "pharmacist_phone": row["pharmacist_phone"] or "",
+        "webhook_configured": bool(raw_webhook.strip()),
+        "webhook_masked": mask_webhook_url(raw_webhook),
         "updated_at": row["updated_at"],
     }
+
+
+def get_user_webhook_url(con: sqlite3.Connection, device_id: str) -> str:
+    row = con.execute("SELECT caregiver_webhook_url FROM users WHERE device_id = ?", (device_id,)).fetchone()
+    if row is None:
+        return ""
+    return str(row["caregiver_webhook_url"] or "").strip()
+
+
+def record_alert_dispatch_if_new(con: sqlite3.Connection, device_id: str, dedup_key: str) -> bool:
+    cur = con.execute(
+        "INSERT OR IGNORE INTO alert_dispatches(device_id, dedup_key, dispatched_at) VALUES (?,?,?)",
+        (device_id, dedup_key, taipei_now_iso()),
+    )
+    return bool(cur.rowcount and cur.rowcount > 0)
+
+
+def get_idempotency_record(
+    con: sqlite3.Connection,
+    device_id: str,
+    endpoint: str,
+    key: str,
+) -> dict[str, Any] | None:
+    row = con.execute(
+        """SELECT request_hash, status_code, response_json, expires_at
+           FROM idempotency_keys
+           WHERE device_id = ? AND endpoint = ? AND idempotency_key = ?""",
+        (device_id, endpoint, key),
+    ).fetchone()
+    if row is None:
+        return None
+    if row["expires_at"] < taipei_now_iso():
+        con.execute(
+            "DELETE FROM idempotency_keys WHERE device_id = ? AND endpoint = ? AND idempotency_key = ?",
+            (device_id, endpoint, key),
+        )
+        return None
+    return {
+        "request_hash": row["request_hash"],
+        "status_code": int(row["status_code"]),
+        "response": json.loads(row["response_json"]),
+    }
+
+
+def save_idempotency_record(
+    con: sqlite3.Connection,
+    device_id: str,
+    endpoint: str,
+    key: str,
+    request_hash: str,
+    status_code: int,
+    response_payload: dict[str, Any],
+    ttl_hours: int = 24,
+) -> None:
+    now = taipei_now()
+    created_at = now.isoformat(timespec="seconds")
+    expires_at = (now + timedelta(hours=ttl_hours)).isoformat(timespec="seconds")
+    con.execute(
+        """INSERT OR REPLACE INTO idempotency_keys
+           (device_id, endpoint, idempotency_key, request_hash, status_code, response_json, created_at, expires_at)
+           VALUES (?,?,?,?,?,?,?,?)""",
+        (
+            device_id,
+            endpoint,
+            key,
+            request_hash,
+            int(status_code),
+            json.dumps(response_payload, ensure_ascii=False),
+            created_at,
+            expires_at,
+        ),
+    )
+
+
+def _hhmm_to_minutes(hhmm: str, *, strict: bool = False) -> int:
+    raw = (hhmm or "").strip()
+    parts = raw.split(":")
+    if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+        h, m = int(parts[0]), int(parts[1])
+        if 0 <= h <= 23 and 0 <= m <= 59:
+            return h * 60 + m
+    if strict:
+        raise ValueError("時間格式必須為 HH:MM（00:00 至 23:59）。")
+    return 8 * 60
+
+
+def find_overdue_slots(
+    con: sqlite3.Connection,
+    device_id: str,
+    target_date: str | None = None,
+    now_hhmm: str | None = None,
+    grace_minutes: int = 30,
+) -> list[dict[str, Any]]:
+    """Return scheduled slots on `target_date` that still have PENDING meds and are past `grace_minutes`."""
+    if target_date is not None and target_date.strip():
+        from datetime import date as _date
+
+        try:
+            td_str = _date.fromisoformat(target_date.strip()[:10]).isoformat()
+        except ValueError as exc:
+            raise ValueError("日期格式錯誤，請使用 YYYY-MM-DD。") from exc
+    else:
+        td_str = taipei_today().isoformat()
+
+    if now_hhmm is not None and now_hhmm.strip():
+        now_mins = _hhmm_to_minutes(now_hhmm, strict=True)
+    else:
+        now_mins = _hhmm_to_minutes(taipei_now().strftime("%H:%M"), strict=True)
+
+    schedule = build_today_schedule(con, device_id, target_date=td_str)
+    overdue: list[dict[str, Any]] = []
+    for slot in schedule["slots"]:
+        if slot["total_count"] <= 0 or slot["status"] == "COMPLETED":
+            continue
+        # Only unrecorded (PENDING) medications count as forgotten/overdue; explicitly SKIPPED ones do not
+        pending_meds = [m["name"] for m in slot["meds"] if m.get("status") == "PENDING"]
+        if not pending_meds:
+            continue
+        slot_mins = _hhmm_to_minutes(slot["time_hhmm"])
+        elapsed = now_mins - slot_mins
+        if elapsed >= grace_minutes:
+            overdue.append(
+                {
+                    "slot_key": slot["slot_key"],
+                    "label_zh": slot["label_zh"],
+                    "time_hhmm": slot["time_hhmm"],
+                    "overdue_minutes": elapsed,
+                    "pending_count": len(pending_meds),
+                    "pending_meds": pending_meds,
+                    "scheduled_date": td_str,
+                }
+            )
+    return overdue
 
 
 def create_pairing_code(con: sqlite3.Connection, device_id: str) -> dict[str, str]:
@@ -579,8 +742,11 @@ def upsert_adherence_monotonic(
     status: str,
     verified_by_pill_check: bool = False,
     recorded_at: str | None = None,
-) -> None:
-    """Monotonic merge: TAKEN beats SKIPPED; verified_by_pill_check is sticky OR."""
+) -> bool:
+    """Monotonic merge: TAKEN beats SKIPPED; verified_by_pill_check is sticky OR.
+
+    Returns True only when a new row is inserted or status/verified_by_pill_check actually changed.
+    """
     ts = recorded_at or taipei_now_iso()
     time_hhmm = SLOT_DEFAULTS.get(slot_key, "08:00")
     existing = con.execute(
@@ -592,16 +758,19 @@ def upsert_adherence_monotonic(
         merged_status = "TAKEN" if (existing["status"] == "TAKEN" or status == "TAKEN") else status
         merged_verified = 1 if (existing["verified_by_pill_check"] or verified_by_pill_check) else 0
         merged_ts = ts if ts >= existing["recorded_at"] else existing["recorded_at"]
-        con.execute(
-            """UPDATE adherence_logs
-               SET status = ?, verified_by_pill_check = ?, recorded_at = ?
-               WHERE device_id = ? AND prescription_med_id = ? AND scheduled_date = ? AND time_hhmm = ?""",
-            (merged_status, merged_verified, merged_ts, device_id, med_id, scheduled_date, time_hhmm),
-        )
-    else:
-        con.execute(
-            """INSERT INTO adherence_logs
-               (device_id, prescription_med_id, scheduled_date, slot_key, time_hhmm, status, verified_by_pill_check, recorded_at)
-               VALUES (?,?,?,?,?,?,?,?)""",
-            (device_id, med_id, scheduled_date, slot_key, time_hhmm, status, 1 if verified_by_pill_check else 0, ts),
-        )
+        changed = (merged_status != existing["status"]) or (merged_verified != int(existing["verified_by_pill_check"]))
+        if changed or merged_ts != existing["recorded_at"]:
+            con.execute(
+                """UPDATE adherence_logs
+                   SET status = ?, verified_by_pill_check = ?, recorded_at = ?
+                   WHERE device_id = ? AND prescription_med_id = ? AND scheduled_date = ? AND time_hhmm = ?""",
+                (merged_status, merged_verified, merged_ts, device_id, med_id, scheduled_date, time_hhmm),
+            )
+        return changed
+    con.execute(
+        """INSERT INTO adherence_logs
+           (device_id, prescription_med_id, scheduled_date, slot_key, time_hhmm, status, verified_by_pill_check, recorded_at)
+           VALUES (?,?,?,?,?,?,?,?)""",
+        (device_id, med_id, scheduled_date, slot_key, time_hhmm, status, 1 if verified_by_pill_check else 0, ts),
+    )
+    return True

@@ -6,6 +6,8 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,6 +18,7 @@ import android.text.TextUtils;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -45,14 +48,16 @@ public class SettingsFamilyActivity extends BaseActivity {
     private SmartMedApiClient apiClient;
 
     private Button btnFontStandard, btnFontLarge, btnFontXlarge;
-    private Button btnGeneratePairingCode, btnTestConnection;
+    private Button btnGeneratePairingCode, btnTestConnection, btnSharePairingLink;
     private TextView tvCaregiverInfo, tvConnectionStatus, tvPairingCode, tvPairingCountdown;
+    private ImageView ivPairingQr;
     private LinearLayout layoutPairingResult;
     private EditText etServerUrl;
     private SwitchCompat switchVoiceReminder, switchDoseNotifications, switchHighContrast, switchCaregiverNotify, switchCompress;
 
     private CountDownTimer pairingTimer;
     private String rawPairingCode = "";
+    private String rawPairingUrl = "";
     private boolean pendingTestNotificationAfterGrant = false;
     private boolean isGeneratingPairingCode = false;
     private boolean suppressNotificationToggle = false;
@@ -111,9 +116,11 @@ public class SettingsFamilyActivity extends BaseActivity {
         switchCaregiverNotify = findViewById(R.id.switch_caregiver_notify);
         btnGeneratePairingCode = findViewById(R.id.btn_generate_pairing_code);
         layoutPairingResult = findViewById(R.id.layout_pairing_result);
+        ivPairingQr = findViewById(R.id.iv_pairing_qr);
         tvPairingCode = findViewById(R.id.tv_pairing_code);
         tvPairingCountdown = findViewById(R.id.tv_pairing_countdown);
         Button btnCopyPairingCode = findViewById(R.id.btn_copy_pairing_code);
+        btnSharePairingLink = findViewById(R.id.btn_share_pairing_link);
         Button btnEditCaregiver = findViewById(R.id.btn_edit_caregiver);
         Button btnOpenProfile = findViewById(R.id.btn_open_patient_profile);
         Button btnCallEmergency = findViewById(R.id.btn_call_emergency);
@@ -173,6 +180,7 @@ public class SettingsFamilyActivity extends BaseActivity {
 
         btnGeneratePairingCode.setOnClickListener(v -> requestPairingCode());
         btnCopyPairingCode.setOnClickListener(v -> copyPairingCodeToClipboard());
+        btnSharePairingLink.setOnClickListener(v -> sharePairingLink());
         btnEditCaregiver.setOnClickListener(v -> showCaregiverDialog());
         btnOpenProfile.setOnClickListener(v ->
                 startActivity(new Intent(this, AddPatientActivity.class)));
@@ -437,10 +445,27 @@ public class SettingsFamilyActivity extends BaseActivity {
                 btnGeneratePairingCode.setText("重新產生家人配對碼");
 
                 rawPairingCode = response.pairingCode != null ? response.pairingCode.trim() : "";
+                rawPairingUrl = response.pairUrl != null ? response.pairUrl.trim() : "";
+                if (rawPairingUrl.isEmpty() && !rawPairingCode.isEmpty()) {
+                    rawPairingUrl = AppPrefs.normalizeBaseUrl(serverUrl) + "/dashboard/?pair=" + rawPairingCode;
+                }
                 String formatted = rawPairingCode.length() == 6
                         ? rawPairingCode.substring(0, 3) + " " + rawPairingCode.substring(3)
                         : rawPairingCode;
                 tvPairingCode.setText(formatted);
+
+                byte[] qrBytes = DisplayTextSanitizer.decodeBase64Image(response.qrPngBase64);
+                Bitmap qrBmp = (qrBytes != null && qrBytes.length > 0)
+                        ? BitmapFactory.decodeByteArray(qrBytes, 0, qrBytes.length)
+                        : null;
+                if (qrBmp != null) {
+                    ivPairingQr.setImageBitmap(qrBmp);
+                    ivPairingQr.setVisibility(View.VISIBLE);
+                } else {
+                    ivPairingQr.setVisibility(View.GONE);
+                }
+                btnSharePairingLink.setVisibility(TextUtils.isEmpty(rawPairingUrl) ? View.GONE : View.VISIBLE);
+
                 layoutPairingResult.setVisibility(View.VISIBLE);
                 startPairingCountdown(15 * 60 * 1000L);
             }
@@ -494,6 +519,24 @@ public class SettingsFamilyActivity extends BaseActivity {
             cm.setPrimaryClip(ClipData.newPlainText("家人配對碼", rawPairingCode));
             Toast.makeText(this, "已複製六位數配對碼", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void sharePairingLink() {
+        if (TextUtils.isEmpty(rawPairingUrl)) {
+            return;
+        }
+        String elderName = appPrefs.getElderName();
+        String subject = TextUtils.isEmpty(elderName)
+                ? "智藥管家家屬照護快速配對"
+                : (elderName + " 的智藥管家家屬照護配對");
+        String body = "點開下方連結即可免輸入配對碼，直接開啟家屬照護總覽（15 分鐘內有效）：\n"
+                + rawPairingUrl
+                + "\n或手動輸入 6 位數配對碼：" + rawPairingCode;
+        Intent shareIntent = new Intent(Intent.ACTION_SEND);
+        shareIntent.setType("text/plain");
+        shareIntent.putExtra(Intent.EXTRA_SUBJECT, subject);
+        shareIntent.putExtra(Intent.EXTRA_TEXT, body);
+        startActivity(Intent.createChooser(shareIntent, "分享快速配對連結給家人"));
     }
 
     private void dialEmergencyContact() {

@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【家屬 Web 與臨床規則】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/web-clinical.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-27 23:50 +08:00 ｜ Git：main @ d968aac
+生成時間：2026-12-28 01:01 +08:00 ｜ Git：main @ 462285d
 負責範圍：4 層臨床安全規則校對、正式家屬 Web 儀表板改版
 
 ## 1. 本軌道未完成任務（3 項｜已確認完成 0 項）
@@ -19,6 +19,7 @@
   - 備註：已完成 5 層消融開關與 eval_pill_verify.py（--ablation / --calibrate / Markdown / CSV 匯出）、docs/api.md（完整 28 支端點）、docs/deployment.md（Cloudflare Tunnel & Cloud Run HTTPS 穩定指南）與 README.md 更新；並已推送 T-013 UX 修正（c57e1d4）。離線 Python 測試 48/48 OK。
 
 ## 2. 相關 AI 交接紀錄
+- [2026-12-27 23:51 +08:00] yulaing530-hue：[main@462285d] fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI
 - [2026-12-27 23:32 +08:00] Frank：完成 Stage 4C T-014（5 層消融評測與 Split Conformal 校準腳本、28 支完整 API 文件、正式 HTTPS 部署連線指南與 README 更新），同時完成並推送 T-013 UX 瑕疵修正（c57e1d4）。
   - 下一步：全專案 Stage 1–4 已全數開發完成，待團隊於雲端 Hub 逐項人工驗收 T-003～T-005 與 T-008～T-014。
 - [2026-12-27 21:54 +08:00] yulaing530-hue：[main@d12ec84] chore(hub): sync AGENTS.md and hub state files
@@ -28,8 +29,6 @@
 - [2026-12-26 01:19 +08:00] yulaing530-hue：[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar
 - [2026-12-26 00:47 +08:00] yulaing530-hue：[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar
 - [2026-12-25 23:38 +08:00] yulaing530-hue：[main@a1fb8c6] fix(hub): filter git-event conflict alerts to other owners' in_progress tasks (v2.2.1)
-- [2026-12-25 23:21 +08:00] yulaing530-hue：[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)
-  - 下一步：請注意與 T-005(Frank) 修改重疊檔案，編輯前先協調。
 
 ## 3. 本軌道檔案碰撞警告
 - `server/vision/pill_verify.py`：T-004(Frank)、T-008(Frank)、T-011(Frank)、T-014(全組)

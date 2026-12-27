@@ -39,6 +39,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 /**
  * 藥單辨識結果確認與編修頁面：即時試算四層安全警示、院所與日期編修、嚴重過敏二次確認與雲端儲存。
@@ -64,6 +65,8 @@ public class ScanResultActivity extends BaseActivity {
 
     private boolean isSaving = false;
     private boolean isPreviewingSafety = false;
+    private String pendingSaveIdempotencyKey = null;
+    private String pendingSavePayloadSignature = null;
 
     private EditText etHospitalName, etVisitDate;
     private TextView tvWarningBanner, tvSafetyReportBanner, tvSplitPackBanner, tvLookalikeBanner;
@@ -637,13 +640,20 @@ public class ScanResultActivity extends BaseActivity {
         btnSave.setText("儲存中，請稍候...");
 
         PrescriptionCreateRequest req = buildPrescriptionRequest(acknowledgeCriticalAlerts);
-        apiClient.createPrescription(serverUrl, req, new SmartMedApiClient.CreatePrescriptionCallback() {
+        String payloadSig = gson.toJson(req);
+        if (pendingSaveIdempotencyKey == null || !payloadSig.equals(pendingSavePayloadSignature)) {
+            pendingSaveIdempotencyKey = UUID.randomUUID().toString();
+            pendingSavePayloadSignature = payloadSig;
+        }
+        apiClient.createPrescription(serverUrl, req, pendingSaveIdempotencyKey, new SmartMedApiClient.CreatePrescriptionCallback() {
             @Override
             public void onSuccess(SmartMedApiClient.CreatePrescriptionResponse response) {
                 if (isFinishing() || isDestroyed()) {
                     return;
                 }
                 isSaving = false;
+                pendingSaveIdempotencyKey = null;
+                pendingSavePayloadSignature = null;
                 btnSave.setEnabled(true);
                 btnSave.setText("確認沒錯，儲存到用藥紀錄");
 

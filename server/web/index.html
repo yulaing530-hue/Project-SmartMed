@@ -154,6 +154,10 @@
               </div>
             </div>
             <div class="head-actions">
+              <button type="button" class="btn btn-secondary" id="btn-export-clinical-pdf">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7V3h10v4M5 14H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1M6 12h8v5H6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="btn-label">匯出看診用藥總表</span>
+              </button>
               <button type="button" class="btn btn-secondary" id="btn-wr-refresh">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.7-4.2L16 7.5M16 4v3.5h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <span class="btn-label">重新整理</span>
@@ -164,6 +168,43 @@
               </button>
             </div>
           </header>
+
+          <!-- Live Demo Playbook (shown only when viewing the Demo Elder) -->
+          <section id="wr-demo-playbook" class="sheet demo-playbook hidden" aria-label="現場展示劇本">
+            <div class="demo-playbook-head">
+              <div>
+                <div class="demo-playbook-kicker">展示模式快捷控制台</div>
+                <h3>現場展示四步驟劇本</h3>
+                <p class="muted small-txt" id="demo-playbook-status">點選任一步驟即可即時示範跨院攔截與家屬同步，或使用一鍵自動依序演練。</p>
+              </div>
+              <div class="demo-playbook-main-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-demo-autoplay">一鍵依序自動演練</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-demo-export-pdf">列印看診總表</button>
+              </div>
+            </div>
+            <div class="demo-step-grid">
+              <button type="button" class="demo-step-btn" id="btn-demo-step-1" data-step="1">
+                <span class="demo-step-num tabular">步驟 1</span>
+                <strong>重置跨院衝突案例</strong>
+                <span>回到 72 歲王阿公初始用藥狀態</span>
+              </button>
+              <button type="button" class="demo-step-btn" id="btn-demo-step-2" data-step="2">
+                <span class="demo-step-num tabular">步驟 2</span>
+                <strong>觸發危急處方攔截</strong>
+                <span>即時推送盤尼西林過敏與重複警示</span>
+              </button>
+              <button type="button" class="demo-step-btn" id="btn-demo-step-3" data-step="3">
+                <span class="demo-step-num tabular">步驟 3</span>
+                <strong>觸發多拿藥丸攔截</strong>
+                <span>中午應服 3 顆卻偵測到 4 顆提醒</span>
+              </button>
+              <button type="button" class="demo-step-btn" id="btn-demo-step-4" data-step="4">
+                <span class="demo-step-num tabular">步驟 4</span>
+                <strong>完成中午服藥打卡</strong>
+                <span>即時推進今日進度條與時段抽屜</span>
+              </button>
+            </div>
+          </section>
 
           <!-- Top Hero Band: Daily Progress + Key Clinical Risk Summary -->
           <section class="hero-band" aria-label="今日摘要">
@@ -255,7 +296,10 @@
               <section class="sheet">
                 <div class="section-head">
                   <h3>近期照護動態</h3>
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-wr-unpair">切換對象</button>
+                  <div class="inline-actions-row">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-check-overdue">檢查漏服</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-wr-unpair">切換對象</button>
+                  </div>
                 </div>
                 <div id="wr-events-list" class="event-feed"></div>
               </section>
@@ -589,17 +633,43 @@
             <p class="muted small-txt">產生一次性 6 位數親情配對碼，讓其他家人在自己的電腦或手機開啟家屬照護總覽，即時掌握服藥進度與警示。</p>
 
             <div id="pair-code-box" class="pair-code-card hidden" role="status" aria-live="polite">
-              <div class="pair-code-label">有效親情配對碼</div>
+              <div class="pair-code-label">有效親情配對碼（手機掃碼免輸入）</div>
+              <div class="pair-qr-wrap hidden" id="pair-qr-wrap">
+                <img id="pair-qr-img" alt="家屬手機掃描快速配對圖碼" />
+              </div>
               <div class="pair-code-digits mono-num tabular" id="pair-code-value">--- ---</div>
               <div class="pair-code-timer tabular" id="pair-code-countdown">15 分 00 秒內有效</div>
               <div class="pair-code-actions">
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-pair-code">複製配對碼</button>
+                <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-copy-pair-link">複製配對連結</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-hide-pair-code">關閉</button>
               </div>
             </div>
 
             <div class="pairing-panel-foot">
-              <button type="button" class="btn btn-secondary" id="btn-show-pair-code">產生新的 6 位數配對碼</button>
+              <button type="button" class="btn btn-secondary" id="btn-show-pair-code">產生新的 6 位數配對碼與掃描圖碼</button>
+            </div>
+
+            <div class="webhook-divider"></div>
+
+            <div class="webhook-box">
+              <div class="row-between">
+                <h4>家屬異常與漏服主動通知</h4>
+                <span class="sev-badge EMPTY" id="webhook-status-badge">尚未設定</span>
+              </div>
+              <p class="muted small-txt">即使沒有開啟本頁面，只要偵測到危急用藥衝突、顆數不符或漏服提醒，系統就會主動推播至家人群組。</p>
+              <div class="muted small-txt" id="webhook-target-note"></div>
+              <div class="muted small-txt hidden" id="webhook-masked-preview"></div>
+              <label class="field">
+                <span>群組安全通知網址（須為 https://）</span>
+                <input type="url" id="lab-webhook-url" placeholder="貼上 Discord、Slack 或自訂安全通知網址" maxlength="512" />
+              </label>
+              <div class="pair-code-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-save-webhook">儲存通知網址</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-test-webhook">發送測試通知</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-webhook">停用通知</button>
+              </div>
+              <div id="webhook-status-line" class="status-line hidden" role="status" aria-live="polite"></div>
             </div>
           </section>
         </div>
@@ -632,6 +702,9 @@
       </footer>
     </main>
   </div>
+
+  <!-- Dedicated A4 Printable Clinical Medication Summary (visible only in @media print) -->
+  <section id="print-clinical-sheet" class="print-clinical-sheet" aria-label="看診用藥總表列印預覽"></section>
 
   <!-- Toast Region -->
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>

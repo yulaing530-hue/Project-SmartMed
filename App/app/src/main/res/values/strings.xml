@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">智藥管家</string>
+    <string name="widget_today_description">顯示今日用藥進度與下一餐應服藥品，一鍵開啟拍藥丸核對</string>
 </resources>
