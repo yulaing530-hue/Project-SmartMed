@@ -197,6 +197,138 @@ def _normalize_ocr_unit(u: str | None) -> str | None:
     return {"綻": "錠", "锭": "錠", "颗": "顆", "胶囊": "膠囊"}.get(u, u)
 
 
+_COMMON_CHRONIC_DAYS = {7, 14, 21, 28, 30, 60, 90}
+
+
+def _parse_pharmacy_freq_and_ratio(raw: str) -> dict[str, Any] | None:
+    """Parse Taiwan pharmacy '1天N次xD' with optional glued ratio total (e.g. '1天 3次x 39.00/9 TID')."""
+    m_ph = _RE_PHARMACY_1DAY.search(raw)
+    if not m_ph:
+        return None
+    times = int(m_ph.group(1))
+    days_str = m_ph.group(2)
+    days = int(days_str)
+    per = 1.0
+    total = round(per * times * days, 1)
+    ratio_div: int | None = None
+    has_ratio = False
+
+    tail = raw[m_ph.end() :]
+    # Handle glued decimal ratio directly after days digits, e.g. "x 39.00/9"
+    m_glued = re.match(r"(\.\d+[DO]?)\s*/\s*(\d+)", tail)
+    if m_glued and len(days_str) >= 2:
+        frac_str = m_glued.group(1).replace("D", "0").replace("O", "0")
+        div_val = float(m_glued.group(2))
+        if div_val > 0 and times > 0:
+            for split_i in range(1, len(days_str)):
+                prefix_days = int(days_str[:split_i])
+                total_int = days_str[split_i:]
+                if prefix_days < 1 or prefix_days > 180:
+                    continue
+                if times * prefix_days == int(round(div_val)):
+                    t_val = float(total_int + frac_str)
+                    calc = round(t_val / div_val, 2)
+                    if 0 < t_val <= 500 and 0 < calc <= 20:
+                        days = prefix_days
+                        per = calc
+                        total = round(t_val, 1)
+                        ratio_div = int(round(div_val))
+                        has_ratio = True
+                        break
+
+    if not has_ratio:
+        m_ratio = _RE_RATIO_TOTAL.search(tail) or _RE_RATIO_TOTAL.search(raw)
+        if m_ratio:
+            t_str = m_ratio.group(1).replace("D", "0").replace("O", "0")
+            try:
+                t_val = float(t_str)
+                div_val = float(m_ratio.group(2))
+                if div_val > 0 and 0 < t_val <= 500:
+                    calc = round(t_val / div_val, 2)
+                    if 0 < calc <= 20:
+                        per = calc
+                        total = round(t_val, 1)
+                        ratio_div = int(round(div_val))
+                        has_ratio = True
+            except ValueError:
+                pass
+
+    if not (1 <= times <= 8 and 1 <= days <= 180):
+        return None
+    return {
+        "times": times,
+        "days": days,
+        "per": per,
+        "total": total,
+        "ratio_div": ratio_div,
+        "has_ratio": has_ratio,
+    }
+
+
+def _reconcile_prescription_days(
+    meds: list[dict[str, Any]],
+    default_days: int,
+    ratio_divs: list[int | None] | None = None,
+) -> list[dict[str, Any]]:
+    """Deterministic dose-conservation check fixing OCR digit-glue days errors (e.g. '3' + '9.00/9' -> 39 days)."""
+    if not meds:
+        return meds
+
+    divs = ratio_divs if ratio_divs is not None and len(ratio_divs) == len(meds) else [None] * len(meds)
+
+    # Pass 1 & 2: denominator conservation (div == times * days) and total conservation (total / (per * times))
+    for med, div in zip(meds, divs):
+        if med.get("is_prn"):
+            continue
+        per = float(med.get("dose_per_time") or 0.0)
+        times = int(med.get("times_per_day") or 0)
+        days = int(med.get("days") or 0)
+        total = float(med.get("total") or 0.0)
+        if times <= 0:
+            continue
+
+        if div is not None and div > 0 and times * days != div and div % times == 0:
+            inferred_days = div // times
+            if 1 <= inferred_days <= 180:
+                med["days"] = inferred_days
+                med["total"] = round(per * times * inferred_days, 1)
+                days = inferred_days
+                total = float(med["total"])
+
+        if per > 0 and total > 0 and abs(total - per * times * days) > 0.25:
+            inferred = int(round(total / (per * times)))
+            if 1 <= inferred <= 180 and abs(total - per * times * inferred) <= 0.15:
+                med["days"] = inferred
+                med["total"] = round(total, 1)
+
+    # Pass 3: receipt-level majority consensus guard for glued days (e.g. header=3, others=3, outlier=39)
+    if len(meds) >= 3 and 1 <= default_days <= 90:
+        same_as_default = sum(1 for m in meds if not m.get("is_prn") and int(m.get("days") or 0) == default_days)
+        non_prn_count = max(1, sum(1 for m in meds if not m.get("is_prn")))
+        if (same_as_default / non_prn_count) >= 0.6:
+            default_prefix = str(default_days)
+            for med, div in zip(meds, divs):
+                if med.get("is_prn"):
+                    continue
+                days = int(med.get("days") or 0)
+                if days == default_days or days in _COMMON_CHRONIC_DAYS:
+                    continue
+                times = int(med.get("times_per_day") or 0)
+                per = float(med.get("dose_per_time") or 0.0)
+                div_confirms = div is not None and times > 0 and div == times * days
+                if div_confirms:
+                    continue
+                glued_prefix = days >= 10 and str(days).startswith(default_prefix)
+                extreme_outlier = days > default_days * 4
+                if glued_prefix or extreme_outlier:
+                    med["days"] = default_days
+                    if per > 0 and times > 0:
+                        med["total"] = round(per * times * default_days, 1)
+                    med["needs_review"] = True
+
+    return meds
+
+
 def _parse_dose_text(text: str) -> dict[str, Any] | None:
     """Parse dosage specs prioritizing fractions (1/2, 半錠) and PRN over NxNxN."""
     raw = _RE_BILLING_CUT.split(text.strip(), maxsplit=1)[0].strip()
@@ -205,33 +337,19 @@ def _parse_dose_text(text: str) -> dict[str, Any] | None:
         return None
     timing, is_prn = _extract_timing(raw)
 
-    # 0. Taiwan pharmacy receipt format: "1天 3次x 3  4.50/9 TID" or "1天1次x 3  3.00/3 燒 X/ 1.00"
-    m_ph = _RE_PHARMACY_1DAY.search(raw)
-    if m_ph:
-        times = int(m_ph.group(1))
-        days = int(m_ph.group(2))
-        per = 1.0
-        total = round(per * times * days, 1)
-        m_ratio = _RE_RATIO_TOTAL.search(raw[m_ph.end() :]) or _RE_RATIO_TOTAL.search(raw)
-        if m_ratio:
-            t_str = m_ratio.group(1).replace("D", "0").replace("O", "0")
-            t_val = float(t_str)
-            div_val = float(m_ratio.group(2))
-            if div_val > 0 and 0 < t_val <= 500:
-                calc = round(t_val / div_val, 2)
-                if 0 < calc <= 20:
-                    per = calc
-                    total = round(t_val, 1)
-        if 1 <= times <= 8 and 1 <= days <= 180:
-            return {
-                "dose_per_time": per,
-                "unit": "錠",
-                "times_per_day": times,
-                "days": days,
-                "total": total,
-                "timing": timing,
-                "is_prn": is_prn,
-            }
+    # 0. Taiwan pharmacy receipt format: "1天 3次x 3  4.50/9 TID" or glued "1天 3次x 39.00/9 TID"
+    parsed_ph = _parse_pharmacy_freq_and_ratio(raw)
+    if parsed_ph is not None:
+        return {
+            "dose_per_time": parsed_ph["per"],
+            "unit": "錠",
+            "times_per_day": parsed_ph["times"],
+            "days": parsed_ph["days"],
+            "total": parsed_ph["total"],
+            "timing": timing,
+            "is_prn": is_prn,
+            "ratio_div": parsed_ph["ratio_div"],
+        }
 
     # 1. Explicit fractional NxNxN (e.g. "1/2 錠 x 3 x 3")
     m = _RE_FRAC_NXNXN.search(raw)
@@ -507,9 +625,32 @@ def parse_ocr_items(items: list[tuple[Any, str]]) -> dict[str, Any]:
             continue
         if any(k in t_clean for k in ("院所名稱", "院所地址", "藥局名稱", "藥局地址", "蔡局名稱", "蔡局地址", "身分證", "身份證", "就醫序號", "掛號序號", "調劑人員", "注意過敏", "注意過敬", "副作用", "發藥", "日份", "生日", "健專", "藥=品=名", "蔡=品=名")):
             continue
-        m_ph = _RE_PHARMACY_1DAY.search(t_clean)
-        if m_ph:
-            pharmacy_freq_entries.append({"x": e["x"], "y": e["y"], "times": int(m_ph.group(1)), "days": int(m_ph.group(2)), "raw": t_clean})
+        parsed_ph = _parse_pharmacy_freq_and_ratio(t_clean)
+        if parsed_ph is not None:
+            pharmacy_freq_entries.append(
+                {
+                    "x": e["x"],
+                    "y": e["y"],
+                    "times": parsed_ph["times"],
+                    "days": parsed_ph["days"],
+                    "raw": t_clean,
+                }
+            )
+            if parsed_ph["has_ratio"]:
+                timing, is_prn = _extract_timing(t_clean)
+                pharmacy_ratio_entries.append(
+                    {
+                        "x": e["x"],
+                        "y": e["y"],
+                        "per": parsed_ph["per"],
+                        "div": parsed_ph["ratio_div"],
+                        "total": parsed_ph["total"],
+                        "timing": timing,
+                        "is_prn": is_prn,
+                        "raw": t_clean,
+                    }
+                )
+                continue
         m_rat = _RE_RATIO_TOTAL.search(t_clean)
         if m_rat and not _is_drug_candidate(t_clean):
             t_str = m_rat.group(1).replace("D", "0").replace("O", "0")
@@ -647,6 +788,7 @@ def parse_ocr_items(items: list[tuple[Any, str]]) -> dict[str, Any]:
                         used_r.add(id(re_obj))
                         break
         # Also pull timing cue from same line as freq entry (e.g. "3.00/3 燒X/ 1.00")
+        ratio_divs: list[int | None] = []
         for idx, (ne, fe) in enumerate(zip(name_entries, pharmacy_freq_entries)):
             re_obj = ratio_by_row.get(idx)
             per = re_obj["per"] if re_obj else 1.0
@@ -658,6 +800,7 @@ def parse_ocr_items(items: list[tuple[Any, str]]) -> dict[str, Any]:
                 timing, is_prn = "PRN", True
             elif ft == "HS" and not is_prn:
                 timing = "HS"
+            ratio_divs.append(re_obj.get("div") if re_obj else None)
             meds.append(
                 {
                     "name": ne["name"],
@@ -673,6 +816,7 @@ def parse_ocr_items(items: list[tuple[Any, str]]) -> dict[str, Any]:
                     "needs_review": False,
                 }
             )
+        _reconcile_prescription_days(meds, default_days, ratio_divs=ratio_divs)
         return {
             "hospital_name": meta["hospital_name"],
             "clinic_nhi_id": meta["clinic_nhi_id"],
@@ -687,6 +831,7 @@ def parse_ocr_items(items: list[tuple[Any, str]]) -> dict[str, Any]:
     # Allow same-row (|dy| <= 0.85 * h) or immediately-next-row (0 < dy <= 1.9 * h).
     # Forbid matching doses clearly ABOVE a drug name (dy < -0.85 * h)!
     meds: list[dict[str, Any]] = []
+    ratio_divs: list[int | None] = []
     unpaired_count = 0
 
     pairs: list[tuple[float, int, int]] = []
@@ -725,6 +870,7 @@ def parse_ocr_items(items: list[tuple[Any, str]]) -> dict[str, Any]:
             per = float(d["dose_per_time"])
             times = int(d["times_per_day"])
             total = d["total"] if d.get("is_prn") else round(per * times * days, 1)
+            ratio_divs.append(d.get("ratio_div"))
             meds.append(
                 {
                     "name": ne["name"],
@@ -742,6 +888,7 @@ def parse_ocr_items(items: list[tuple[Any, str]]) -> dict[str, Any]:
             )
         else:
             unpaired_count += 1
+            ratio_divs.append(None)
             meds.append(
                 {
                     "name": ne["name"],
@@ -758,6 +905,7 @@ def parse_ocr_items(items: list[tuple[Any, str]]) -> dict[str, Any]:
                 }
             )
 
+    _reconcile_prescription_days(meds, default_days, ratio_divs=ratio_divs)
     warning = None
     if unpaired_count > 0:
         warning = f"有 {unpaired_count} 項藥品未能自動對應到劑量，已誠實標註「待人工確認」，請對照紙本藥單補齊。"

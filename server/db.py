@@ -170,6 +170,7 @@ def init_app_db(db_path: Path = APP_DB_PATH) -> None:
         con.execute("PRAGMA busy_timeout = 5000;")
         con.executescript(_APP_SCHEMA_SQL)
         _ensure_app_columns(con)
+        purge_expired_tokens(con)
         con.commit()
     finally:
         con.close()
@@ -209,9 +210,33 @@ def check_pair_rate_limit(ip: str) -> int:
     return 0
 
 
+def purge_expired_tokens(con: sqlite3.Connection) -> dict[str, int]:
+    """Delete expired or stale consumed/revoked pairing codes and caregiver sessions."""
+    now = taipei_now()
+    now_iso = now.isoformat(timespec="seconds")
+    cutoff_24h = (now - timedelta(hours=24)).isoformat(timespec="seconds")
+    cutoff_7d = (now - timedelta(days=7)).isoformat(timespec="seconds")
+    c_codes = con.execute(
+        "DELETE FROM pairing_codes WHERE expires_at < ? OR (consumed_at IS NOT NULL AND consumed_at < ?)",
+        (now_iso, cutoff_24h),
+    )
+    c_sess = con.execute(
+        "DELETE FROM caregiver_sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)",
+        (now_iso, cutoff_7d),
+    )
+    return {
+        "pairing_codes_deleted": int(c_codes.rowcount if c_codes.rowcount and c_codes.rowcount > 0 else 0),
+        "caregiver_sessions_deleted": int(c_sess.rowcount if c_sess.rowcount and c_sess.rowcount > 0 else 0),
+    }
+
+
 def record_pair_failure(ip: str) -> None:
     now = time.time()
     cutoff = now - PAIRING_RATE_WINDOW_SECONDS
+    if len(_PAIR_FAILS) > 1000:
+        stale_ips = [k for k, ts in _PAIR_FAILS.items() if not ts or max(ts) <= cutoff]
+        for k in stale_ips:
+            _PAIR_FAILS.pop(k, None)
     recent = [t for t in _PAIR_FAILS.get(ip, []) if t > cutoff]
     recent.append(now)
     _PAIR_FAILS[ip] = recent
@@ -257,6 +282,7 @@ def row_to_profile(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def create_pairing_code(con: sqlite3.Connection, device_id: str) -> dict[str, str]:
+    purge_expired_tokens(con)
     # Generate 6-digit numeric code using cryptographically secure randomness
     code = f"{secrets.randbelow(1_000_000):06d}"
     expires_at = (taipei_now() + timedelta(minutes=PAIRING_CODE_TTL_MINUTES)).isoformat(timespec="seconds")
@@ -270,6 +296,7 @@ def create_pairing_code(con: sqlite3.Connection, device_id: str) -> dict[str, st
 
 def consume_pairing_code(con: sqlite3.Connection, code: str) -> tuple[str, str] | None:
     """Validate and consume pairing code once; returns (device_id, caregiver_token) or None."""
+    purge_expired_tokens(con)
     row = con.execute("SELECT * FROM pairing_codes WHERE code_hash = ?", (hash_secret(code.strip()),)).fetchone()
     if row is None or row["consumed_at"] is not None:
         return None

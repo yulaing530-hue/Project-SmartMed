@@ -1,13 +1,13 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2026-12-27 23:32 +08:00",
+  "generated_at": "2026-12-27 23:50 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "main",
-    "commit": "c57e1d4",
-    "commit_date": "2026-12-27T23:28:58+08:00",
-    "commit_msg": "feat(app): integrate v2 APIs, PillVerifyActivity, API 36 notifications, and UX polish (T-013)"
+    "commit": "d968aac",
+    "commit_date": "2026-12-27T23:32:40+08:00",
+    "commit_msg": "feat(eval,docs): add 5-layer ablation/conformal harness and v2 API/HTTPS deployment docs (T-014)"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
@@ -1106,7 +1106,7 @@
       }
     ]
   },
-  "test_count": 48,
+  "test_count": 54,
   "modules": [
     {
       "id": "api",
@@ -1741,6 +1741,36 @@
   ],
   "handoffs": [
     {
+      "id": 12,
+      "author": "yulaing530-hue",
+      "track": "ai-vision",
+      "task_id": "",
+      "summary": "[main@d968aac] feat(eval,docs): add 5-layer ablation/conformal harness and v2 API/HTTPS deployment docs (T-014)",
+      "changed_files": [
+        "AGENTS.md",
+        "README.md",
+        "docs/api.md",
+        "docs/deployment.md",
+        "hub/index.html",
+        "hub/llms-full.txt",
+        "hub/llms-track/ai-vision.txt",
+        "hub/llms-track/android-app.txt",
+        "hub/llms-track/backend-data.txt",
+        "hub/llms-track/web-clinical.txt",
+        "hub/llms.txt",
+        "hub/project-state.json",
+        "hub/sync-prompt.md",
+        "hub/team-progress.json",
+        "server/vision/pill_verify.py",
+        "tests/test_eval_harness.py",
+        "tools/eval_pill_verify.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-27 23:33 +08:00"
+    },
+    {
       "id": 11,
       "author": "Frank",
       "track": "web-clinical",
@@ -2068,6 +2098,22 @@
   ],
   "activity_logs": [
     {
+      "id": 48,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@d968aac] feat(eval,docs): add 5-layer ablation/conformal harness and v2 API/HTTPS deployment docs (T-014)（17 檔）",
+      "created_at": "2026-12-27 23:33 +08:00"
+    },
+    {
+      "id": 47,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-27 23:33 +08:00"
+    },
+    {
       "id": 46,
       "actor": "Frank",
       "action": "task_update",
@@ -2289,22 +2335,6 @@
       "action": "human_confirm",
       "target_id": "T-002",
       "detail": "人工確認完成（2026-12-25 22:49）",
-      "created_at": "2026-12-25 22:49 +08:00"
-    },
-    {
-      "id": 18,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-006",
-      "detail": "狀態 → 待人工確認",
-      "created_at": "2026-12-25 22:49 +08:00"
-    },
-    {
-      "id": 17,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-002",
-      "detail": "狀態 → 待人工確認",
       "created_at": "2026-12-25 22:49 +08:00"
     }
   ],
@@ -2571,7 +2601,7 @@
     "ddi_curated": 33,
     "ddi_external": 63111,
     "ddi_total": 63144,
-    "test_count": 48,
+    "test_count": 54,
     "android_activity_count": 8,
     "yolo_map50": 93.2,
     "tasks_done": 4,
@@ -2580,7 +2610,7 @@
     "tasks_blocked": 0,
     "tasks_total": 14,
     "tasks_pct": 29,
-    "handoffs_count": 11,
+    "handoffs_count": 12,
     "conflicts_count": 3
   }
 }
