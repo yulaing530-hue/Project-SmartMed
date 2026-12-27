@@ -1,5 +1,6 @@
 package com.example.smartmed;
 
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -12,30 +13,45 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.smartmed.model.MedItem;
 import com.example.smartmed.model.PrescriptionRecord;
 import com.example.smartmed.model.ReminderSlot;
+import com.example.smartmed.model.TodaySchedule;
+import com.example.smartmed.util.DisplayTextSanitizer;
+import com.example.smartmed.util.TimingMapper;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 支援「雲端紀錄」與「提醒預覽（預留）」兩種模式的高齡友善卡片轉接器。
+ * 支援「我的藥箱」與「今日用藥提醒」兩種模式的高齡友善卡片轉接器。
  */
 public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryViewHolder> {
 
-    public interface OnSpeakListener {
+    public interface OnActionListener {
         void onSpeak(String text);
+        void onArchiveRecord(PrescriptionRecord record);
     }
 
-    private boolean reminderMode = false;
-    private final List<PrescriptionRecord> records = new ArrayList<>();
-    private final List<ReminderSlot> slots = new ArrayList<>();
-    private final OnSpeakListener speakListener;
+    private static final int MODE_RECORDS = 0;
+    private static final int MODE_TODAY_SLOTS = 1;
+    private static final int MODE_FALLBACK_REMINDERS = 2;
 
-    public HistoryAdapter(OnSpeakListener speakListener) {
-        this.speakListener = speakListener;
+    private int mode = MODE_RECORDS;
+    private long deletingRecordId = -1L;
+    private final List<PrescriptionRecord> records = new ArrayList<>();
+    private final List<TodaySchedule.ScheduleSlot> todaySlots = new ArrayList<>();
+    private final List<ReminderSlot> fallbackSlots = new ArrayList<>();
+    private final OnActionListener actionListener;
+
+    public HistoryAdapter(OnActionListener actionListener) {
+        this.actionListener = actionListener;
+    }
+
+    public void setDeletingRecordId(long recordId) {
+        this.deletingRecordId = recordId;
+        notifyDataSetChanged();
     }
 
     public void showRecords(List<PrescriptionRecord> newRecords) {
-        this.reminderMode = false;
+        this.mode = MODE_RECORDS;
         this.records.clear();
         if (newRecords != null) {
             this.records.addAll(newRecords);
@@ -43,11 +59,20 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
         notifyDataSetChanged();
     }
 
-    public void showReminders(List<ReminderSlot> newSlots) {
-        this.reminderMode = true;
-        this.slots.clear();
+    public void showTodayScheduleSlots(List<TodaySchedule.ScheduleSlot> slots) {
+        this.mode = MODE_TODAY_SLOTS;
+        this.todaySlots.clear();
+        if (slots != null) {
+            this.todaySlots.addAll(slots);
+        }
+        notifyDataSetChanged();
+    }
+
+    public void showFallbackReminders(List<ReminderSlot> newSlots) {
+        this.mode = MODE_FALLBACK_REMINDERS;
+        this.fallbackSlots.clear();
         if (newSlots != null) {
-            this.slots.addAll(newSlots);
+            this.fallbackSlots.addAll(newSlots);
         }
         notifyDataSetChanged();
     }
@@ -61,59 +86,153 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
 
     @Override
     public void onBindViewHolder(@NonNull HistoryViewHolder holder, int position) {
-        if (!reminderMode) {
-            PrescriptionRecord rec = records.get(position);
-            String title = "辨識紀錄 #" + rec.id + (rec.createdAt != null ? "（" + rec.createdAt.replace("T", " ") + "）" : "");
-            holder.tvTitle.setText(title);
-
-            StringBuilder body = new StringBuilder();
-            StringBuilder speech = new StringBuilder("這筆藥單共有 ");
-            if (rec.meds == null || rec.meds.isEmpty()) {
-                body.append("（此紀錄未包含藥品明細）");
-                speech.append("零種藥。");
-            } else {
-                speech.append(rec.meds.size()).append(" 種藥。");
-                for (int i = 0; i < rec.meds.size(); i++) {
-                    MedItem m = rec.meds.get(i);
-                    String unit = m.getSafeUnit();
-                    if (i > 0) body.append("\n\n");
-                    body.append("• ").append(m.name != null ? m.name : "未命名藥品")
-                            .append("\n  每次 ").append(MedItem.formatNumber(m.dosePerTime)).append(" ").append(unit)
-                            .append("・一天 ").append(m.timesPerDay).append(" 次・共 ").append(m.days).append(" 天")
-                            .append("\n  主成分：").append(m.getIngredientsText());
-
-                    speech.append(m.name != null ? m.name : "藥品")
-                            .append("，每次 ").append(MedItem.formatNumber(m.dosePerTime)).append(" ").append(unit)
-                            .append("，一天 ").append(m.timesPerDay).append(" 次。");
-                }
-            }
-            holder.tvBody.setText(body.toString());
-            String speechText = speech.toString();
-            holder.btnSpeak.setOnClickListener(v -> speakListener.onSpeak(speechText));
+        if (mode == MODE_RECORDS) {
+            bindRecordCard(holder, records.get(position));
+        } else if (mode == MODE_TODAY_SLOTS) {
+            bindTodaySlotCard(holder, todaySlots.get(position));
         } else {
-            ReminderSlot slot = slots.get(position);
-            holder.tvTitle.setText("⏰ " + slot.timeHhmm + "（" + slot.timing + "）");
-            String bodyText = "藥品：" + slot.medName + "\n用量：" + slot.doseText;
-            holder.tvBody.setText(bodyText);
-            String speechText = slot.timeHhmm + "，" + slot.timing + "服用 " + slot.medName + "，" + slot.doseText;
-            holder.btnSpeak.setOnClickListener(v -> speakListener.onSpeak(speechText));
+            bindFallbackSlotCard(holder, fallbackSlots.get(position));
         }
+    }
+
+    private void bindRecordCard(HistoryViewHolder holder, PrescriptionRecord rec) {
+        String hospital = !TextUtils.isEmpty(rec.hospitalName) ? rec.hospitalName.trim() : "雲端處方藥單";
+        String datePart = !TextUtils.isEmpty(rec.visitDate)
+                ? rec.visitDate.trim()
+                : (!TextUtils.isEmpty(rec.createdAt) ? rec.createdAt.replace("T", " ") : "");
+        String title = !datePart.isEmpty() ? (hospital + "（" + datePart + "）") : hospital;
+        holder.tvTitle.setText(title);
+        holder.tvStatusBadge.setVisibility(View.GONE);
+
+        StringBuilder body = new StringBuilder();
+        StringBuilder speech = new StringBuilder(hospital + "，這筆藥單共有 ");
+        if (rec.meds == null || rec.meds.isEmpty()) {
+            body.append("（此紀錄未包含藥品明細）");
+            speech.append("零種藥。");
+        } else {
+            speech.append(rec.meds.size()).append(" 種藥。");
+            for (int i = 0; i < rec.meds.size(); i++) {
+                MedItem m = rec.meds.get(i);
+                String unit = m.getSafeUnit();
+                String timingZh = m.getSafeTiming();
+                String timesZh = TimingMapper.formatTimesPerDayZh(m.timesPerDay, m.timing, m.isPrn);
+                if (i > 0) body.append("\n\n");
+                body.append("• ").append(!TextUtils.isEmpty(m.name) ? m.name : "未命名藥品")
+                        .append("\n  每次 ").append(MedItem.formatNumber(m.dosePerTime)).append(" ").append(unit)
+                        .append("・").append(timesZh)
+                        .append("（").append(timingZh).append("）")
+                        .append("・共 ").append(m.days).append(" 天")
+                        .append("\n  主成分：").append(DisplayTextSanitizer.sanitize(m.getIngredientsText()));
+
+                speech.append(!TextUtils.isEmpty(m.name) ? m.name : "藥品")
+                        .append("，").append(timingZh)
+                        .append("，每次 ").append(MedItem.formatNumber(m.dosePerTime)).append(" ").append(unit)
+                        .append("，").append(timesZh).append("。");
+            }
+        }
+        holder.tvBody.setText(body.toString());
+        String speechText = speech.toString();
+        holder.btnSpeak.setOnClickListener(v -> actionListener.onSpeak(speechText));
+
+        holder.btnArchive.setVisibility(View.VISIBLE);
+        boolean deleting = deletingRecordId == rec.id;
+        holder.btnArchive.setEnabled(!deleting);
+        holder.btnArchive.setText(deleting ? "封存中..." : "封存移除");
+        holder.btnArchive.setOnClickListener(v -> actionListener.onArchiveRecord(rec));
+    }
+
+    private void bindTodaySlotCard(HistoryViewHolder holder, TodaySchedule.ScheduleSlot slot) {
+        String slotLabelZh = !TextUtils.isEmpty(slot.labelZh)
+                ? slot.labelZh.trim()
+                : TimingMapper.slotKeyToLabelZh(slot.slotKey);
+        String timeStr = !TextUtils.isEmpty(slot.timeHhmm) ? slot.timeHhmm.trim() : "";
+        holder.tvTitle.setText(!timeStr.isEmpty() ? (timeStr + "・" + slotLabelZh) : slotLabelZh);
+        holder.btnArchive.setVisibility(View.GONE);
+
+        String statusZh = TimingMapper.slotStatusToZh(slot.status);
+        holder.tvStatusBadge.setVisibility(View.VISIBLE);
+        holder.tvStatusBadge.setText(statusZh);
+        if ("COMPLETED".equalsIgnoreCase(slot.status)) {
+            holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_teal);
+            holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.success_green));
+        } else if ("EMPTY".equalsIgnoreCase(slot.status) || "UPCOMING".equalsIgnoreCase(slot.status)) {
+            holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_teal);
+            holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.text_secondary));
+        } else {
+            holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_warn);
+            holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.warn_orange));
+        }
+
+        StringBuilder body = new StringBuilder();
+        StringBuilder speech = new StringBuilder(slotLabelZh + "，" + statusZh + "。");
+        if (slot.meds == null || slot.meds.isEmpty()) {
+            body.append("本時段未排定藥品");
+            speech.append("本時段未排定藥品。");
+        } else {
+            for (int i = 0; i < slot.meds.size(); i++) {
+                TodaySchedule.SlotMedItem m = slot.meds.get(i);
+                if (m == null) continue;
+                if (body.length() > 0) body.append("\n\n");
+                String medName = !TextUtils.isEmpty(m.name) ? m.name : "藥品";
+                String medStatusZh = TimingMapper.slotStatusToZh(m.status);
+                String displayTiming = TimingMapper.toDisplayTiming(m.timing, false);
+                body.append("• ").append(medName)
+                        .append("\n  每次 ").append(MedItem.formatNumber(m.dosePerTime))
+                        .append(" ").append(m.getSafeUnit())
+                        .append("（").append(displayTiming).append("）・")
+                        .append(medStatusZh);
+                if (m.verifiedByPillCheck) {
+                    body.append("・已完成藥丸核對");
+                }
+                speech.append(medName).append("，每次 ").append(MedItem.formatNumber(m.dosePerTime))
+                        .append(" ").append(m.getSafeUnit()).append("，").append(displayTiming).append("。");
+            }
+        }
+        holder.tvBody.setText(body.toString());
+        String speechText = speech.toString();
+        holder.btnSpeak.setOnClickListener(v -> actionListener.onSpeak(speechText));
+    }
+
+    private void bindFallbackSlotCard(HistoryViewHolder holder, ReminderSlot slot) {
+        String displayTiming = TimingMapper.toDisplayTiming(slot.timing, false);
+        String slotLabelZh = !TextUtils.isEmpty(slot.slotKey)
+                ? TimingMapper.slotKeyToLabelZh(slot.slotKey)
+                : "用藥提醒";
+        holder.tvTitle.setText(slot.timeHhmm + "・" + slotLabelZh + "（" + displayTiming + "）");
+        holder.tvStatusBadge.setVisibility(View.VISIBLE);
+        holder.tvStatusBadge.setText(TimingMapper.slotStatusToZh(slot.status));
+        holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_warn);
+        holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.warn_orange));
+        holder.btnArchive.setVisibility(View.GONE);
+
+        String bodyText = "藥品：" + slot.medName + "\n用量：" + slot.doseText;
+        holder.tvBody.setText(bodyText);
+        String speechText = slot.timeHhmm + "，" + displayTiming + "服用 " + slot.medName + "，" + slot.doseText;
+        holder.btnSpeak.setOnClickListener(v -> actionListener.onSpeak(speechText));
     }
 
     @Override
     public int getItemCount() {
-        return reminderMode ? slots.size() : records.size();
+        if (mode == MODE_RECORDS) {
+            return records.size();
+        }
+        if (mode == MODE_TODAY_SLOTS) {
+            return todaySlots.size();
+        }
+        return fallbackSlots.size();
     }
 
     static class HistoryViewHolder extends RecyclerView.ViewHolder {
-        final TextView tvTitle, tvBody;
-        final Button btnSpeak;
+        final TextView tvTitle, tvStatusBadge, tvBody;
+        final Button btnSpeak, btnArchive;
 
         HistoryViewHolder(@NonNull View itemView) {
             super(itemView);
             tvTitle = itemView.findViewById(R.id.tv_history_title);
+            tvStatusBadge = itemView.findViewById(R.id.tv_history_status_badge);
             tvBody = itemView.findViewById(R.id.tv_history_body);
             btnSpeak = itemView.findViewById(R.id.btn_history_speak);
+            btnArchive = itemView.findViewById(R.id.btn_history_archive);
         }
     }
 }

@@ -4,25 +4,35 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.example.smartmed.config.AppPrefs;
 import com.example.smartmed.model.MedItem;
+import com.example.smartmed.model.SafetyAlert;
 import com.example.smartmed.reminder.ReminderModule;
+import com.example.smartmed.util.DisplayTextSanitizer;
+import com.example.smartmed.util.TimingMapper;
 import com.example.smartmed.util.TtsHelper;
 import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
 
+import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 藥品詳情與交互作用警示頁面（高對比長輩友善設計）。
+ * 藥品詳情與用藥安全警示頁面（高對比長輩友善設計）。
  */
 public class DrugDetailActivity extends BaseActivity {
 
     public static final String EXTRA_MED_ITEM_JSON = "extra_med_item_json";
     public static final String EXTRA_DUPLICATE_WARNING = "extra_duplicate_warning";
+    public static final String EXTRA_SAFETY_ALERTS_JSON = "extra_safety_alerts_json";
+
+    private static final Type SAFETY_ALERT_LIST_TYPE = new TypeToken<List<SafetyAlert>>() {}.getType();
 
     private TtsHelper ttsHelper;
     private AppPrefs appPrefs;
@@ -43,23 +53,35 @@ public class DrugDetailActivity extends BaseActivity {
         TextView tvName = findViewById(R.id.tv_detail_name);
         TextView tvBadge = findViewById(R.id.tv_detail_badge);
         TextView tvIngredients = findViewById(R.id.tv_detail_ingredients);
+        TextView tvAppearance = findViewById(R.id.tv_detail_appearance);
         TextView tvWarningBody = findViewById(R.id.tv_detail_warning_body);
         TextView tvDosage = findViewById(R.id.tv_detail_dosage);
         TextView tvTimes = findViewById(R.id.tv_detail_times);
         TextView tvTotal = findViewById(R.id.tv_detail_total);
 
+        Gson gson = new Gson();
         String json = getIntent().getStringExtra(EXTRA_MED_ITEM_JSON);
         String duplicateWarning = getIntent().getStringExtra(EXTRA_DUPLICATE_WARNING);
-        MedItem item = !TextUtils.isEmpty(json) ? new Gson().fromJson(json, MedItem.class) : null;
+        String safetyAlertsJson = getIntent().getStringExtra(EXTRA_SAFETY_ALERTS_JSON);
 
+        MedItem item = !TextUtils.isEmpty(json) ? gson.fromJson(json, MedItem.class) : null;
         if (item == null) {
             item = new MedItem();
             item.name = "未命名藥品";
         }
 
+        List<SafetyAlert> safetyAlerts = null;
+        if (!TextUtils.isEmpty(safetyAlertsJson)) {
+            try {
+                safetyAlerts = gson.fromJson(safetyAlertsJson, SAFETY_ALERT_LIST_TYPE);
+            } catch (Exception ignored) {
+            }
+        }
+
         String safeName = !TextUtils.isEmpty(item.name) ? item.name : "未命名藥品";
         String unit = item.getSafeUnit();
-        String timing = item.getSafeTiming();
+        String displayTiming = TimingMapper.toDisplayTiming(item.timing, item.isPrn);
+        boolean isPrn = item.isPrnEffective();
 
         tvName.setText(safeName);
         if (item.isLowConfidence()) {
@@ -72,30 +94,63 @@ public class DrugDetailActivity extends BaseActivity {
             tvBadge.setTextColor(getColor(R.color.primary_teal));
         }
 
-        tvIngredients.setText("主成分：" + item.getIngredientsText());
+        tvIngredients.setText("主成分：" + DisplayTextSanitizer.sanitize(item.getIngredientsText()));
 
-        String dosageText = "每次 " + MedItem.formatNumber(item.dosePerTime) + " " + unit
-                + "・一天 " + item.timesPerDay + " 次（" + timing + "）";
-        tvDosage.setText(dosageText);
-
-        List<String> suggestedTimes = ReminderModule.suggestTimes(item.timesPerDay, timing);
-        if (suggestedTimes.isEmpty()) {
-            tvTimes.setText("建議提醒時間：請依藥袋或醫師指示");
+        String appearanceText = buildAppearanceText(item);
+        if (!appearanceText.isEmpty()) {
+            tvAppearance.setVisibility(View.VISIBLE);
+            tvAppearance.setText("藥丸外觀：" + appearanceText);
         } else {
-            tvTimes.setText("建議提醒時間：" + String.join("、", suggestedTimes));
+            tvAppearance.setVisibility(View.GONE);
         }
 
+        String dosageText;
+        if (isPrn) {
+            dosageText = "每次 " + MedItem.formatNumber(item.dosePerTime) + " " + unit + "・必要時服用";
+            tvTimes.setText("建議提醒時間：必要時依醫囑服用");
+        } else {
+            dosageText = "每次 " + MedItem.formatNumber(item.dosePerTime) + " " + unit
+                    + "・" + TimingMapper.formatTimesPerDayZh(item.timesPerDay, item.timing, item.isPrn)
+                    + "（" + displayTiming + "）";
+            List<String> suggestedTimes = ReminderModule.suggestTimes(item.timesPerDay, displayTiming);
+            if (suggestedTimes.isEmpty()) {
+                tvTimes.setText("建議提醒時間：請依藥袋或醫師指示");
+            } else {
+                tvTimes.setText("建議提醒時間：" + String.join("、", suggestedTimes));
+            }
+        }
+        tvDosage.setText(dosageText);
         tvTotal.setText("共 " + item.days + " 天・總計 " + MedItem.formatNumber(item.total) + " " + unit);
 
         StringBuilder warningBuilder = new StringBuilder();
+        if (safetyAlerts != null && !safetyAlerts.isEmpty()) {
+            for (SafetyAlert alert : safetyAlerts) {
+                if (alert == null) continue;
+                if (warningBuilder.length() > 0) warningBuilder.append("\n\n");
+                String layerZh = DisplayTextSanitizer.formatLayerZh(alert.layer);
+                String sevZh = DisplayTextSanitizer.formatSeverityZh(alert.severity);
+                warningBuilder.append("[").append(sevZh).append("] ");
+                if (!layerZh.isEmpty()) {
+                    warningBuilder.append(layerZh).append("：");
+                }
+                warningBuilder.append(DisplayTextSanitizer.sanitize(alert.titleZh));
+                String detail = DisplayTextSanitizer.sanitize(alert.detailZh);
+                if (!detail.isEmpty()) {
+                    warningBuilder.append("\n").append(detail);
+                }
+                String action = DisplayTextSanitizer.sanitize(alert.actionZh);
+                if (!action.isEmpty()) {
+                    warningBuilder.append("\n建議：").append(action);
+                }
+            }
+        }
         if (!TextUtils.isEmpty(item.interactionWarning)) {
-            warningBuilder.append(item.interactionWarning.trim());
+            if (warningBuilder.length() > 0) warningBuilder.append("\n\n");
+            warningBuilder.append(DisplayTextSanitizer.sanitize(item.interactionWarning.trim()));
         }
         if (!TextUtils.isEmpty(duplicateWarning)) {
-            if (warningBuilder.length() > 0) {
-                warningBuilder.append("\n\n");
-            }
-            warningBuilder.append(duplicateWarning.trim());
+            if (warningBuilder.length() > 0) warningBuilder.append("\n\n");
+            warningBuilder.append(DisplayTextSanitizer.sanitize(duplicateWarning.trim()));
         }
         if (warningBuilder.length() == 0) {
             warningBuilder.append("1. 請搭配溫開水服藥，避免與葡萄柚汁、柚子或酒精同時食用。\n")
@@ -104,12 +159,26 @@ public class DrugDetailActivity extends BaseActivity {
         String warningText = warningBuilder.toString();
         tvWarningBody.setText(warningText);
 
-        speechSummary = safeName + "。" + dosageText + "。主成分為" + item.getIngredientsText()
+        speechSummary = safeName + "。" + dosageText + "。主成分為"
+                + DisplayTextSanitizer.sanitize(item.getIngredientsText())
                 + "。重要提醒：" + warningText;
 
         btnBack.setOnClickListener(v -> finish());
         btnSpeak.setOnClickListener(v -> ttsHelper.speak(speechSummary));
         btnCallPharmacist.setOnClickListener(v -> dialPharmacistOrCaregiver());
+    }
+
+    private static String buildAppearanceText(MedItem item) {
+        List<String> parts = new ArrayList<>();
+        if (item.appearance != null) {
+            if (!TextUtils.isEmpty(item.appearance.colorZh)) parts.add(item.appearance.colorZh);
+            if (!TextUtils.isEmpty(item.appearance.shapeZh)) parts.add(item.appearance.shapeZh);
+            if (!TextUtils.isEmpty(item.appearance.imprint1)) parts.add("刻字 " + item.appearance.imprint1);
+        }
+        if (parts.isEmpty() && !TextUtils.isEmpty(item.visualHint)) {
+            parts.add(DisplayTextSanitizer.sanitize(item.visualHint));
+        }
+        return String.join("・", parts);
     }
 
     private void dialPharmacistOrCaregiver() {
@@ -122,8 +191,7 @@ public class DrugDetailActivity extends BaseActivity {
             startActivity(new Intent(this, SettingsFamilyActivity.class));
             return;
         }
-        Intent dialIntent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone));
-        startActivity(dialIntent);
+        startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone)));
     }
 
     @Override

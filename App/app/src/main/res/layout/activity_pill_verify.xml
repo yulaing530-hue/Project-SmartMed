@@ -1,0 +1,505 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical"
+    android:background="@color/bg_surface">
+
+    <!-- 日曆朱紅頁頭 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="14dp"
+        android:background="@color/almanac_vermilion">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_verify_back"
+            android:layout_width="wrap_content"
+            android:layout_height="52dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="返回"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:textColor="@color/almanac_vermilion"
+            app:backgroundTint="@color/bg_surface"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/almanac_vermilion_deep"
+            app:cornerRadius="10dp" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="拍藥丸核對"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="@color/white"
+            android:gravity="center" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_verify_speak"
+            android:layout_width="wrap_content"
+            android:layout_height="52dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="朗讀"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:textColor="@color/almanac_vermilion"
+            app:icon="@drawable/ic_almanac_speak"
+            app:iconTint="@color/almanac_vermilion"
+            app:iconSize="20dp"
+            app:iconPadding="4dp"
+            app:backgroundTint="@color/bg_surface"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/almanac_vermilion_deep"
+            app:cornerRadius="10dp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:background="@color/almanac_vermilion_deep" />
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/scroll_verify_body"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <!-- 時段選擇列 -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="選擇要核對的吃藥時段"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary"
+                android:layout_marginBottom="8dp" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:layout_marginBottom="14dp">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_slot_morning"
+                        android:layout_width="wrap_content"
+                        android:layout_height="52dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="早餐 08:00"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="10dp"
+                        app:strokeWidth="2dp"
+                        app:strokeColor="@color/card_stroke"
+                        android:layout_marginEnd="8dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_slot_noon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="52dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="午餐 12:30"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="10dp"
+                        app:strokeWidth="2dp"
+                        app:strokeColor="@color/card_stroke"
+                        android:layout_marginEnd="8dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_slot_evening"
+                        android:layout_width="wrap_content"
+                        android:layout_height="52dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="晚餐 18:00"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="10dp"
+                        app:strokeWidth="2dp"
+                        app:strokeColor="@color/card_stroke"
+                        android:layout_marginEnd="8dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_slot_bedtime"
+                        android:layout_width="wrap_content"
+                        android:layout_height="52dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="睡前 21:30"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="10dp"
+                        app:strokeWidth="2dp"
+                        app:strokeColor="@color/card_stroke" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <!-- 本餐應服藥品預覽卡 -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                app:cardBackgroundColor="@color/card_white"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="2dp"
+                app:strokeColor="@color/card_stroke">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:id="@+id/tv_expected_header"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="早餐時段應服藥品"
+                        android:textSize="20sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/almanac_vermilion"
+                        android:layout_marginBottom="6dp" />
+
+                    <TextView
+                        android:id="@+id/tv_expected_summary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="正在讀取本時段應服藥品清單..."
+                        android:textSize="18sp"
+                        android:textColor="@color/text_primary"
+                        android:lineSpacingExtra="5dp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 拍照與相簿按鈕 -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_verify_camera"
+                android:layout_width="match_parent"
+                android:layout_height="60dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="立即拍照核對"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="@color/white"
+                app:icon="@drawable/ic_almanac_pill"
+                app:iconTint="@color/white"
+                app:iconGravity="textStart"
+                app:iconPadding="8dp"
+                app:backgroundTint="@color/almanac_vermilion"
+                app:cornerRadius="10dp"
+                android:layout_marginBottom="10dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_verify_gallery"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="從相簿選取"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary"
+                app:backgroundTint="@color/card_white"
+                app:cornerRadius="10dp"
+                app:strokeWidth="2dp"
+                app:strokeColor="@color/card_stroke"
+                android:layout_marginBottom="14dp" />
+
+            <!-- 載入中提示 -->
+            <LinearLayout
+                android:id="@+id/layout_verify_loading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:padding="16dp"
+                android:layout_marginBottom="14dp"
+                android:background="@drawable/bg_banner_teal"
+                android:visibility="gone">
+
+                <ProgressBar
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:indeterminateTint="@color/almanac_vermilion"
+                    android:layout_marginEnd="12dp" />
+
+                <TextView
+                    android:id="@+id/tv_verify_loading_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="正在比對藥丸與本餐藥單，請稍候..."
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary" />
+            </LinearLayout>
+
+            <!-- 核對結果區 -->
+            <LinearLayout
+                android:id="@+id/layout_verify_result"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <!-- 總體判定橫幅 -->
+                <LinearLayout
+                    android:id="@+id/layout_verdict_banner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_banner_warn">
+
+                    <TextView
+                        android:id="@+id/tv_verdict_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="核對結果"
+                        android:textSize="23sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:layout_marginBottom="6dp" />
+
+                    <TextView
+                        android:id="@+id/tv_verdict_counts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/text_primary"
+                        android:layout_marginBottom="6dp" />
+
+                    <TextView
+                        android:id="@+id/tv_verdict_summary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textSize="18sp"
+                        android:textColor="@color/text_primary"
+                        android:lineSpacingExtra="5dp" />
+                </LinearLayout>
+
+                <!-- 翻面再拍提示 -->
+                <LinearLayout
+                    android:id="@+id/layout_flip_banner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_banner_warn"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tv_flip_message"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="有藥丸刻字朝下，請將藥丸翻面後再拍一次。"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/warn_orange"
+                        android:lineSpacingExtra="4dp"
+                        android:layout_marginBottom="10dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_flip_retake"
+                        android:layout_width="match_parent"
+                        android:layout_height="56dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="翻面後再拍一張"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/white"
+                        app:backgroundTint="@color/warn_orange"
+                        app:cornerRadius="10dp" />
+                </LinearLayout>
+
+                <!-- 外觀相似藥物提醒 -->
+                <TextView
+                    android:id="@+id/tv_lasa_banner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_banner_danger"
+                    android:textColor="@color/danger_red"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="14dp"
+                    android:layout_marginBottom="14dp"
+                    android:visibility="gone" />
+
+                <!-- 漏拿藥品清單 -->
+                <LinearLayout
+                    android:id="@+id/layout_missing_pills"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_banner_danger"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="可能少拿的藥品"
+                        android:textSize="19sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/danger_red"
+                        android:layout_marginBottom="6dp" />
+
+                    <TextView
+                        android:id="@+id/tv_missing_pills_body"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textSize="18sp"
+                        android:textColor="@color/text_primary"
+                        android:lineSpacingExtra="5dp" />
+                </LinearLayout>
+
+                <!-- 標註結果預覽圖（可點擊放大） -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_annotated_preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    app:cardBackgroundColor="@color/card_white"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="2dp"
+                    app:strokeColor="@color/card_stroke"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="12dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="核對畫面標註（點圖片可放大檢視）"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/text_secondary"
+                            android:layout_marginBottom="8dp" />
+
+                        <ImageView
+                            android:id="@+id/iv_annotated_preview"
+                            android:layout_width="match_parent"
+                            android:layout_height="260dp"
+                            android:scaleType="fitCenter"
+                            android:background="@color/surface_tint"
+                            android:contentDescription="藥丸核對標註照片" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 逐顆藥丸結果清單 -->
+                <TextView
+                    android:id="@+id/tv_detected_list_header"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="每顆藥丸比對明細"
+                    android:textSize="19sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginBottom="8dp"
+                    android:visibility="gone" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_detected_pills"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="本系統僅供輔助核對，若有外觀疑問請對照藥袋並詢問藥師。"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_secondary"
+                android:gravity="center"
+                android:paddingVertical="12dp"
+                android:layout_marginTop="8dp" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <!-- 底部確認與重拍列（依判定結果切換） -->
+    <LinearLayout
+        android:id="@+id/layout_verify_bottom_actions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:background="@color/card_white"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:background="@color/divider_gray"
+            android:layout_marginBottom="12dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_verify_primary_action"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="標記本時段已服藥"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:textColor="@color/white"
+            app:backgroundTint="@color/success_green"
+            app:cornerRadius="10dp"
+            android:layout_marginBottom="10dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_verify_secondary_action"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="重新拍一張"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            app:backgroundTint="@color/card_white"
+            app:cornerRadius="10dp"
+            app:strokeWidth="2dp"
+            app:strokeColor="@color/card_stroke" />
+    </LinearLayout>
+</LinearLayout>

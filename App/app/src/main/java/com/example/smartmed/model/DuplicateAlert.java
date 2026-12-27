@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 同張藥單內的重複成分警示（對應 docs/api.md v0.2 duplicates[]）。
+ * 同張藥單內的重複成分警示。
  */
 public class DuplicateAlert {
     @SerializedName("ingredient")

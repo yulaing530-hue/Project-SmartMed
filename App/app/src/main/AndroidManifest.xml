@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -57,6 +59,15 @@
             android:exported="false"
             android:label="設定與家人照護"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".PillVerifyActivity"
+            android:exported="false"
+            android:label="拍藥丸核對"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".reminder.DoseReminderReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

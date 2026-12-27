@@ -3,24 +3,28 @@ package com.example.smartmed.util;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.ImageDecoder;
 import android.graphics.Matrix;
 import android.net.Uri;
+import android.os.Build;
 
 import androidx.exifinterface.media.ExifInterface;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
 /**
  * 影像前處理工具：
- * 1. EXIF 方向轉正（避免橫拍藥單 OCR 辨識失敗）。
- * 2. Laplacian 模糊偵測（提示長輩重拍，但不強制阻擋）。
- * 3. 可切換式智慧壓縮（預設開啟：長邊上限 2400px、JPEG 92；關閉且方向正常時保留原圖直傳）。
+ * 1. 轉正相片方向（避免橫拍導致文字辨識失敗）。
+ * 2. 檢查相片清晰度，提醒重拍清楚的照片。
+ * 3. 確保上傳相片為 JPG、PNG 或 WEBP 且檔案不超過 10 MB 上限。
  */
 public final class ImagePreprocessor {
 
+    public static final long MAX_UPLOAD_BYTES = 10_000_000L;
     public static final int MAX_LONG_EDGE_PX = 2400;
     public static final int JPEG_QUALITY = 92;
     public static final double BLUR_THRESHOLD = 45.0;
@@ -32,15 +36,22 @@ public final class ImagePreprocessor {
         public final double blurScore;
         public final int width;
         public final int height;
+        public final String mimeType;
 
         public ProcessedImage(File file, boolean isGeneratedTempFile,
                               boolean isBlurry, double blurScore, int width, int height) {
+            this(file, isGeneratedTempFile, isBlurry, blurScore, width, height, "image/jpeg");
+        }
+
+        public ProcessedImage(File file, boolean isGeneratedTempFile,
+                              boolean isBlurry, double blurScore, int width, int height, String mimeType) {
             this.file = file;
             this.isGeneratedTempFile = isGeneratedTempFile;
             this.isBlurry = isBlurry;
             this.blurScore = blurScore;
             this.width = width;
             this.height = height;
+            this.mimeType = mimeType != null ? mimeType : "image/jpeg";
         }
     }
 
@@ -48,11 +59,11 @@ public final class ImagePreprocessor {
     }
 
     public static File copyUriToCache(Context context, Uri uri) throws IOException {
-        File outFile = File.createTempFile("gallery_src_", ".jpg", context.getCacheDir());
+        File outFile = File.createTempFile("gallery_src_", ".tmp", context.getCacheDir());
         try (InputStream in = context.getContentResolver().openInputStream(uri);
              FileOutputStream out = new FileOutputStream(outFile)) {
             if (in == null) {
-                throw new IOException("無法讀取選取的相片");
+                throw new IOException("無法讀取選取的相片，請改選其他照片。");
             }
             byte[] buf = new byte[8192];
             int len;
@@ -63,11 +74,67 @@ public final class ImagePreprocessor {
         return outFile;
     }
 
+    public static String detectImageMimeType(File file) {
+        if (file == null || !file.exists() || file.length() < 12) {
+            return null;
+        }
+        byte[] header = new byte[12];
+        try (FileInputStream fis = new FileInputStream(file)) {
+            int read = 0;
+            while (read < 12) {
+                int r = fis.read(header, read, 12 - read);
+                if (r < 0) {
+                    break;
+                }
+                read += r;
+            }
+            if (read < 12) {
+                return null;
+            }
+            return detectImageMimeType(header);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    public static String detectImageMimeType(byte[] header) {
+        if (header == null || header.length < 12) {
+            return null;
+        }
+        // JPEG: FF D8 FF
+        if ((header[0] & 0xFF) == 0xFF
+                && (header[1] & 0xFF) == 0xD8
+                && (header[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if ((header[0] & 0xFF) == 0x89
+                && header[1] == 0x50
+                && header[2] == 0x4E
+                && header[3] == 0x47
+                && header[4] == 0x0D
+                && header[5] == 0x0A
+                && header[6] == 0x1A
+                && header[7] == 0x0A) {
+            return "image/png";
+        }
+        // WEBP: RIFF....WEBP
+        if (header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P') {
+            return "image/webp";
+        }
+        return null;
+    }
+
     public static ProcessedImage prepareForUpload(Context context, File sourceFile, boolean compressEnabled)
             throws IOException {
-        if (sourceFile == null || !sourceFile.exists()) {
-            throw new IOException("找不到相片檔案");
+        if (sourceFile == null || !sourceFile.exists() || sourceFile.length() <= 0) {
+            throw new IOException("找不到相片檔案，請重新拍攝或選取。");
         }
+
+        String origMime = detectImageMimeType(sourceFile);
+        boolean validMagic = origMime != null;
+        boolean withinSizeLimit = sourceFile.length() <= MAX_UPLOAD_BYTES;
 
         int orientation = ExifInterface.ORIENTATION_NORMAL;
         try {
@@ -78,8 +145,10 @@ public final class ImagePreprocessor {
         } catch (IOException ignored) {
         }
 
-        // 先解碼一張小圖計算模糊分數，避免佔用過多記憶體
         Bitmap analysisBmp = decodeSampledBitmap(sourceFile.getAbsolutePath(), 480, 480);
+        if (analysisBmp == null && Build.VERSION.SDK_INT >= 28) {
+            analysisBmp = decodeWithImageDecoder(sourceFile, 480);
+        }
         double blurScore = 999.0;
         if (analysisBmp != null) {
             blurScore = computeLaplacianVariance(analysisBmp);
@@ -95,19 +164,27 @@ public final class ImagePreprocessor {
 
         boolean needsRotation = orientation != ExifInterface.ORIENTATION_NORMAL
                 && orientation != ExifInterface.ORIENTATION_UNDEFINED;
-        int longEdge = Math.max(origW, origH);
-        boolean needsResize = compressEnabled && longEdge > MAX_LONG_EDGE_PX;
 
-        // 若關閉智慧壓縮且 EXIF 本來就是正的，直接回傳原檔不做任何壓縮
-        if (!compressEnabled && !needsRotation) {
-            return new ProcessedImage(sourceFile, false, isBlurry, blurScore, origW, origH);
+        // 僅在格式合法、檔案大小符合上限、方向正常且未開啟大小調整時保留原檔直傳
+        if (!compressEnabled && !needsRotation && validMagic && withinSizeLimit) {
+            return new ProcessedImage(sourceFile, false, isBlurry, blurScore, origW, origH, origMime);
         }
 
-        // 只有在需要縮放或轉正時才重寫暫存檔
-        int targetLongEdge = compressEnabled ? MAX_LONG_EDGE_PX : longEdge;
+        int longEdge = Math.max(origW, origH);
+        int targetLongEdge = compressEnabled
+                ? MAX_LONG_EDGE_PX
+                : (longEdge > 0 ? longEdge : MAX_LONG_EDGE_PX);
+
         Bitmap fullBmp = decodeForTargetLongEdge(sourceFile.getAbsolutePath(), targetLongEdge);
+        if (fullBmp == null && Build.VERSION.SDK_INT >= 28) {
+            fullBmp = decodeWithImageDecoder(sourceFile, targetLongEdge);
+        }
+
         if (fullBmp == null) {
-            return new ProcessedImage(sourceFile, false, isBlurry, blurScore, origW, origH);
+            if (!validMagic || !withinSizeLimit) {
+                throw new IOException("無法讀取此相片格式或檔案過大，請改選其他清楚的相片。");
+            }
+            return new ProcessedImage(sourceFile, false, isBlurry, blurScore, origW, origH, origMime);
         }
 
         Bitmap orientedBmp = applyExifOrientation(fullBmp, orientation);
@@ -115,25 +192,85 @@ public final class ImagePreprocessor {
             fullBmp.recycle();
         }
 
-        Bitmap finalBmp = orientedBmp;
+        Bitmap workingBmp = orientedBmp;
         if (compressEnabled) {
-            finalBmp = scaleDownIfNeeded(orientedBmp, MAX_LONG_EDGE_PX);
-            if (finalBmp != orientedBmp) {
+            workingBmp = scaleDownIfNeeded(orientedBmp, MAX_LONG_EDGE_PX);
+            if (workingBmp != orientedBmp) {
                 orientedBmp.recycle();
             }
         }
 
         File outFile = File.createTempFile("upload_ready_", ".jpg", context.getCacheDir());
-        int finalW = finalBmp.getWidth();
-        int finalH = finalBmp.getHeight();
-        int quality = compressEnabled ? JPEG_QUALITY : 98;
-        try (FileOutputStream fos = new FileOutputStream(outFile)) {
-            finalBmp.compress(Bitmap.CompressFormat.JPEG, quality, fos);
+        int finalW = workingBmp.getWidth();
+        int finalH = workingBmp.getHeight();
+        try {
+            int[] qualities = compressEnabled
+                    ? new int[]{JPEG_QUALITY, 82, 70, 58}
+                    : new int[]{96, 86, 74, 60};
+            boolean writtenUnderLimit = writeJpegWithinLimit(workingBmp, outFile, qualities);
+
+            if (!writtenUnderLimit) {
+                int[] fallbackEdges = new int[]{1800, 1280, 960};
+                for (int edge : fallbackEdges) {
+                    Bitmap resized = scaleDownIfNeeded(workingBmp, edge);
+                    finalW = resized.getWidth();
+                    finalH = resized.getHeight();
+                    writtenUnderLimit = writeJpegWithinLimit(resized, outFile, new int[]{82, 70, 56});
+                    if (resized != workingBmp) {
+                        resized.recycle();
+                    }
+                    if (writtenUnderLimit) {
+                        break;
+                    }
+                }
+            }
+
+            if (!writtenUnderLimit || outFile.length() > MAX_UPLOAD_BYTES) {
+                safeDelete(outFile);
+                throw new IOException("相片檔案過大，請重新拍攝較清楚的照片。");
+            }
         } finally {
-            finalBmp.recycle();
+            workingBmp.recycle();
         }
 
-        return new ProcessedImage(outFile, true, isBlurry, blurScore, finalW, finalH);
+        return new ProcessedImage(outFile, true, isBlurry, blurScore, finalW, finalH, "image/jpeg");
+    }
+
+    private static boolean writeJpegWithinLimit(Bitmap bmp, File outFile, int[] qualities) throws IOException {
+        for (int quality : qualities) {
+            try (FileOutputStream fos = new FileOutputStream(outFile, false)) {
+                if (!bmp.compress(Bitmap.CompressFormat.JPEG, quality, fos)) {
+                    throw new IOException("無法壓縮相片，請重新拍攝再試。");
+                }
+            }
+            if (outFile.length() > 0 && outFile.length() <= MAX_UPLOAD_BYTES) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Bitmap decodeWithImageDecoder(File sourceFile, int maxLongEdge) {
+        if (Build.VERSION.SDK_INT < 28) {
+            return null;
+        }
+        try {
+            ImageDecoder.Source src = ImageDecoder.createSource(sourceFile);
+            return ImageDecoder.decodeBitmap(src, (decoder, info, source) -> {
+                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                int w = info.getSize().getWidth();
+                int h = info.getSize().getHeight();
+                int currentLong = Math.max(w, h);
+                if (maxLongEdge > 0 && currentLong > maxLongEdge) {
+                    float scale = (float) maxLongEdge / (float) currentLong;
+                    int targetW = Math.max(1, Math.round(w * scale));
+                    int targetH = Math.max(1, Math.round(h * scale));
+                    decoder.setTargetSize(targetW, targetH);
+                }
+            });
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public static Bitmap decodeSampledBitmap(String filePath, int reqWidth, int reqHeight) {
@@ -152,6 +289,9 @@ public final class ImagePreprocessor {
         BitmapFactory.decodeFile(filePath, options);
 
         int longEdge = Math.max(options.outWidth, options.outHeight);
+        if (longEdge <= 0) {
+            return null;
+        }
         int sampleSize = 1;
         while ((longEdge / (sampleSize * 2)) >= maxLongEdge) {
             sampleSize *= 2;
@@ -222,7 +362,7 @@ public final class ImagePreprocessor {
     }
 
     /**
-     * 計算灰階影像的 Laplacian 方差，數值越低代表影像越模糊。
+     * 計算灰階影像的清晰度指標，數值越低代表影像越模糊。
      */
     public static double computeLaplacianVariance(Bitmap bitmap) {
         int w = bitmap.getWidth();

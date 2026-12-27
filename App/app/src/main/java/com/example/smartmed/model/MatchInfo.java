@@ -3,7 +3,7 @@ package com.example.smartmed.model;
 import com.google.gson.annotations.SerializedName;
 
 /**
- * 藥品成分比對的可信度資訊（對應 docs/api.md v0.2 meds[].match）。
+ * 藥品成分比對的可信度資訊。
  */
 public class MatchInfo {
     @SerializedName("how")

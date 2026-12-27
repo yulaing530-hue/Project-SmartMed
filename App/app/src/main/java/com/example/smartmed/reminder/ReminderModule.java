@@ -1,22 +1,46 @@
 package com.example.smartmed.reminder;
 
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
+
+import com.example.smartmed.MainActivity;
+import com.example.smartmed.R;
+import com.example.smartmed.config.AppPrefs;
 import com.example.smartmed.model.MedItem;
 import com.example.smartmed.model.ReminderSlot;
+import com.example.smartmed.model.TodaySchedule;
+import com.example.smartmed.util.TimingMapper;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
 /**
- * 預留給組員 D（提醒與交互作用）的模組介面（純記憶體／雲端導向，無本地資料庫）。
- * 目前提供：
- * 1. 依「一天幾次 + 服用時機」推算早/中/晚/睡前建議用藥時間。
- * 2. 暫存本次確認藥單的提醒預覽清單供 UI 展示，待雲端提醒 API 與推播排程接上後即可替換。
- * 3. 交互作用檢查掛勾。
+ * 用藥提醒模組：
+ * 1. 依「一天幾次＋服用時機」推算早/中/晚/睡前建議用藥時間。
+ * 2. 維護本機安全用藥提醒通知通道與非精確鬧鐘排程（無需特殊精確鬧鐘權限）。
  */
 public final class ReminderModule {
+
+    public static final String CHANNEL_ID = "smartmed_dose_reminders";
+    public static final String CHANNEL_NAME = "用藥時間提醒";
+    private static final int TEST_NOTIFICATION_ID = 2001;
+
+    private static final String[] SLOT_KEYS = {"morning", "noon", "evening", "bedtime"};
+    private static final int[] SLOT_REQUEST_CODES = {1001, 1002, 1003, 1004};
 
     private static final List<ReminderSlot> previewSlots = new ArrayList<>();
 
@@ -24,23 +48,23 @@ public final class ReminderModule {
     }
 
     public static List<String> suggestTimes(int timesPerDay, String timing) {
-        String safeTiming = timing == null ? "" : timing.trim();
-        if (timesPerDay <= 0) {
+        if (TimingMapper.isPrn(timing, false, timesPerDay)) {
             return Collections.emptyList();
         }
+        String apiTiming = TimingMapper.toApiTiming(timing);
         if (timesPerDay == 1) {
-            if ("睡前".equals(safeTiming)) {
+            if (TimingMapper.API_HS.equals(apiTiming)) {
                 return Collections.singletonList("21:30");
             }
-            return Collections.singletonList("飯前".equals(safeTiming) ? "07:30" : "08:00");
+            return Collections.singletonList(TimingMapper.API_AC.equals(apiTiming) ? "07:30" : "08:00");
         }
         if (timesPerDay == 2) {
-            return "飯前".equals(safeTiming)
+            return TimingMapper.API_AC.equals(apiTiming)
                     ? Arrays.asList("07:30", "17:30")
                     : Arrays.asList("08:00", "18:00");
         }
         if (timesPerDay == 3) {
-            return "飯前".equals(safeTiming)
+            return TimingMapper.API_AC.equals(apiTiming)
                     ? Arrays.asList("07:30", "11:30", "17:30")
                     : Arrays.asList("08:00", "12:30", "18:00");
         }
@@ -54,15 +78,20 @@ public final class ReminderModule {
         }
         long tempId = 1;
         for (MedItem med : meds) {
-            String timing = med.getSafeTiming();
-            List<String> times = suggestTimes(med.timesPerDay, timing);
+            if (med == null || med.isPrnEffective()) {
+                continue;
+            }
+            String displayTiming = med.getSafeTiming();
+            List<String> times = suggestTimes(med.timesPerDay, displayTiming);
             String doseText = "每次 " + MedItem.formatNumber(med.dosePerTime) + " " + med.getSafeUnit();
             for (String time : times) {
                 ReminderSlot slot = new ReminderSlot();
                 slot.id = tempId++;
+                slot.medId = med.id != null ? med.id : 0L;
+                slot.prescriptionId = med.prescriptionId != null ? med.prescriptionId : 0L;
                 slot.medName = med.name != null && !med.name.isEmpty() ? med.name : "未命名藥品";
                 slot.doseText = doseText;
-                slot.timing = timing;
+                slot.timing = displayTiming;
                 slot.timeHhmm = time;
                 slot.enabled = true;
                 slots.add(slot);
@@ -82,7 +111,203 @@ public final class ReminderModule {
     }
 
     public static List<String> checkLocalInteractions(List<MedItem> meds) {
-        // TODO(組員 D): 改由雲端交互作用 API 回傳結果後整合到介面警示
         return Collections.emptyList();
+    }
+
+    public static boolean hasNotificationPermission(Context context) {
+        if (context == null) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
+    }
+
+    public static void ensureNotificationChannel(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) {
+            return;
+        }
+        NotificationChannel existing = nm.getNotificationChannel(CHANNEL_ID);
+        if (existing != null) {
+            return;
+        }
+        NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID,
+                CHANNEL_NAME,
+                NotificationManager.IMPORTANCE_HIGH
+        );
+        channel.setDescription("定時提醒長輩按時核對並服用藥品");
+        channel.enableVibration(true);
+        channel.enableLights(true);
+        nm.createNotificationChannel(channel);
+    }
+
+    public static long computeNextTriggerMillis(String timeHhmm, boolean completed, long nowMillis) {
+        int hour = 8;
+        int minute = 0;
+        if (timeHhmm != null && timeHhmm.contains(":")) {
+            String[] parts = timeHhmm.trim().split(":");
+            if (parts.length == 2) {
+                try {
+                    hour = Math.max(0, Math.min(23, Integer.parseInt(parts[0])));
+                    minute = Math.max(0, Math.min(59, Integer.parseInt(parts[1])));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(nowMillis);
+        cal.set(Calendar.HOUR_OF_DAY, hour);
+        cal.set(Calendar.MINUTE, minute);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        if (completed || cal.getTimeInMillis() <= nowMillis) {
+            cal.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        return cal.getTimeInMillis();
+    }
+
+    public static void cancelAllSlotReminders(Context context) {
+        if (context == null) {
+            return;
+        }
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) {
+            return;
+        }
+        for (int i = 0; i < SLOT_KEYS.length; i++) {
+            Intent intent = new Intent(context, DoseReminderReceiver.class);
+            PendingIntent pi = PendingIntent.getBroadcast(
+                    context,
+                    SLOT_REQUEST_CODES[i],
+                    intent,
+                    PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE
+            );
+            if (pi != null) {
+                am.cancel(pi);
+                pi.cancel();
+            }
+        }
+    }
+
+    public static void scheduleSlotReminders(Context context, TodaySchedule schedule) {
+        if (context == null) {
+            return;
+        }
+        cancelAllSlotReminders(context);
+        AppPrefs prefs = new AppPrefs(context);
+        if (!prefs.isDoseReminderEnabled() || schedule == null || schedule.slots == null) {
+            return;
+        }
+        ensureNotificationChannel(context);
+
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) {
+            return;
+        }
+
+        long nowMillis = System.currentTimeMillis();
+        for (TodaySchedule.ScheduleSlot slot : schedule.slots) {
+            if (slot == null || slot.totalCount <= 0 || "EMPTY".equalsIgnoreCase(slot.status)) {
+                continue;
+            }
+            int requestCode = requestCodeForSlot(slot.slotKey);
+            boolean completed = "COMPLETED".equalsIgnoreCase(slot.status);
+            long triggerAt = computeNextTriggerMillis(slot.timeHhmm, completed, nowMillis);
+
+            String slotLabel = slot.labelZh != null && !slot.labelZh.trim().isEmpty()
+                    ? slot.labelZh.trim()
+                    : TimingMapper.slotKeyToLabelZh(slot.slotKey);
+            String summary = buildSlotMedSummary(slot);
+
+            Intent intent = new Intent(context, DoseReminderReceiver.class);
+            intent.putExtra(DoseReminderReceiver.EXTRA_SLOT_KEY, slot.slotKey);
+            intent.putExtra(DoseReminderReceiver.EXTRA_SLOT_LABEL, slotLabel);
+            intent.putExtra(DoseReminderReceiver.EXTRA_TIME_HHMM, slot.timeHhmm);
+            intent.putExtra(DoseReminderReceiver.EXTRA_MED_SUMMARY, summary);
+            intent.putExtra(DoseReminderReceiver.EXTRA_NOTIFICATION_ID, requestCode);
+
+            PendingIntent pi = PendingIntent.getBroadcast(
+                    context,
+                    requestCode,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
+        }
+    }
+
+    public static boolean sendTestNotification(Context context) {
+        if (context == null || !hasNotificationPermission(context)) {
+            return false;
+        }
+        ensureNotificationChannel(context);
+
+        Intent openAppIntent = new Intent(context, MainActivity.class);
+        openAppIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(
+                context,
+                TEST_NOTIFICATION_ID,
+                openAppIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        String body = "提醒通知設定完成，到了吃藥時間會這樣提醒您。";
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_almanac_pill)
+                .setContentTitle("智藥管家提醒測試")
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setAutoCancel(true)
+                .setContentIntent(contentIntent);
+
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.notify(TEST_NOTIFICATION_ID, builder.build());
+            return true;
+        }
+        return false;
+    }
+
+    private static int requestCodeForSlot(String slotKey) {
+        if (slotKey != null) {
+            for (int i = 0; i < SLOT_KEYS.length; i++) {
+                if (SLOT_KEYS[i].equalsIgnoreCase(slotKey.trim())) {
+                    return SLOT_REQUEST_CODES[i];
+                }
+            }
+        }
+        return 1005;
+    }
+
+    private static String buildSlotMedSummary(TodaySchedule.ScheduleSlot slot) {
+        if (slot.meds == null || slot.meds.isEmpty()) {
+            return "本時段共有 " + slot.totalCount + " 種藥品，請依藥袋指示服藥。";
+        }
+        List<String> names = new ArrayList<>();
+        for (TodaySchedule.SlotMedItem med : slot.meds) {
+            if (med != null && med.name != null && !med.name.trim().isEmpty()) {
+                names.add(med.name.trim());
+            }
+            if (names.size() >= 3) {
+                break;
+            }
+        }
+        if (names.isEmpty()) {
+            return "本時段共有 " + slot.totalCount + " 種藥品，請依藥袋指示服藥。";
+        }
+        String joined = String.join("、", names);
+        if (slot.totalCount > names.size()) {
+            return "本時段應服 " + slot.totalCount + " 種藥品：" + joined + " 等，請核對後再服藥。";
+        }
+        return "本時段應服：" + joined + "，請核對後搭配溫開水服藥。";
     }
 }

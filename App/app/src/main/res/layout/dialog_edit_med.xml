@@ -202,7 +202,7 @@
                 android:id="@+id/rb_anytime"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="不限"
+                android:text="必要時"
                 android:textSize="18sp"
                 android:textColor="@color/text_primary" />
         </RadioGroup>

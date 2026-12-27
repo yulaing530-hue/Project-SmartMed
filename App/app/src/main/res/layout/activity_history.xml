@@ -44,7 +44,7 @@
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_weight="1"
-            android:text="雲端紀錄"
+            android:text="我的藥箱"
             android:textSize="18sp"
             android:textStyle="bold"
             app:cornerRadius="10dp"
@@ -55,7 +55,7 @@
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_weight="1"
-            android:text="提醒預覽"
+            android:text="今日用藥提醒"
             android:textSize="18sp"
             android:textStyle="bold"
             app:cornerRadius="10dp" />
@@ -66,15 +66,15 @@
         android:layout_height="2dp"
         android:background="@color/divider_gray" />
 
-    <!-- 預留說明橫幅（提醒預覽模式顯示） -->
+    <!-- 今日用藥提醒說明橫幅 -->
     <TextView
-        android:id="@+id/tv_reminder_reserved_note"
+        android:id="@+id/tv_reminder_note"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="此區為組員 D 提醒功能預留介面：顯示依服藥次數推算的早/中/晚時間，實際推播與雲端同步將後續串接。"
+        android:text="顯示今日各時段排定藥品與服藥進度，已完成核對或標記的時段會自動同步給家人。"
         android:textSize="17sp"
         android:textStyle="bold"
-        android:textColor="@color/primary_teal"
+        android:textColor="@color/text_primary"
         android:background="@drawable/bg_banner_teal"
         android:padding="14dp"
         android:layout_margin="14dp"

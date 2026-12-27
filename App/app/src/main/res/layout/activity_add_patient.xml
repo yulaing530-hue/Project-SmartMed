@@ -20,7 +20,7 @@
             android:id="@+id/tv_add_patient_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="新增病患資料"
+            android:text="長輩個人資料"
             android:textSize="24sp"
             android:textStyle="bold"
             android:textColor="@color/white"
@@ -60,11 +60,11 @@
                     android:orientation="vertical"
                     android:padding="18dp">
 
-                    <!-- 1. 病患姓名 -->
+                    <!-- 1. 長輩稱呼 -->
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="病患姓名 *"
+                        android:text="長輩稱呼 *"
                         android:textSize="19sp"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary"
@@ -75,7 +75,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:inputType="textPersonName"
-                        android:hint="請輸入病患姓名"
+                        android:hint="例如：王阿嬤、陳爺爺"
                         android:textSize="19sp"
                         android:textColor="@color/text_primary"
                         android:padding="14dp"
@@ -127,77 +127,192 @@
                             android:textColor="@color/text_primary" />
                     </RadioGroup>
 
-                    <!-- 3. 年齡 / 出生日期 -->
+                    <!-- 3. 年齡（純數字） -->
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="年齡 / 出生日期"
+                        android:text="年齡（選填，歲）"
                         android:textSize="19sp"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary"
                         android:layout_marginBottom="8dp" />
 
                     <EditText
-                        android:id="@+id/et_patient_age_dob"
+                        android:id="@+id/et_patient_age"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:hint="例如: 65 歲 或 1960/05/20"
+                        android:inputType="number"
+                        android:hint="例如：72"
                         android:textSize="19sp"
+                        android:fontFamily="monospace"
                         android:textColor="@color/text_primary"
                         android:padding="14dp"
                         android:background="@drawable/bg_input_outlined"
                         android:layout_marginBottom="16dp" />
 
-                    <!-- 4. 病歷號碼 / 身分證字號 -->
+                    <!-- 4. 藥物過敏史（多選與自訂） -->
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="病歷號碼 / 身分證號"
+                        android:text="已知會過敏的藥物（會自動於開藥時把關）"
                         android:textSize="19sp"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary"
                         android:layout_marginBottom="8dp" />
 
-                    <EditText
-                        android:id="@+id/et_patient_id"
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chip_group_allergies"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:hint="請輸入病歷號碼或身分證號"
-                        android:textSize="19sp"
-                        android:textColor="@color/text_primary"
-                        android:padding="14dp"
-                        android:background="@drawable/bg_input_outlined"
+                        android:layout_marginBottom="10dp">
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chip_allergy_penicillin"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="盤尼西林"
+                            android:textSize="17sp"
+                            app:chipStrokeColor="@color/card_stroke"
+                            app:chipStrokeWidth="2dp"
+                            app:chipMinHeight="48dp" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chip_allergy_painkiller"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="消炎止痛藥"
+                            android:textSize="17sp"
+                            app:chipStrokeColor="@color/card_stroke"
+                            app:chipStrokeWidth="2dp"
+                            app:chipMinHeight="48dp" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chip_allergy_aspirin"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="阿斯匹靈"
+                            android:textSize="17sp"
+                            app:chipStrokeColor="@color/card_stroke"
+                            app:chipStrokeWidth="2dp"
+                            app:chipMinHeight="48dp" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chip_allergy_sulfa"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="磺胺類"
+                            android:textSize="17sp"
+                            app:chipStrokeColor="@color/card_stroke"
+                            app:chipStrokeWidth="2dp"
+                            app:chipMinHeight="48dp" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chip_allergy_cephalosporin"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="頭孢菌素類"
+                            android:textSize="17sp"
+                            app:chipStrokeColor="@color/card_stroke"
+                            app:chipStrokeWidth="2dp"
+                            app:chipMinHeight="48dp" />
+                    </com.google.android.material.chip.ChipGroup>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginBottom="8dp">
+
+                        <EditText
+                            android:id="@+id/et_custom_allergy"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:inputType="text"
+                            android:hint="其他過敏藥名（選填）"
+                            android:textSize="17sp"
+                            android:textColor="@color/text_primary"
+                            android:padding="12dp"
+                            android:background="@drawable/bg_input_outlined"
+                            android:layout_marginEnd="8dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_add_custom_allergy"
+                            android:layout_width="wrap_content"
+                            android:layout_height="52dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="加入"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/white"
+                            app:backgroundTint="@color/almanac_vermilion"
+                            app:cornerRadius="10dp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chip_group_custom_allergies"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:layout_marginBottom="16dp" />
 
-                    <!-- 5. 聯絡電話 -->
+                    <!-- 5. 家人聯絡電話 -->
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="聯絡電話"
+                        android:text="家人聯絡電話"
                         android:textSize="19sp"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary"
                         android:layout_marginBottom="8dp" />
 
                     <EditText
-                        android:id="@+id/et_patient_phone"
+                        android:id="@+id/et_caregiver_phone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:inputType="phone"
-                        android:hint="請輸入聯絡電話"
+                        android:hint="例如：0912345678"
                         android:textSize="19sp"
+                        android:fontFamily="monospace"
                         android:textColor="@color/text_primary"
                         android:padding="14dp"
                         android:background="@drawable/bg_input_outlined"
                         android:layout_marginBottom="16dp" />
 
-                    <!-- 6. 慢性病史及過敏備註 -->
+                    <!-- 6. 藥師諮詢電話 -->
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="慢性病史 / 過敏備註"
+                        android:text="藥師諮詢電話（選填）"
+                        android:textSize="19sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:layout_marginBottom="8dp" />
+
+                    <EditText
+                        android:id="@+id/et_pharmacist_phone"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="phone"
+                        android:hint="例如：02-12345678"
+                        android:textSize="19sp"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/text_primary"
+                        android:padding="14dp"
+                        android:background="@drawable/bg_input_outlined"
+                        android:layout_marginBottom="16dp" />
+
+                    <!-- 7. 本機備忘（不會上傳雲端） -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="本機備忘（不會上傳雲端）"
                         android:textSize="19sp"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary"
@@ -210,8 +325,8 @@
                         android:inputType="textMultiLine"
                         android:minLines="3"
                         android:gravity="top"
-                        android:hint="例如: 高血壓、糖尿病、對青黴素過敏"
-                        android:textSize="19sp"
+                        android:hint="可記錄生活作息提醒或看診問題（僅存於這支手機）"
+                        android:textSize="18sp"
                         android:textColor="@color/text_primary"
                         android:padding="14dp"
                         android:background="@drawable/bg_input_outlined" />
@@ -223,7 +338,7 @@
                 android:id="@+id/btn_save_patient"
                 android:layout_width="match_parent"
                 android:layout_height="64dp"
-                android:text="儲存病患資料"
+                android:text="儲存長輩資料"
                 android:textSize="22sp"
                 android:textStyle="bold"
                 android:textColor="@color/white"

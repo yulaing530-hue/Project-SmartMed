@@ -117,7 +117,7 @@
             android:orientation="vertical"
             android:paddingHorizontal="20dp"
             android:paddingTop="16dp"
-            android:paddingBottom="20dp">
+            android:paddingBottom="28dp">
 
             <!-- 狀態一：今日用藥 -->
             <LinearLayout
@@ -219,6 +219,21 @@
                     android:layout_height="2dp"
                     android:background="@color/card_stroke"
                     android:layout_marginBottom="16dp" />
+
+                <!-- 居家用藥安全提醒條（無異常時隱藏） -->
+                <TextView
+                    android:id="@+id/tv_home_safety_banner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/warn_orange"
+                    android:background="@drawable/bg_banner_warn"
+                    android:padding="12dp"
+                    android:lineSpacingExtra="4dp"
+                    android:layout_marginBottom="14dp"
+                    android:visibility="gone" />
 
                 <!-- 本時段用藥卡 -->
                 <com.google.android.material.card.MaterialCardView

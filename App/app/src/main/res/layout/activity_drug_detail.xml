@@ -118,9 +118,20 @@
                         android:id="@+id/tv_detail_ingredients"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="主成分：AMLODIPINE"
+                        android:text="主成分：無"
                         android:textSize="19sp"
                         android:textColor="@color/text_secondary" />
+
+                    <TextView
+                        android:id="@+id/tv_detail_appearance"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text=""
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:layout_marginTop="8dp"
+                        android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

@@ -1,5 +1,6 @@
 package com.example.smartmed.model;
 
+import com.example.smartmed.util.TimingMapper;
 import com.google.gson.annotations.SerializedName;
 
 import java.util.ArrayList;
@@ -7,11 +8,41 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 單一藥品辨識結果（對應 docs/api.md v0.2 meds[]，並預留組員 D 提醒與交互作用欄位）。
+ * 單一藥品資料模型（相容既有欄位與雲端第二版完整欄位）。
  */
 public class MedItem {
+    @SerializedName("id")
+    public Long id;
+
+    @SerializedName("prescription_id")
+    public Long prescriptionId;
+
+    @SerializedName("hospital_name")
+    public String hospitalName;
+
+    @SerializedName("clinic_nhi_id")
+    public String clinicNhiId;
+
+    @SerializedName("visit_date")
+    public String visitDate;
+
     @SerializedName("name")
     public String name;
+
+    @SerializedName("nhi_code")
+    public String nhiCode;
+
+    @SerializedName("license_no")
+    public String licenseNo;
+
+    @SerializedName("dosage_form")
+    public String dosageForm;
+
+    @SerializedName("strength_mg")
+    public Double strengthMg;
+
+    @SerializedName("visual_hint")
+    public String visualHint;
 
     @SerializedName("dose_per_time")
     public double dosePerTime;
@@ -34,9 +65,26 @@ public class MedItem {
     @SerializedName("match")
     public MatchInfo match;
 
-    // 預留給組員 D（用藥提醒與交互作用）的欄位
     @SerializedName("timing")
-    public String timing = "飯後";
+    public String timing = TimingMapper.API_PC;
+
+    @SerializedName("is_prn")
+    public boolean isPrn;
+
+    @SerializedName("start_date")
+    public String startDate;
+
+    @SerializedName("end_date")
+    public String endDate;
+
+    @SerializedName("needs_review")
+    public boolean needsReview;
+
+    @SerializedName("is_split_pack_candidate")
+    public boolean isSplitPackCandidate;
+
+    @SerializedName("appearance")
+    public AppearanceInfo appearance;
 
     @SerializedName("interaction_warning")
     public String interactionWarning;
@@ -45,7 +93,19 @@ public class MedItem {
         return ingredients == null || ingredients.isEmpty() || match == null || match.confidence < 0.8;
     }
 
+    public boolean isPrnEffective() {
+        return TimingMapper.isPrn(timing, isPrn, timesPerDay);
+    }
+
     public void recalculateTotal() {
+        if (isPrnEffective()) {
+            if (this.total <= 0) {
+                double baseDose = dosePerTime > 0 ? dosePerTime : 1.0;
+                int safeDays = days > 0 ? days : 1;
+                this.total = Math.round(Math.max(1.0, baseDose * safeDays) * 10.0) / 10.0;
+            }
+            return;
+        }
         this.total = Math.round(dosePerTime * timesPerDay * days * 10.0) / 10.0;
     }
 
@@ -57,10 +117,11 @@ public class MedItem {
     }
 
     public String getSafeTiming() {
-        if (timing == null || timing.trim().isEmpty()) {
-            return "飯後";
-        }
-        return timing.trim();
+        return TimingMapper.toDisplayTiming(timing, isPrn);
+    }
+
+    public String getApiTiming() {
+        return isPrn ? TimingMapper.API_PRN : TimingMapper.toApiTiming(timing);
     }
 
     public String getIngredientsText() {

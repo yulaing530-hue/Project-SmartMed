@@ -5,24 +5,31 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.smartmed.config.AppPrefs;
 import com.example.smartmed.model.PrescriptionRecord;
 import com.example.smartmed.model.ReminderSlot;
+import com.example.smartmed.model.TodaySchedule;
 import com.example.smartmed.network.SmartMedApiClient;
 import com.example.smartmed.reminder.ReminderModule;
+import com.example.smartmed.util.DisplayTextSanitizer;
 import com.example.smartmed.util.TtsHelper;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 我的用藥紀錄頁面：
- * 1. 雲端紀錄頁籤：向伺服器 GET /history 取得辨識紀錄（無本地資料庫）。
- * 2. 提醒預覽頁籤：展示預留給組員 D 的早/中/晚提醒時間介面。
+ * 1. 我的藥箱分頁：查詢目前進行中的雲端處方箋，支援封存移除。
+ * 2. 今日用藥提醒分頁：顯示今日各時段排藥與服藥進度，支援離線快取備援。
  */
 public class HistoryActivity extends BaseActivity {
 
@@ -34,12 +41,13 @@ public class HistoryActivity extends BaseActivity {
     private HistoryAdapter adapter;
 
     private final List<PrescriptionRecord> cachedCloudRecords = new ArrayList<>();
+    private TodaySchedule cachedTodaySchedule;
     private boolean isReminderTab = false;
+    private long deletingPrescriptionId = -1L;
 
     private Button btnTabCloud, btnTabReminders;
-    private TextView tvReservedNote, tvEmpty;
+    private TextView tvReminderNote, tvEmpty;
     private LinearLayout layoutLoading;
-    private RecyclerView rvHistory;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -47,31 +55,42 @@ public class HistoryActivity extends BaseActivity {
         setContentView(R.layout.activity_history);
 
         appPrefs = new AppPrefs(this);
-        apiClient = new SmartMedApiClient();
+        apiClient = new SmartMedApiClient(this);
         ttsHelper = new TtsHelper(this);
 
         Button btnBack = findViewById(R.id.btn_history_back);
         Button btnRefresh = findViewById(R.id.btn_history_refresh);
         btnTabCloud = findViewById(R.id.btn_tab_cloud_history);
         btnTabReminders = findViewById(R.id.btn_tab_reminders);
-        tvReservedNote = findViewById(R.id.tv_reminder_reserved_note);
+        tvReminderNote = findViewById(R.id.tv_reminder_note);
         tvEmpty = findViewById(R.id.tv_history_empty);
         layoutLoading = findViewById(R.id.layout_history_loading);
-        rvHistory = findViewById(R.id.rv_history);
+        RecyclerView rvHistory = findViewById(R.id.rv_history);
 
-        adapter = new HistoryAdapter(text -> ttsHelper.speak(text));
+        adapter = new HistoryAdapter(new HistoryAdapter.OnActionListener() {
+            @Override
+            public void onSpeak(String text) {
+                ttsHelper.speak(text);
+            }
+
+            @Override
+            public void onArchiveRecord(PrescriptionRecord record) {
+                confirmArchiveRecord(record);
+            }
+        });
         rvHistory.setLayoutManager(new LinearLayoutManager(this));
         rvHistory.setAdapter(adapter);
 
         isReminderTab = getIntent().getBooleanExtra(EXTRA_OPEN_REMINDER_TAB, false);
+        cachedTodaySchedule = loadTodaySafeCachedSchedule(appPrefs.getServerUrl());
 
         btnBack.setOnClickListener(v -> finish());
-        btnRefresh.setOnClickListener(v -> loadCloudHistory());
+        btnRefresh.setOnClickListener(v -> refreshAllData());
         btnTabCloud.setOnClickListener(v -> switchTab(false));
         btnTabReminders.setOnClickListener(v -> switchTab(true));
 
         updateTabStyles();
-        loadCloudHistory();
+        refreshAllData();
     }
 
     @Override
@@ -94,24 +113,38 @@ public class HistoryActivity extends BaseActivity {
             btnTabReminders.setTextColor(getColor(R.color.white));
             btnTabCloud.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.primary_teal_light)));
             btnTabCloud.setTextColor(getColor(R.color.primary_teal));
-            tvReservedNote.setVisibility(View.VISIBLE);
+            tvReminderNote.setVisibility(View.VISIBLE);
         } else {
             btnTabCloud.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.primary_teal)));
             btnTabCloud.setTextColor(getColor(R.color.white));
             btnTabReminders.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.primary_teal_light)));
             btnTabReminders.setTextColor(getColor(R.color.primary_teal));
-            tvReservedNote.setVisibility(View.GONE);
+            tvReminderNote.setVisibility(View.GONE);
         }
     }
 
-    private void loadCloudHistory() {
-        if (!isReminderTab) {
-            layoutLoading.setVisibility(View.VISIBLE);
-            tvEmpty.setVisibility(View.GONE);
+    private void refreshAllData() {
+        String serverUrl = appPrefs.getServerUrl();
+        if (!AppPrefs.isValidHttpUrl(serverUrl)) {
+            layoutLoading.setVisibility(View.GONE);
+            cachedTodaySchedule = loadTodaySafeCachedSchedule(serverUrl);
+            renderCurrentTab();
+            if (!isReminderTab) {
+                tvEmpty.setVisibility(View.VISIBLE);
+                tvEmpty.setText("尚未設定雲端服務位址，請先至「設定家人」輸入位址並測試連線。");
+            }
+            return;
         }
-        apiClient.fetchHistory(appPrefs.getServerUrl(), new SmartMedApiClient.HistoryCallback() {
+
+        layoutLoading.setVisibility(View.VISIBLE);
+        tvEmpty.setVisibility(View.GONE);
+
+        apiClient.listPrescriptions(serverUrl, false, new SmartMedApiClient.HistoryCallback() {
             @Override
             public void onSuccess(List<PrescriptionRecord> records) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
                 layoutLoading.setVisibility(View.GONE);
                 cachedCloudRecords.clear();
                 if (records != null) {
@@ -122,14 +155,111 @@ public class HistoryActivity extends BaseActivity {
 
             @Override
             public void onError(String error) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
                 layoutLoading.setVisibility(View.GONE);
                 if (!isReminderTab) {
                     adapter.showRecords(new ArrayList<>());
                     tvEmpty.setVisibility(View.VISIBLE);
-                    tvEmpty.setText(error + "\n\n請確認伺服器已啟動，或回首頁點「設定」檢查網址。");
+                    tvEmpty.setText(DisplayTextSanitizer.sanitize(error)
+                            + "\n\n請確認網路連線正常，或回首頁點「設定」檢查連線位址。");
                 } else {
                     renderCurrentTab();
                 }
+            }
+        });
+
+        apiClient.getTodaySchedule(serverUrl, null, new SmartMedApiClient.TodayScheduleCallback() {
+            @Override
+            public void onSuccess(SmartMedApiClient.TodayScheduleResponse response) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                if (response != null && response.schedule != null) {
+                    cachedTodaySchedule = response.schedule;
+                    appPrefs.saveCachedSchedule(serverUrl, response.schedule);
+                    if (response.safetyReport != null) {
+                        appPrefs.saveCachedSafetyReport(serverUrl, response.safetyReport);
+                    }
+                    ReminderModule.scheduleSlotReminders(HistoryActivity.this, response.schedule);
+                    if (isReminderTab) {
+                        renderCurrentTab();
+                    }
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                cachedTodaySchedule = loadTodaySafeCachedSchedule(serverUrl);
+                if (isReminderTab) {
+                    renderCurrentTab();
+                }
+            }
+        });
+    }
+
+    private TodaySchedule loadTodaySafeCachedSchedule(String serverUrl) {
+        TodaySchedule cached = appPrefs.getCachedSchedule(serverUrl);
+        if (cached == null) {
+            return null;
+        }
+        String todayStr = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        return todayStr.equals(cached.date) ? cached : TodaySchedule.resetForDate(cached, todayStr);
+    }
+
+    private void confirmArchiveRecord(PrescriptionRecord record) {
+        if (record == null || deletingPrescriptionId >= 0) {
+            return;
+        }
+        String label = record.hospitalName != null && !record.hospitalName.trim().isEmpty()
+                ? record.hospitalName.trim()
+                : ("處方紀錄 #" + record.id);
+        new AlertDialog.Builder(this)
+                .setTitle("確認封存移除")
+                .setMessage("確定要將「" + label + "」從我的藥箱移除嗎？移除後將不再列入每日提醒。")
+                .setPositiveButton("確定移除", (d, w) -> archiveRecord(record.id))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void archiveRecord(long prescriptionId) {
+        if (deletingPrescriptionId >= 0) {
+            return;
+        }
+        String serverUrl = appPrefs.getServerUrl();
+        if (!AppPrefs.isValidHttpUrl(serverUrl)) {
+            Toast.makeText(this, "尚未設定雲端服務位址，無法移除紀錄。", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        deletingPrescriptionId = prescriptionId;
+        adapter.setDeletingRecordId(prescriptionId);
+
+        apiClient.deletePrescription(serverUrl, prescriptionId, new SmartMedApiClient.SimpleCallback() {
+            @Override
+            public void onSuccess(String message) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                deletingPrescriptionId = -1L;
+                adapter.setDeletingRecordId(-1L);
+                appPrefs.saveCachedSchedule(serverUrl, null);
+                Toast.makeText(HistoryActivity.this, message, Toast.LENGTH_SHORT).show();
+                refreshAllData();
+            }
+
+            @Override
+            public void onError(String error) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                deletingPrescriptionId = -1L;
+                adapter.setDeletingRecordId(-1L);
+                Toast.makeText(HistoryActivity.this, DisplayTextSanitizer.sanitize(error), Toast.LENGTH_LONG).show();
             }
         });
     }
@@ -139,19 +269,24 @@ public class HistoryActivity extends BaseActivity {
             adapter.showRecords(cachedCloudRecords);
             if (cachedCloudRecords.isEmpty()) {
                 tvEmpty.setVisibility(View.VISIBLE);
-                tvEmpty.setText("雲端目前還沒有藥單紀錄，請先回首頁掃描一張藥單。");
+                tvEmpty.setText("藥箱目前沒有使用中的處方紀錄，請先回首頁掃描一張藥單。");
             } else {
                 tvEmpty.setVisibility(View.GONE);
             }
         } else {
+            if (cachedTodaySchedule != null && cachedTodaySchedule.slots != null && !cachedTodaySchedule.slots.isEmpty()) {
+                adapter.showTodayScheduleSlots(cachedTodaySchedule.slots);
+                tvEmpty.setVisibility(View.GONE);
+                return;
+            }
             List<ReminderSlot> slots = ReminderModule.getPreviewSlots();
             if (slots.isEmpty() && !cachedCloudRecords.isEmpty()) {
                 slots = ReminderModule.buildSlots(cachedCloudRecords.get(0).meds);
             }
-            adapter.showReminders(slots);
+            adapter.showFallbackReminders(slots);
             if (slots.isEmpty()) {
                 tvEmpty.setVisibility(View.VISIBLE);
-                tvEmpty.setText("尚未產生提醒時間，請先掃描並確認一張藥單。");
+                tvEmpty.setText("尚未產生今日用藥提醒，請先掃描並儲存一張藥單。");
             } else {
                 tvEmpty.setVisibility(View.GONE);
             }

@@ -11,6 +11,8 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.smartmed.model.MedItem;
 import com.example.smartmed.reminder.ReminderModule;
+import com.example.smartmed.util.DisplayTextSanitizer;
+import com.example.smartmed.util.TimingMapper;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 
@@ -25,7 +27,7 @@ public class MedCardAdapter extends RecyclerView.Adapter<MedCardAdapter.MedViewH
         void onEdit(int position);
         void onDelete(int position);
         void onSpeak(MedItem item);
-        void onTimingChanged(int position, String newTiming);
+        void onTimingChanged(int position, String newApiTiming);
         void onViewDetail(MedItem item);
     }
 
@@ -50,23 +52,24 @@ public class MedCardAdapter extends RecyclerView.Adapter<MedCardAdapter.MedViewH
         holder.tvMedName.setText(item.name != null && !item.name.isEmpty() ? item.name : "未命名藥品");
 
         String unit = item.getSafeUnit();
+        String timesPart = TimingMapper.formatTimesPerDayZh(item.timesPerDay, item.timing, item.isPrn);
         String dosageText = "每次 " + MedItem.formatNumber(item.dosePerTime) + " " + unit
-                + "・一天 " + item.timesPerDay + " 次"
+                + "・" + timesPart
                 + "・共 " + item.days + " 天"
                 + "（共 " + MedItem.formatNumber(item.total) + " " + unit + "）";
         holder.tvMedDosage.setText(dosageText);
 
-        holder.tvMedIngredients.setText("主成分：" + item.getIngredientsText());
+        holder.tvMedIngredients.setText("主成分：" + DisplayTextSanitizer.sanitize(item.getIngredientsText()));
         holder.tvLowConfidence.setVisibility(item.isLowConfidence() ? View.VISIBLE : View.GONE);
 
-        // 先移除監聽再設定選中狀態，避免 RecyclerView 回收誤觸發
+        // 先移除監聽再設定選中狀態，避免列表回收誤觸發
         holder.chipGroupTiming.setOnCheckedStateChangeListener(null);
-        String timing = item.getSafeTiming();
-        if ("飯前".equals(timing)) {
+        String displayTiming = item.getSafeTiming();
+        if (TimingMapper.DISPLAY_AC.equals(displayTiming)) {
             holder.chipBeforeMeal.setChecked(true);
-        } else if ("睡前".equals(timing)) {
+        } else if (TimingMapper.DISPLAY_HS.equals(displayTiming)) {
             holder.chipBedtime.setChecked(true);
-        } else if ("不限".equals(timing)) {
+        } else if (TimingMapper.DISPLAY_PRN.equals(displayTiming)) {
             holder.chipAnytime.setChecked(true);
         } else {
             holder.chipAfterMeal.setChecked(true);
@@ -79,19 +82,33 @@ public class MedCardAdapter extends RecyclerView.Adapter<MedCardAdapter.MedViewH
                 return;
             }
             int id = checkedIds.get(0);
-            String selected = "飯後";
+            String apiTiming = TimingMapper.API_PC;
+            boolean isPrn = false;
             if (id == R.id.chip_before_meal) {
-                selected = "飯前";
+                apiTiming = TimingMapper.API_AC;
             } else if (id == R.id.chip_bedtime) {
-                selected = "睡前";
+                apiTiming = TimingMapper.API_HS;
             } else if (id == R.id.chip_anytime) {
-                selected = "不限";
+                apiTiming = TimingMapper.API_PRN;
+                isPrn = true;
             }
-            item.timing = selected;
+            item.timing = apiTiming;
+            item.isPrn = isPrn;
+            if (!isPrn && item.timesPerDay <= 0) {
+                item.timesPerDay = 1;
+            }
+            item.recalculateTotal();
+
+            String nextTimesPart = TimingMapper.formatTimesPerDayZh(item.timesPerDay, item.timing, item.isPrn);
+            holder.tvMedDosage.setText("每次 " + MedItem.formatNumber(item.dosePerTime) + " " + unit
+                    + "・" + nextTimesPart
+                    + "・共 " + item.days + " 天"
+                    + "（共 " + MedItem.formatNumber(item.total) + " " + unit + "）");
             updateSuggestedTimesText(holder.tvSuggestedTimes, item);
+
             int adapterPos = holder.getBindingAdapterPosition();
             if (adapterPos != RecyclerView.NO_POSITION) {
-                listener.onTimingChanged(adapterPos, selected);
+                listener.onTimingChanged(adapterPos, apiTiming);
             }
         });
 
@@ -112,9 +129,13 @@ public class MedCardAdapter extends RecyclerView.Adapter<MedCardAdapter.MedViewH
     }
 
     private void updateSuggestedTimesText(TextView tv, MedItem item) {
+        if (item.isPrnEffective()) {
+            tv.setText("服用提醒：必要時依醫囑服用");
+            return;
+        }
         List<String> times = ReminderModule.suggestTimes(item.timesPerDay, item.getSafeTiming());
         if (times.isEmpty()) {
-            tv.setText("預估提醒時間：未設定次數");
+            tv.setText("預估提醒時間：請依藥袋指示");
         } else {
             tv.setText("預估提醒時間：" + String.join("、", times) + "（" + item.getSafeTiming() + "）");
         }
