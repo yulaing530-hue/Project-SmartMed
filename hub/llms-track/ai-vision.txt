@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【AI 與辨識核心】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/ai-vision.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-27 21:18 +08:00 ｜ Git：main @ 7a407af
+生成時間：2026-12-27 23:32 +08:00 ｜ Git：main @ c57e1d4
 負責範圍：2D 藥單 OCR、三階段藥丸外觀核對、YOLO11s / DINOv2 訓練與評測
 
 ## 1. 本軌道未完成任務（6 項｜已確認完成 0 項）
@@ -31,6 +31,7 @@
   - 備註：已完成 4 大模組與 API 整合（GET /api/v2/pills/aruco-mat.png、POST /api/v2/pills/multi-packet-enroll）；imprint_local 採 2×2 拼圖單次 OCR＋中央 68% 內圈 rec-only，實拍 6 顆熱機總耗時 3038.7ms，#5 淡藍 GB 半錠判為 blue，#1/#6 觸發 flip=True，視覺去偏置修正 #3 落回 YELLOW。待人工驗收。
 
 ## 2. 相關 AI 交接紀錄
+- [2026-12-27 21:54 +08:00] yulaing530-hue：[main@d12ec84] chore(hub): sync AGENTS.md and hub state files
 - [2026-12-27 21:18 +08:00] yulaing530-hue：[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette
 - [2026-12-26 01:19 +08:00] yulaing530-hue：[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar
 - [2026-12-26 00:47 +08:00] yulaing530-hue：[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar
@@ -41,7 +42,7 @@
 ## 3. 本軌道檔案碰撞警告
 - `server/vision/pill_detector_onnx.py`：T-004(Frank)、T-009(Frank)、T-010(Frank)
 - `server/vision/pill_embedder.py`：T-004(Frank)、T-009(Frank)、T-010(Frank)
-- `server/vision/pill_verify.py`：T-004(Frank)、T-008(Frank)、T-011(Frank)
+- `server/vision/pill_verify.py`：T-004(Frank)、T-008(Frank)、T-011(Frank)、T-014(全組)
 
 ## 4. 已鎖定決策（ADR）
 - **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。

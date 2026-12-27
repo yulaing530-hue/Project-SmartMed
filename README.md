@@ -4,12 +4,13 @@
 
 | 項目 | 實測指標 |
 | --- | --- |
-| 臨床知識庫（`data/drugs.db`） | **66,610** 筆 TFDA 藥證（22,561 活躍）· **6,558** 筆外觀紀錄 · **12** 張資料表 |
+| 臨床知識庫（`data/drugs.db`） | **66,594+** 筆 TFDA 藥證（22,561 活躍）· **6,486+** 筆外觀紀錄 · **12** 張資料表 |
 | 雙層藥物交互作用（DDI） | **63,144** 條（Tier 1 中文精選 **33** 條優先 ＋ Tier 2 DDInter 2.0 **63,111** 條，零重複告警） |
 | 運行時資料庫（`data/smartmed_app.db`） | **9** 張資料表（與唯讀臨床庫完全分離） |
-| 後端 API（FastAPI） | **26** 支端點 ＋ SSE 即時事件推播 |
-| 藥丸偵測模型（`YOLO11s ONNX`） | `mAP50 = 93.2%` · `mAP50-95 = 62.7%` · Precision `90.3%` · Recall `84.6%` |
-| 自動化測試（離線模式） | **30 / 30** 通過（23 項 API/視覺/安全 ＋ 7 項同步器） |
+| 後端 API（FastAPI） | **28** 支端點 ＋ SSE 即時事件推播（見 [docs/api.md](docs/api.md)） |
+| 藥丸偵測／分割模型（`YOLO11s-seg ONNX`） | `box mAP50 = 96.1%` · `mask mAP50 = 95.0%` · `hard_neg_fpr = 0.0%` |
+| 藥丸外觀向量模型（`DINOv2-small LoRA`） | ePillID unseen Top-1 `41.6% → 76.9%`（Sub-center ArcFace） |
+| 自動化測試（離線模式） | **48 / 48** Python 單元測試 ＋ **28 / 28** Android JVM 測試 ＋ **10 / 10** Hub Worker 測試 |
 
 ---
 
@@ -26,16 +27,33 @@
 - **雙層 DDI 交互作用檢查**：Tier 1 精選 33 條中文高危規則永遠優先於 Tier 2 DDInter 2.0（63,111 條），避免重複跳窗。
 - **AGS 2023 Beers Criteria 與抗膽鹼負荷（ACB）**：針對 ≥65 歲長輩標示跌倒／嗜睡等高齡不當用藥風險，並排除不屬禁忌的緩釋劑型。
 
-### 3. Closed-Set 個人藥丸三階段核對
+### 3. Closed-Set 個人藥丸三階段混合核對
 不做「全台上萬種盲猜」，改以當餐已確認藥單做 **K 選 K 封閉集合核對**：
-1. **偵測裁切**：`YOLO11s ONNX`（缺權重時自動降級 OpenCV）框出每顆藥丸與計數。
-2. **外觀向量比對**：`DINOv2-small` 搭配 TFDA `InfoId=42` 參考圖快取進行相似度排序。
-3. **刻字輔助核對（選配）**：支援 `Gemini 2.5 Flash` 針對裁切藥丸圖輔助確認刻字，低信心誠實拒答。
-4. **放大對照證據**：回傳每顆藥丸截圖與官方參考圖並排，方便長輩與照顧者複核。
+1. **偵測分割**：`YOLO11s-seg ONNX`（缺權重時自動降級 OpenCV）框出每顆藥丸並支援 A5 ArUco 核對墊（±0.35 mm）。
+2. **外觀向量與匈牙利指派**：`DINOv2-small LoRA`（RGB 128 雙域灰底正規化）搭配顆次級匈牙利最佳指派與 Split Conformal Guard（誤通過率 ≤ α）。
+3. **刻字輔助核對（選配）**：2×2 拼圖本地 `PP-OCRv6` 刻字比對＋翻面再拍引導（另支援選配 VLM），低信心誠實拒答。
+4. **放大對照證據**：回傳標註預覽圖、每顆藥丸截圖與官方參考圖並排，方便長輩與照顧者複核。
 
 ### 4. 雙端即時照護閉環
-- **Android 長輩端（`App/`）**：7 個 Activity 頁面、大字高對比設計、語音播報與用藥提醒。
-- **家屬即時戰情室（`server/web/`）**：6 位數配對碼免帳密連線，透過 SSE 即時同步服藥與風險事件。（目前 `server/web/` 定位為測試原型／模板，將於 Stage 4 依 [DESIGN.md](DESIGN.md) 正式重構。）
+- **Android 長輩端（`App/`）**：台灣撕頁農民曆高齡介面、G5-B C3 品牌圖示、`PillVerifyActivity`（6 種白話判定與國語語音朗讀）、完整 v2 API 整合、離線服藥佇列自動回補（`POST /api/v2/adherence/sync`）與 API 36 安全通知。
+- **家屬即時戰情室（`server/web/`）**：正式版「藥房索引櫃」設計（3 視圖），6 位數配對碼免帳密連線，透過 SSE 即時同步服藥與風險事件。
+
+### 5. 5 層消融評測與正式部署文件
+- **API 參考手冊（28 支端點）**：[docs/api.md](docs/api.md)
+- **正式 HTTPS 部署與連線穩定指南**：[docs/deployment.md](docs/deployment.md)
+- **5 層消融與 Split Conformal 校準腳本**：
+
+```powershell
+# 執行合成 3 案例 5 層消融自檢
+$env:SMARTMED_ENABLE_DINOV2='0'; $env:SMARTMED_ENABLE_VLM='0'; $env:SMARTMED_ENABLE_LOCAL_IMPRINT='0'
+python tools/eval_pill_verify.py --demo-self-check --ablation
+
+# 使用真實標註集執行 5 層消融並匯出 Markdown / CSV
+python tools/eval_pill_verify.py --gt path\to\gt.json --ablation --export-md docs\ablation.md --export-csv docs\ablation.csv
+
+# Split Conformal 校準並輸出閾值檔
+python tools/eval_pill_verify.py --calib-gt path\to\calib.json --gt path\to\blind.json --calibrate --alpha 0.02
+```
 
 ---
 

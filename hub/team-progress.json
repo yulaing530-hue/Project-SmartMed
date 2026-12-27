@@ -299,7 +299,7 @@
       "title": "Android 長輩端接通 v2 API 與藥丸核對流程",
       "track": "android-app",
       "owner": "Android 組員",
-      "status": "in_progress",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -309,24 +309,28 @@
         "App/app/src/main/java/com/example/smartmed/MainActivity.java"
       ],
       "acceptance": "保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知",
-      "notes": "動手前先檢查 git diff App/，避免覆蓋未提交版面。"
+      "notes": "已完成並推送至 origin/main（c57e1d4）：含 Android v2 全流程、PillVerifyActivity、API 36 通知、文案淨化，以及實機模擬器 E2E 發現之 2 項 UX 修正（409 過敏彈窗精簡限高捲動、核對完成自動捲動與收合重複按鈕）與首頁底部留白。assembleDebug + 28/28 JVM + 48/48 Python 測試全過，待人工驗收。"
     },
     {
       "id": "T-014",
       "title": "5 層消融評測腳本與正式 HTTPS 部署連線文件",
       "track": "web-clinical",
       "owner": "全組",
-      "status": "todo",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
       "priority": "P2",
       "files": [
+        "server/vision/pill_verify.py",
         "tools/eval_pill_verify.py",
-        "docs/smartmed_v2_team_proposal.md"
+        "tests/test_eval_harness.py",
+        "docs/api.md",
+        "docs/deployment.md",
+        "README.md"
       ],
       "acceptance": "eval_pill_verify.py 支援 5 層消融 (A)→(E) 與 Conformal --calibrate 匯出表格，並更新 README.md、docs/api.md（28 支端點）與正式 HTTPS 部署連線指南",
-      "notes": "已鎖定 Stage 4C 範圍：聚焦正式版連線穩定與 5 層消融數據，不額外開發 150 張標註工具與課堂雙螢幕彩排。"
+      "notes": "已完成 5 層消融開關與 eval_pill_verify.py（--ablation / --calibrate / Markdown / CSV 匯出）、docs/api.md（完整 28 支端點）、docs/deployment.md（Cloudflare Tunnel & Cloud Run HTTPS 穩定指南）與 README.md 更新；並已推送 T-013 UX 修正（c57e1d4）。離線 Python 測試 48/48 OK。"
     }
   ],
   "resources": [

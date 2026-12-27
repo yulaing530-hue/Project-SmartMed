@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2026-12-27 21:18 +08:00
-Git：main @ 7a407af (style(brand): switch G5-B logo to C3 ink-outline high-contrast palette)
+生成時間：2026-12-27 23:32 +08:00
+Git：main @ c57e1d4 (feat(app): integrate v2 APIs, PillVerifyActivity, API 36 notifications, and UX polish (T-013))
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
@@ -13,8 +13,8 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - TFDA 藥證：66,610；外觀紀錄：6,558
 - DDI 規則：63,144（Tier 1 中文精選 33；Tier 2 DDInter 2.0 63,111）
 - YOLO11s ONNX mAP50：93.2%
-- 單元測試數：45
-- 已人工確認任務：4/14 (29%) · 8 項待人工確認
+- 單元測試數：48
+- 已人工確認任務：4/14 (29%) · 10 項待人工確認
 
 ## 2. 團隊必守 AI 規則與禁區
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
@@ -36,6 +36,18 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - **ADR-05｜server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。（原因：避免組員誤認現有原型為最終設計而綁死 UI 結構。）
 
 ## 4. 最近 AI 與組員交接紀錄
+- [2026-12-27 23:32 +08:00] Frank（軌道：web-clinical｜任務：T-014）：完成 Stage 4C T-014（5 層消融評測與 Split Conformal 校準腳本、28 支完整 API 文件、正式 HTTPS 部署連線指南與 README 更新），同時完成並推送 T-013 UX 瑕疵修正（c57e1d4）。
+  - 修改檔案：server/vision/pill_verify.py, tools/eval_pill_verify.py, tests/test_eval_harness.py, docs/api.md, docs/deployment.md, README.md
+  - 測試：eval_pill_verify.py --demo-self-check --ablation 5/5 層通過（Mean IoU 0.9211 → 0.9505）；Python 離線測試 48/48 OK (5.486s)；Android assembleDebug + 28/28 JVM PASS
+  - 下一步：全專案 Stage 1–4 已全數開發完成，待團隊於雲端 Hub 逐項人工驗收 T-003～T-005 與 T-008～T-014。
+- [2026-12-27 23:29 +08:00] yulaing530-hue（軌道：android-app）：[main@c57e1d4] feat(app): integrate v2 APIs, PillVerifyActivity, API 36 notifications, and UX polish (T-013)
+  - 修改檔案：App/app/src/main/AndroidManifest.xml, App/app/src/main/java/com/example/smartmed/AddPatientActivity.java, App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/HistoryAdapter.java, App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/MedCardAdapter.java, App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/config/AppPrefs.java, App/app/src/main/java/com/example/smartmed/model/AdherenceSlotRequest.java, App/app/src/main/java/com/example/smartmed/model/AdherenceSyncItem.java, App/app/src/main/java/com/example/smartmed/model/AppearanceInfo.java, App/app/src/main/java/com/example/smartmed/model/DuplicateAlert.java, App/app/src/main/java/com/example/smartmed/model/HealthStatus.java, App/app/src/main/java/com/example/smartmed/model/InvolvedMed.java, App/app/src/main/java/com/example/smartmed/model/LasaPair.java, App/app/src/main/java/com/example/smartmed/model/MatchInfo.java, App/app/src/main/java/com/example/smartmed/model/MedItem.java, App/app/src/main/java/com/example/smartmed/model/PairingCodeResponse.java, App/app/src/main/java/com/example/smartmed/model/PillVerifyResponse.java, App/app/src/main/java/com/example/smartmed/model/PrescriptionCreateRequest.java, App/app/src/main/java/com/example/smartmed/model/PrescriptionRecord.java, App/app/src/main/java/com/example/smartmed/model/ProfileDto.java, App/app/src/main/java/com/example/smartmed/model/ReminderSlot.java, App/app/src/main/java/com/example/smartmed/model/SafetyAlert.java, App/app/src/main/java/com/example/smartmed/model/SafetyReport.java, App/app/src/main/java/com/example/smartmed/model/ScanResponse.java, App/app/src/main/java/com/example/smartmed/model/SplitPackNote.java
+- [2026-12-27 22:27 +08:00] Frank（軌道：android-app｜任務：T-013）：完成 T-013 Android 長輩端 App v2 全流程整合（含 PillVerifyActivity、憑證序列化與 401 自癒、7 欄位 Profile 同步、離線服藥佇列自動回補、API 36 POST_NOTIFICATIONS 安全通知與全端文案淨化），保留於工作區待人工驗收。
+  - 修改檔案：App/app/src/main/AndroidManifest.xml, App/app/src/main/res/values/strings.xml, App/app/src/main/res/layout/activity_pill_verify.xml, App/app/src/main/res/layout/item_detected_pill.xml, App/app/src/main/res/layout/activity_main.xml, App/app/src/main/res/layout/activity_scan_result.xml, App/app/src/main/res/layout/activity_history.xml, App/app/src/main/res/layout/activity_drug_detail.xml, App/app/src/main/res/layout/activity_settings_family.xml, App/app/src/main/res/layout/activity_add_patient.xml, App/app/src/main/res/layout/dialog_edit_med.xml, App/app/src/main/res/layout/item_med_card.xml, App/app/src/main/res/layout/item_history_card.xml, App/app/src/main/java/com/example/smartmed/config/AppPrefs.java, App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/util/ImagePreprocessor.java, App/app/src/main/java/com/example/smartmed/util/TimingMapper.java, App/app/src/main/java/com/example/smartmed/util/DisplayTextSanitizer.java, App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java, App/app/src/main/java/com/example/smartmed/reminder/DoseReminderReceiver.java, App/app/src/main/java/com/example/smartmed/model/*.java, App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java, App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/MedCardAdapter.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/HistoryAdapter.java, App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/AddPatientActivity.java, App/app/src/test/java/com/example/smartmed/*.java
+  - 測試：Android assembleDebug + 28/28 JVM 單元測試 PASS (29.42s)；文案靜態掃描 0 終端違規；Python 離線測試 45/45 OK；Gate 2 Reviewer & Challenger 全過
+  - 下一步：請 Frank 於實機／模擬器輸入伺服器網址驗收拍藥單、四層安全警示、409 過敏確認、6 位數配對碼、拍藥丸核對與 API 36 用藥通知；確認無誤後再 commit/push T-013（避開 App/.idea/*）並啟動 Stage 4C T-014。
+- [2026-12-27 21:54 +08:00] yulaing530-hue（軌道：all）：[main@d12ec84] chore(hub): sync AGENTS.md and hub state files
+  - 修改檔案：AGENTS.md, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, hub/team-progress.json
 - [2026-12-27 21:17 +08:00] Frank（軌道：web-clinical）：更新 Hub 進度：T-001 已通過人工驗收（4/14 完成，29%）；Stage 4A 家屬 Web 改版與 G5-B 品牌標誌定稿，並對齊 T-014 範圍
   - 測試：Python 離線測試 45/45 OK｜Hub Worker 測試 10/10 PASS
   - 下一步：1. 啟動 T-013 Android 長輩端 v2 API 全流程與藥丸核對頁；2. 完成 T-014 5 層消融評測與正式 HTTPS 部署連線文件；3. 待組員驗收 T-003～T-005、T-008～T-012
@@ -50,18 +62,15 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [2026-12-25 23:33 +08:00] yulaing530-hue（軌道：android-app）：[main@bac9c25] feat(hub,ci): enrich Discord alerts (v2.2.0), drop broken Pages job, and standardize on main
   - 修改檔案：.dockerignore, .firebaserc, .github/workflows/deploy-hub.yml, .gitignore, AGENTS.md, App/.gitignore, App/.idea/.gitignore, App/.idea/.name, App/.idea/AndroidProjectSystem.xml, App/.idea/compiler.xml, App/.idea/deploymentTargetSelector.xml, App/.idea/deviceManager.xml, App/.idea/gradle.xml, App/.idea/misc.xml, App/.idea/runConfigurations.xml, App/.idea/vcs.xml, App/DESIGN.md, App/app/.gitignore, App/app/build.gradle, App/app/src/androidTest/java/com/example/smartmed/ExampleInstrumentedTest.java, App/app/src/main/AndroidManifest.xml, App/app/src/main/java/com/example/smartmed/AddPatientActivity.java, App/app/src/main/java/com/example/smartmed/BaseActivity.java, App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/HistoryAdapter.java, App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/MedCardAdapter.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java
   - 下一步：請注意與 T-005(Frank)、T-012(Frank)、T-013(Android 組員) 修改重疊檔案，編輯前先協調。
-- [2026-12-25 23:21 +08:00] yulaing530-hue（軌道：all）：[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)
-  - 修改檔案：AGENTS.md, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
-  - 下一步：請注意與 T-005(Frank) 修改重疊檔案，編輯前先協調。
 
 ## 5. 檔案重疊碰撞警告
 - [HIGH] `server/vision/pill_detector_onnx.py` → T-004(Frank)、T-009(Frank)、T-010(Frank)
 - [HIGH] `server/vision/pill_embedder.py` → T-004(Frank)、T-009(Frank)、T-010(Frank)
-- [HIGH] `server/vision/pill_verify.py` → T-004(Frank)、T-008(Frank)、T-011(Frank)
+- [HIGH] `server/vision/pill_verify.py` → T-004(Frank)、T-008(Frank)、T-011(Frank)、T-014(全組)
 
 ## 6. 分工軌道與目前待辦任務
 
-### 待人工確認（8）
+### 待人工確認（10）
 - [T-003] (P0 / AI 與辨識核心 / 負責：Frank) Colab T4 訓練 YOLO11s 藥丸偵測並匯出 ONNX
   - 相關檔案：models/pill_detector.onnx, models/training_metrics.json, notebooks/SmartMed_YOLO11_Pill_Train.ipynb
   - 驗收：mAP50 ≥ 90%，CPU 單張推論 < 100ms，實拍 6 顆藥包精準 6/6
@@ -86,15 +95,11 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [T-012] (P1 / 家屬 Web 與臨床規則 / 負責：Frank) 正式改版家屬 Web 戰情室（汰換測試原型）
   - 相關檔案：server/web/index.html, server/web/app.js, server/web/styles.css, DESIGN.md
   - 驗收：桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語
-
-### 進行中（1）
 - [T-013] (P1 / Android 長輩端 App / 負責：Android 組員) Android 長輩端接通 v2 API 與藥丸核對流程
   - 相關檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
   - 驗收：保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知
-
-### 待開始（1）
 - [T-014] (P2 / 家屬 Web 與臨床規則 / 負責：全組) 5 層消融評測腳本與正式 HTTPS 部署連線文件
-  - 相關檔案：tools/eval_pill_verify.py, docs/smartmed_v2_team_proposal.md
+  - 相關檔案：server/vision/pill_verify.py, tools/eval_pill_verify.py, tests/test_eval_harness.py, docs/api.md, docs/deployment.md, README.md
   - 驗收：eval_pill_verify.py 支援 5 層消融 (A)→(E) 與 Conformal --calibrate 匯出表格，並更新 README.md、docs/api.md（28 支端點）與正式 HTTPS 部署連線指南
 
 ### 已人工確認完成（4）
@@ -187,16 +192,16 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - `kb_metadata` (5 rows)：source_key, source_name, source_url, version_tag, sha256, record_count, fetched_at, stale_after_days, reviewed_by
 - `nhi_drug_map` (80 rows)：nhi_code, license_no
 
-### data/smartmed_app.db（運行時 App 資料，0.26 MB，9 張表）
-- `adherence_logs` (9 rows)：id, device_id, prescription_med_id, scheduled_date, slot_key, time_hhmm, status, verified_by_pill_check, recorded_at
-- `audit_events` (58 rows)：id, device_id, event_type, payload_json, created_at
-- `caregiver_sessions` (11 rows)：id, device_id, token_hash, expires_at, revoked_at, created_at
-- `clinic_drug_memory` (37 rows)：device_id, clinic_nhi_id, drug_key, license_no, updated_at, personal_embedding_json
+### data/smartmed_app.db（運行時 App 資料，0.29 MB，9 張表）
+- `adherence_logs` (14 rows)：id, device_id, prescription_med_id, scheduled_date, slot_key, time_hhmm, status, verified_by_pill_check, recorded_at
+- `audit_events` (62 rows)：id, device_id, event_type, payload_json, created_at
+- `caregiver_sessions` (12 rows)：id, device_id, token_hash, expires_at, revoked_at, created_at
+- `clinic_drug_memory` (41 rows)：device_id, clinic_nhi_id, drug_key, license_no, updated_at, personal_embedding_json
 - `legacy_scans` (0 rows)：id, device_id, created_at, meds_json
-- `pairing_codes` (2 rows)：code_hash, device_id, expires_at, failed_attempts, consumed_at, created_at
-- `prescription_meds` (159 rows)：id, prescription_id, name, nhi_code, license_no, dosage_form, strength_mg, visual_hint, dose_per_time, unit, times_per_day, days, total, timing, is_prn, start_date, end_date, ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json, appearance_candidates_json
-- `prescriptions` (25 rows)：id, device_id, hospital_name, clinic_nhi_id, department, visit_date, start_date, notice, deleted_at, created_at
-- `users` (24 rows)：device_id, device_secret_hash, elder_name, age, gender, allergies_json, caregiver_name, caregiver_phone, pharmacist_phone, created_at, updated_at
+- `pairing_codes` (3 rows)：code_hash, device_id, expires_at, failed_attempts, consumed_at, created_at
+- `prescription_meds` (167 rows)：id, prescription_id, name, nhi_code, license_no, dosage_form, strength_mg, visual_hint, dose_per_time, unit, times_per_day, days, total, timing, is_prn, start_date, end_date, ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json, appearance_candidates_json
+- `prescriptions` (26 rows)：id, device_id, hospital_name, clinic_nhi_id, department, visit_date, start_date, notice, deleted_at, created_at
+- `users` (25 rows)：device_id, device_secret_hash, elder_name, age, gender, allergies_json, caregiver_name, caregiver_phone, pharmacist_phone, created_at, updated_at
 
 ## 10. 共享資源與常用指令
 - [雲端與協作] 雲端團隊協作與 AI 同步中樞（Cloudflare Workers + D1 即時版）：`https://smartmed-hub.yoyo-labs.workers.dev/` — 正式即時協作平台：網頁點確認 0.1 秒同步 D1，llms-full.txt 與 JSON 動態產生
@@ -219,6 +224,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 ## 11. Android 頁面跳轉圖
 - `DrugDetailActivity` -> `SettingsFamilyActivity`
 - `MainActivity` -> `HistoryActivity`
+- `MainActivity` -> `PillVerifyActivity`
 - `MainActivity` -> `ScanResultActivity`
 - `MainActivity` -> `SettingsFamilyActivity`
 - `ScanResultActivity` -> `DrugDetailActivity`

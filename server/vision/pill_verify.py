@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import io
 import math
+import os
 import re
 from typing import Any
 
@@ -402,9 +403,37 @@ def _trim_mask_halo(pm: np.ndarray, lab: np.ndarray, all_masks: np.ndarray) -> n
     return trimmed
 
 
+def _env_flag_enabled(name: str, default: str = "1") -> bool:
+    return os.environ.get(name, default).strip().lower() not in ("0", "false", "no", "off")
+
+
+def _greedy_assign(cost: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Greedy minimum-cost 1-to-1 assignment fallback for Hungarian ablation."""
+    n_rows, n_cols = cost.shape
+    pairs: list[tuple[float, int, int]] = []
+    for r in range(n_rows):
+        for c in range(n_cols):
+            pairs.append((float(cost[r, c]), r, c))
+    pairs.sort(key=lambda item: item[0])
+    used_r: set[int] = set()
+    used_c: set[int] = set()
+    row_ind: list[int] = []
+    col_ind: list[int] = []
+    for _, r, c in pairs:
+        if r in used_r or c in used_c:
+            continue
+        used_r.add(r)
+        used_c.add(c)
+        row_ind.append(r)
+        col_ind.append(c)
+        if len(row_ind) >= min(n_rows, n_cols):
+            break
+    return np.asarray(row_ind, dtype=np.int64), np.asarray(col_ind, dtype=np.int64)
+
+
 def _segment_pills(bgr: np.ndarray) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Stage 1 pill detection: YOLO11 ONNX if present, else CIELAB paper-packet / Watershed OpenCV."""
-    if has_onnx_detector():
+    if _env_flag_enabled("SMARTMED_ENABLE_YOLO") and has_onnx_detector():
         onnx_res = detect_pills_onnx(
             bgr,
             classify_color=_classify_color_lab,
@@ -998,7 +1027,16 @@ def verify_pills_against_slot(
         }
 
     # Optional A5 ArUco mat detection & top-down metric rectification
-    mat_info = detect_and_rectify_aruco_mat(bgr)
+    if _env_flag_enabled("SMARTMED_ENABLE_ARUCO"):
+        mat_info = detect_and_rectify_aruco_mat(bgr)
+    else:
+        mat_info = {
+            "detected": False,
+            "marker_ids": [],
+            "reprojection_error_mm": None,
+            "rectified_bgr": None,
+            "px_per_mm": None,
+        }
     if mat_info["detected"] and mat_info["rectified_bgr"] is not None:
         work_bgr = mat_info["rectified_bgr"]
         px_per_mm = float(mat_info["px_per_mm"])
@@ -1196,7 +1234,10 @@ def verify_pills_against_slot(
 
                 cost[r_idx, c_idx] = total_cost + int(c["piece_seq"]) * 0.001
 
-        row_ind, col_ind = linear_sum_assignment(cost)
+        if _env_flag_enabled("SMARTMED_ENABLE_HUNGARIAN"):
+            row_ind, col_ind = linear_sum_assignment(cost)
+        else:
+            row_ind, col_ind = _greedy_assign(cost)
         for r_idx, c_idx in zip(row_ind.tolist(), col_ind.tolist()):
             p = pills[r_idx]
             pidx = int(p["index"])
@@ -1244,11 +1285,12 @@ def verify_pills_against_slot(
                 p["match_reason"] = "刪去法推估（請核對藥袋）"
 
     # Stage 3: Split Conformal Prediction risk guard + local embossed imprint verification for YELLOW pills
+    use_conformal = _env_flag_enabled("SMARTMED_ENABLE_CONFORMAL")
     calib = load_calibration_profile()
     conformal_counts = {"green": 0, "yellow": 0, "red": 0}
     max_local_imprint_checks = 4
     yellow_queue: list[tuple[float, int, dict[str, Any], list[dict[str, Any]]]] = []
-    if visual_cost is not None and n_cands > 0:
+    if use_conformal and visual_cost is not None and n_cands > 0:
         for r_idx, p in enumerate(pills):
             pidx = int(p["index"])
             vr = vlm_results.get(pidx) or {}

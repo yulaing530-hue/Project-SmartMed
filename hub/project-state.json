@@ -1,13 +1,13 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2026-12-27 21:18 +08:00",
+  "generated_at": "2026-12-27 23:32 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "main",
-    "commit": "7a407af",
-    "commit_date": "2026-12-27T21:17:57+08:00",
-    "commit_msg": "style(brand): switch G5-B logo to C3 ink-outline high-contrast palette"
+    "commit": "c57e1d4",
+    "commit_date": "2026-12-27T23:28:58+08:00",
+    "commit_msg": "feat(app): integrate v2 APIs, PillVerifyActivity, API 36 notifications, and UX polish (T-013)"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
@@ -593,12 +593,12 @@
     "app": {
       "path": "data/smartmed_app.db",
       "label": "運行時 App 資料",
-      "size_mb": 0.26,
+      "size_mb": 0.29,
       "table_count": 9,
       "tables": [
         {
           "name": "adherence_logs",
-          "rows": 9,
+          "rows": 14,
           "columns": [
             {
               "name": "id",
@@ -649,7 +649,7 @@
         },
         {
           "name": "audit_events",
-          "rows": 58,
+          "rows": 62,
           "columns": [
             {
               "name": "id",
@@ -680,7 +680,7 @@
         },
         {
           "name": "caregiver_sessions",
-          "rows": 11,
+          "rows": 12,
           "columns": [
             {
               "name": "id",
@@ -716,7 +716,7 @@
         },
         {
           "name": "clinic_drug_memory",
-          "rows": 37,
+          "rows": 41,
           "columns": [
             {
               "name": "device_id",
@@ -778,7 +778,7 @@
         },
         {
           "name": "pairing_codes",
-          "rows": 2,
+          "rows": 3,
           "columns": [
             {
               "name": "code_hash",
@@ -814,7 +814,7 @@
         },
         {
           "name": "prescription_meds",
-          "rows": 159,
+          "rows": 167,
           "columns": [
             {
               "name": "id",
@@ -935,7 +935,7 @@
         },
         {
           "name": "prescriptions",
-          "rows": 25,
+          "rows": 26,
           "columns": [
             {
               "name": "id",
@@ -991,7 +991,7 @@
         },
         {
           "name": "users",
-          "rows": 24,
+          "rows": 25,
           "columns": [
             {
               "name": "device_id",
@@ -1067,6 +1067,7 @@
       "DrugDetailActivity",
       "HistoryActivity",
       "MainActivity",
+      "PillVerifyActivity",
       "ScanResultActivity",
       "SettingsFamilyActivity"
     ],
@@ -1078,6 +1079,10 @@
       {
         "from": "MainActivity",
         "to": "HistoryActivity"
+      },
+      {
+        "from": "MainActivity",
+        "to": "PillVerifyActivity"
       },
       {
         "from": "MainActivity",
@@ -1101,7 +1106,7 @@
       }
     ]
   },
-  "test_count": 45,
+  "test_count": 48,
   "modules": [
     {
       "id": "api",
@@ -1417,9 +1422,9 @@
       "owner": "臨床安全與前端組員（D）",
       "total": 3,
       "done": 0,
-      "pending_review": 2,
+      "pending_review": 3,
       "in_progress": 0,
-      "todo": 1,
+      "todo": 0,
       "blocked": 0
     },
     {
@@ -1428,8 +1433,8 @@
       "owner": "Android 組員",
       "total": 1,
       "done": 0,
-      "pending_review": 0,
-      "in_progress": 1,
+      "pending_review": 1,
+      "in_progress": 0,
       "todo": 0,
       "blocked": 0
     }
@@ -1700,7 +1705,7 @@
       "title": "Android 長輩端接通 v2 API 與藥丸核對流程",
       "track": "android-app",
       "owner": "Android 組員",
-      "status": "in_progress",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1710,27 +1715,161 @@
         "App/app/src/main/java/com/example/smartmed/MainActivity.java"
       ],
       "acceptance": "保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知",
-      "notes": "動手前先檢查 git diff App/，避免覆蓋未提交版面。"
+      "notes": "已完成並推送至 origin/main（c57e1d4）：含 Android v2 全流程、PillVerifyActivity、API 36 通知、文案淨化，以及實機模擬器 E2E 發現之 2 項 UX 修正（409 過敏彈窗精簡限高捲動、核對完成自動捲動與收合重複按鈕）與首頁底部留白。assembleDebug + 28/28 JVM + 48/48 Python 測試全過，待人工驗收。"
     },
     {
       "id": "T-014",
       "title": "5 層消融評測腳本與正式 HTTPS 部署連線文件",
       "track": "web-clinical",
       "owner": "全組",
-      "status": "todo",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
       "priority": "P2",
       "files": [
+        "server/vision/pill_verify.py",
         "tools/eval_pill_verify.py",
-        "docs/smartmed_v2_team_proposal.md"
+        "tests/test_eval_harness.py",
+        "docs/api.md",
+        "docs/deployment.md",
+        "README.md"
       ],
       "acceptance": "eval_pill_verify.py 支援 5 層消融 (A)→(E) 與 Conformal --calibrate 匯出表格，並更新 README.md、docs/api.md（28 支端點）與正式 HTTPS 部署連線指南",
-      "notes": "已鎖定 Stage 4C 範圍：聚焦正式版連線穩定與 5 層消融數據，不額外開發 150 張標註工具與課堂雙螢幕彩排。"
+      "notes": "已完成 5 層消融開關與 eval_pill_verify.py（--ablation / --calibrate / Markdown / CSV 匯出）、docs/api.md（完整 28 支端點）、docs/deployment.md（Cloudflare Tunnel & Cloud Run HTTPS 穩定指南）與 README.md 更新；並已推送 T-013 UX 修正（c57e1d4）。離線 Python 測試 48/48 OK。"
     }
   ],
   "handoffs": [
+    {
+      "id": 11,
+      "author": "Frank",
+      "track": "web-clinical",
+      "task_id": "T-014",
+      "summary": "完成 Stage 4C T-014（5 層消融評測與 Split Conformal 校準腳本、28 支完整 API 文件、正式 HTTPS 部署連線指南與 README 更新），同時完成並推送 T-013 UX 瑕疵修正（c57e1d4）。",
+      "changed_files": [
+        "server/vision/pill_verify.py",
+        "tools/eval_pill_verify.py",
+        "tests/test_eval_harness.py",
+        "docs/api.md",
+        "docs/deployment.md",
+        "README.md"
+      ],
+      "test_result": "eval_pill_verify.py --demo-self-check --ablation 5/5 層通過（Mean IoU 0.9211 → 0.9505）；Python 離線測試 48/48 OK (5.486s)；Android assembleDebug + 28/28 JVM PASS",
+      "next_steps": "全專案 Stage 1–4 已全數開發完成，待團隊於雲端 Hub 逐項人工驗收 T-003～T-005 與 T-008～T-014。",
+      "blockers": "",
+      "created_at": "2026-12-27 23:32 +08:00"
+    },
+    {
+      "id": 10,
+      "author": "yulaing530-hue",
+      "track": "android-app",
+      "task_id": "",
+      "summary": "[main@c57e1d4] feat(app): integrate v2 APIs, PillVerifyActivity, API 36 notifications, and UX polish (T-013)",
+      "changed_files": [
+        "App/app/src/main/AndroidManifest.xml",
+        "App/app/src/main/java/com/example/smartmed/AddPatientActivity.java",
+        "App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryAdapter.java",
+        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
+        "App/app/src/main/java/com/example/smartmed/MedCardAdapter.java",
+        "App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",
+        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/config/AppPrefs.java",
+        "App/app/src/main/java/com/example/smartmed/model/AdherenceSlotRequest.java",
+        "App/app/src/main/java/com/example/smartmed/model/AdherenceSyncItem.java",
+        "App/app/src/main/java/com/example/smartmed/model/AppearanceInfo.java",
+        "App/app/src/main/java/com/example/smartmed/model/DuplicateAlert.java",
+        "App/app/src/main/java/com/example/smartmed/model/HealthStatus.java",
+        "App/app/src/main/java/com/example/smartmed/model/InvolvedMed.java",
+        "App/app/src/main/java/com/example/smartmed/model/LasaPair.java",
+        "App/app/src/main/java/com/example/smartmed/model/MatchInfo.java",
+        "App/app/src/main/java/com/example/smartmed/model/MedItem.java",
+        "App/app/src/main/java/com/example/smartmed/model/PairingCodeResponse.java",
+        "App/app/src/main/java/com/example/smartmed/model/PillVerifyResponse.java",
+        "App/app/src/main/java/com/example/smartmed/model/PrescriptionCreateRequest.java",
+        "App/app/src/main/java/com/example/smartmed/model/PrescriptionRecord.java",
+        "App/app/src/main/java/com/example/smartmed/model/ProfileDto.java",
+        "App/app/src/main/java/com/example/smartmed/model/ReminderSlot.java",
+        "App/app/src/main/java/com/example/smartmed/model/SafetyAlert.java",
+        "App/app/src/main/java/com/example/smartmed/model/SafetyReport.java",
+        "App/app/src/main/java/com/example/smartmed/model/ScanResponse.java",
+        "App/app/src/main/java/com/example/smartmed/model/SplitPackNote.java"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-27 23:29 +08:00"
+    },
+    {
+      "id": 9,
+      "author": "Frank",
+      "track": "android-app",
+      "task_id": "T-013",
+      "summary": "完成 T-013 Android 長輩端 App v2 全流程整合（含 PillVerifyActivity、憑證序列化與 401 自癒、7 欄位 Profile 同步、離線服藥佇列自動回補、API 36 POST_NOTIFICATIONS 安全通知與全端文案淨化），保留於工作區待人工驗收。",
+      "changed_files": [
+        "App/app/src/main/AndroidManifest.xml",
+        "App/app/src/main/res/values/strings.xml",
+        "App/app/src/main/res/layout/activity_pill_verify.xml",
+        "App/app/src/main/res/layout/item_detected_pill.xml",
+        "App/app/src/main/res/layout/activity_main.xml",
+        "App/app/src/main/res/layout/activity_scan_result.xml",
+        "App/app/src/main/res/layout/activity_history.xml",
+        "App/app/src/main/res/layout/activity_drug_detail.xml",
+        "App/app/src/main/res/layout/activity_settings_family.xml",
+        "App/app/src/main/res/layout/activity_add_patient.xml",
+        "App/app/src/main/res/layout/dialog_edit_med.xml",
+        "App/app/src/main/res/layout/item_med_card.xml",
+        "App/app/src/main/res/layout/item_history_card.xml",
+        "App/app/src/main/java/com/example/smartmed/config/AppPrefs.java",
+        "App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java",
+        "App/app/src/main/java/com/example/smartmed/util/ImagePreprocessor.java",
+        "App/app/src/main/java/com/example/smartmed/util/TimingMapper.java",
+        "App/app/src/main/java/com/example/smartmed/util/DisplayTextSanitizer.java",
+        "App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java",
+        "App/app/src/main/java/com/example/smartmed/reminder/DoseReminderReceiver.java",
+        "App/app/src/main/java/com/example/smartmed/model/*.java",
+        "App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
+        "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",
+        "App/app/src/main/java/com/example/smartmed/MedCardAdapter.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryAdapter.java",
+        "App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java",
+        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/AddPatientActivity.java",
+        "App/app/src/test/java/com/example/smartmed/*.java"
+      ],
+      "test_result": "Android assembleDebug + 28/28 JVM 單元測試 PASS (29.42s)；文案靜態掃描 0 終端違規；Python 離線測試 45/45 OK；Gate 2 Reviewer & Challenger 全過",
+      "next_steps": "請 Frank 於實機／模擬器輸入伺服器網址驗收拍藥單、四層安全警示、409 過敏確認、6 位數配對碼、拍藥丸核對與 API 36 用藥通知；確認無誤後再 commit/push T-013（避開 App/.idea/*）並啟動 Stage 4C T-014。",
+      "blockers": "",
+      "created_at": "2026-12-27 22:27 +08:00"
+    },
+    {
+      "id": 8,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@d12ec84] chore(hub): sync AGENTS.md and hub state files",
+      "changed_files": [
+        "AGENTS.md",
+        "hub/index.html",
+        "hub/llms-full.txt",
+        "hub/llms-track/ai-vision.txt",
+        "hub/llms-track/android-app.txt",
+        "hub/llms-track/backend-data.txt",
+        "hub/llms-track/web-clinical.txt",
+        "hub/llms.txt",
+        "hub/project-state.json",
+        "hub/sync-prompt.md",
+        "hub/team-progress.json"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-27 21:54 +08:00"
+    },
     {
       "id": 7,
       "author": "Frank",
@@ -1929,6 +2068,54 @@
   ],
   "activity_logs": [
     {
+      "id": 46,
+      "actor": "Frank",
+      "action": "task_update",
+      "target_id": "T-014",
+      "detail": "T-014 狀態更新為 pending_review（Stage 4 全數開發完成，48/48 Python 測試＋5 層消融自檢通過，待人工驗收）",
+      "created_at": "2026-12-27 23:32 +08:00"
+    },
+    {
+      "id": 45,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@c57e1d4] feat(app): integrate v2 APIs, PillVerifyActivity, API 36 notifications, and UX polish (T-013)（30 檔）",
+      "created_at": "2026-12-27 23:29 +08:00"
+    },
+    {
+      "id": 44,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-27 23:29 +08:00"
+    },
+    {
+      "id": 43,
+      "actor": "Frank",
+      "action": "task_update",
+      "target_id": "T-013",
+      "detail": "T-013 狀態更新為 pending_review（Android v2 全流程＋API 36 安全通知完成，28/28 JVM 測試＋45/45 Python 測試全過，保留於工作區待驗收）",
+      "created_at": "2026-12-27 22:27 +08:00"
+    },
+    {
+      "id": 42,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@d12ec84] chore(hub): sync AGENTS.md and hub state files（11 檔）",
+      "created_at": "2026-12-27 21:54 +08:00"
+    },
+    {
+      "id": 41,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-27 21:54 +08:00"
+    },
+    {
       "id": 40,
       "actor": "yulaing530-hue",
       "action": "git_push",
@@ -2119,54 +2306,6 @@
       "target_id": "T-002",
       "detail": "狀態 → 待人工確認",
       "created_at": "2026-12-25 22:49 +08:00"
-    },
-    {
-      "id": 16,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-001",
-      "detail": "更新任務內容",
-      "created_at": "2026-12-25 22:02 +08:00"
-    },
-    {
-      "id": 15,
-      "actor": "王品翔",
-      "action": "request_changes",
-      "target_id": "T-001",
-      "detail": "退回修改：範例資料混進正式資料庫。80 筆範例中，有的藥證字號對到別的藥（如 037563 範例是普拿疼，正式是 SAFELON 乳膏），匯入時沒清掉舊成分，乳膏會多出 PARACETAMOL。另有 20 筆範例仍留在庫中，正式資料可能沒有。匯入正式資料前應先清除範例藥品與成分。",
-      "created_at": "2026-12-25 22:01 +08:00"
-    },
-    {
-      "id": 14,
-      "actor": "王品翔",
-      "action": "request_changes",
-      "target_id": "T-006",
-      "detail": "退回修改：完整資料庫實測：Scanol、SUFOLIN 正確，但「Voren 25 mg」被直接鎖定成 VOREN-K（045305）。020333 腸溶錠因正式資料沒寫劑量而被排除。劑量不明的候選應保留，且不要直接鎖定。",
-      "created_at": "2026-12-25 22:01 +08:00"
-    },
-    {
-      "id": 13,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-006",
-      "detail": "負責 → Frank",
-      "created_at": "2026-12-25 21:33 +08:00"
-    },
-    {
-      "id": 12,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-007",
-      "detail": "狀態 → 待人工確認｜負責 → Frank",
-      "created_at": "2026-12-25 21:32 +08:00"
-    },
-    {
-      "id": 11,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-006",
-      "detail": "狀態 → 待人工確認",
-      "created_at": "2026-12-25 21:32 +08:00"
     }
   ],
   "file_conflicts": [
@@ -2247,6 +2386,13 @@
           "title": "實作 Conformal Guard、本地刻字 OCR 與多包融合",
           "owner": "Frank",
           "track": "ai-vision",
+          "status": "pending_review"
+        },
+        {
+          "task_id": "T-014",
+          "title": "5 層消融評測腳本與正式 HTTPS 部署連線文件",
+          "owner": "全組",
+          "track": "web-clinical",
           "status": "pending_review"
         }
       ]
@@ -2425,16 +2571,16 @@
     "ddi_curated": 33,
     "ddi_external": 63111,
     "ddi_total": 63144,
-    "test_count": 45,
-    "android_activity_count": 7,
+    "test_count": 48,
+    "android_activity_count": 8,
     "yolo_map50": 93.2,
     "tasks_done": 4,
-    "tasks_pending_review": 8,
-    "tasks_in_progress": 1,
+    "tasks_pending_review": 10,
+    "tasks_in_progress": 0,
     "tasks_blocked": 0,
     "tasks_total": 14,
     "tasks_pct": 29,
-    "handoffs_count": 7,
+    "handoffs_count": 11,
     "conflicts_count": 3
   }
 }

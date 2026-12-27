@@ -1,13 +1,14 @@
 # 智藥管家 SmartMed 2.0 — 【後端 API 與資料庫】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/backend-data.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-27 21:18 +08:00 ｜ Git：main @ 7a407af
+生成時間：2026-12-27 23:32 +08:00 ｜ Git：main @ c57e1d4
 負責範圍：FastAPI 26 支端點、雙 SQLite 資料庫、TFDA + DDInter 2.0 知識庫、SSE
 
 ## 1. 本軌道未完成任務（0 項｜已確認完成 4 項）
 - 目前本軌道無未完成任務。
 
 ## 2. 相關 AI 交接紀錄
+- [2026-12-27 21:54 +08:00] yulaing530-hue：[main@d12ec84] chore(hub): sync AGENTS.md and hub state files
 - [2026-12-27 21:18 +08:00] yulaing530-hue：[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette
 - [2026-12-26 01:19 +08:00] yulaing530-hue：[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar
 - [2026-12-26 00:47 +08:00] yulaing530-hue：[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar
