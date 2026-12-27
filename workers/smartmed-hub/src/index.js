@@ -1,4 +1,4 @@
-const SERVER_VERSION = "2.2.1";
+const SERVER_VERSION = "2.2.2";
 const SESSION_COOKIE_NAME = "smartmed_hub_session";
 const SESSION_TTL_SEC = 7 * 24 * 60 * 60;
 
@@ -454,6 +454,160 @@ async function getTaskProgressSummary(env) {
   }
 }
 
+function formatDiffStatZh(diffStat) {
+  const raw = String(diffStat || "").trim();
+  if (!raw) return "";
+  const fileMatch = raw.match(/(\d+)\s+files?\s+changed/i);
+  if (!fileMatch) return raw.slice(0, 180);
+  const files = Number(fileMatch[1]).toLocaleString("en-US");
+  const insMatch = raw.match(/(\d+)\s+insertions?\(\+\)/i);
+  const delMatch = raw.match(/(\d+)\s+deletions?\(-\)/i);
+  const parts = [];
+  if (insMatch) parts.push(`+${Number(insMatch[1]).toLocaleString("en-US")} 行`);
+  if (delMatch) parts.push(`-${Number(delMatch[1]).toLocaleString("en-US")} 行`);
+  return parts.length ? `${files} 個檔案異動（${parts.join(" / ")}）` : `${files} 個檔案異動`;
+}
+
+function inferCommitActionLabelZh(commitMsg) {
+  const raw = String(commitMsg || "").trim();
+  const m = raw.match(/^(feat|fix|docs|refactor|test|chore|ci|perf|style|build)(?:\([^)]*\))?!?:\s*/i);
+  if (!m) return "";
+  const labels = {
+    feat: "新增功能",
+    fix: "修復問題",
+    docs: "更新文件",
+    refactor: "重構優化",
+    test: "補齊測試",
+    chore: "專案整理",
+    ci: "CI 自動化",
+    perf: "效能優化",
+    style: "樣式調整",
+    build: "建置設定",
+  };
+  return labels[m[1].toLowerCase()] || "";
+}
+
+function summarizeChangesZh({ changedFiles, commitMsg, zhSummary }) {
+  const explicit = String(zhSummary || "").trim();
+  if (explicit) return explicit.slice(0, 900);
+
+  const actionLabel = inferCommitActionLabelZh(commitMsg);
+  const files = Array.isArray(changedFiles) ? changedFiles : [];
+  if (!files.length) {
+    const cleanMsg = String(commitMsg || "").trim().slice(0, 160);
+    if (actionLabel && cleanMsg) return `本次屬於「${actionLabel}」：${cleanMsg}`;
+    if (actionLabel) return `本次屬於「${actionLabel}」（無檔案異動清單）`;
+    return cleanMsg || "本次無檔案異動清單";
+  }
+
+  const groupOrder = [
+    "Android 長輩端 App",
+    "家屬網頁戰情室",
+    "後端與臨床／視覺核心",
+    "自動化測試與 CI",
+    "雲端團隊 Hub",
+    "文件與專案設定",
+    "其他檔案",
+  ];
+  const groups = new Map();
+  const record = (groupName, subLabel) => {
+    let g = groups.get(groupName);
+    if (!g) {
+      g = { label: groupName, count: 0, subs: [] };
+      groups.set(groupName, g);
+    }
+    g.count += 1;
+    if (subLabel && !g.subs.includes(subLabel) && g.subs.length < 5) {
+      g.subs.push(subLabel);
+    }
+  };
+
+  for (const item of files) {
+    const norm = String(item || "").replace(/\\/g, "/").replace(/^\.\/+/, "");
+    const low = norm.toLowerCase();
+    if (!norm) continue;
+
+    if (norm.startsWith("App/")) {
+      let sub = "";
+      if (low.includes("/widget/")) sub = "桌面小工具";
+      else if (low.includes("/reminder/") || low.includes("bootcompleted") || low.includes("dosereminder")) sub = "用藥與開機鬧鐘";
+      else if (low.includes("multipacketenroll")) sub = "多包藥自動建檔";
+      else if (low.includes("pillverify")) sub = "藥丸核對";
+      else if (low.includes("settingsfamily") || low.includes("pairingcode")) sub = "親情配對與設定";
+      else if (low.includes("scanresult")) sub = "藥單掃描結果";
+      else if (low.includes("smartmedapiclient") || low.includes("network_security_config")) sub = "網路與連線設定";
+      else if (low.endsWith("build.gradle") || low.endsWith("androidmanifest.xml")) sub = "版本與權限設定";
+      else if (low.includes("/res/layout/") || low.includes("/res/values/")) sub = "畫面排版與文案";
+      else if (low.includes("/src/test/")) sub = "App 單元測試";
+      record("Android 長輩端 App", sub);
+    } else if (norm.startsWith("server/web/")) {
+      let sub = "";
+      if (low.endsWith("/index.html")) sub = "頁面版型";
+      else if (low.endsWith("/styles.css")) sub = "樣式與列印排版";
+      else if (low.endsWith("/app.js")) sub = "互動與即時同步";
+      record("家屬網頁戰情室", sub);
+    } else if (norm.startsWith("server/")) {
+      let sub = "";
+      if (low.endsWith("/main.py") || low.endsWith("/schemas.py")) sub = "API 端點與資料格式";
+      else if (low.endsWith("/db.py")) sub = "資料庫與查詢";
+      else if (low.endsWith("/notifications.py")) sub = "家屬主動通知";
+      else if (low.endsWith("/qr_code.py")) sub = "QR Code 配對";
+      else if (norm.startsWith("server/clinical/")) sub = "臨床安全與交互作用引擎";
+      else if (norm.startsWith("server/vision/")) sub = "藥單辨識與藥丸視覺核對";
+      else if (low.endsWith("/dockerfile")) sub = "Docker 容器部署設定";
+      else if (low.endsWith("/requirements.txt")) sub = "Python 套件相依";
+      record("後端與臨床／視覺核心", sub);
+    } else if (norm.startsWith("tests/") || norm.startsWith(".github/workflows/")) {
+      let sub = "";
+      if (norm.startsWith(".github/workflows/")) sub = "GitHub Actions 工作流程";
+      else if (norm.startsWith("tests/")) sub = "後端與功能測試";
+      record("自動化測試與 CI", sub);
+    } else if (
+      norm.startsWith("workers/smartmed-hub/") ||
+      norm.startsWith("hub/") ||
+      norm === "AGENTS.md" ||
+      norm === "tools/sync_hub.py"
+    ) {
+      let sub = "";
+      if (norm.startsWith("workers/smartmed-hub/")) sub = "Hub 伺服器與 Discord 推播";
+      else if (norm === "AGENTS.md" || norm.startsWith("hub/")) sub = "AI 上下文與 Hub 快照";
+      else if (norm === "tools/sync_hub.py") sub = "同步工具";
+      record("雲端團隊 Hub", sub);
+    } else if (
+      norm.startsWith("docs/") ||
+      norm === "README.md" ||
+      norm === ".dockerignore" ||
+      norm.startsWith("tools/")
+    ) {
+      let sub = "";
+      if (norm === "docs/api.md") sub = "API 參考手冊";
+      else if (norm === "docs/deployment.md") sub = "部署指南";
+      else if (norm === "docs/architecture.md") sub = "架構文件";
+      else if (norm === "README.md") sub = "專案說明";
+      else if (norm === ".dockerignore") sub = "容器打包忽略規則";
+      else if (norm.startsWith("tools/")) sub = "輔助腳本";
+      record("文件與專案設定", sub);
+    } else {
+      record("其他檔案", "");
+    }
+  }
+
+  const header = actionLabel ? `本次屬於「${actionLabel}」，主要改動範圍：` : "本次主要改動範圍：";
+  const lines = [header];
+  let shownGroups = 0;
+  for (const name of groupOrder) {
+    const g = groups.get(name);
+    if (!g) continue;
+    if (shownGroups >= 6) break;
+    const subs = g.subs.length ? `：${g.subs.join("、")}` : "";
+    const line = `• **${g.label}**（${g.count} 檔）${subs}`;
+    if (lines.join("\n").length + 1 + line.length > 1000) break;
+    lines.push(line);
+    shownGroups += 1;
+  }
+  return lines.join("\n");
+}
+
 function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }) {
   const metaMap = {
     human_confirm: { title: "✅ 人工驗收通過", color: 0x16a34a },
@@ -491,7 +645,14 @@ function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }
     const commitPart = extra?.commit ? ` @ \`${String(extra.commit).slice(0, 12)}\`` : "";
     fields.push({ name: "分支 / Commit", value: `${branchText}${commitPart}`, inline: true });
     if (trackLabel) fields.push({ name: "受影響軌道", value: trackLabel, inline: true });
-    if (extra?.diff_stat) fields.push({ name: "變更規模", value: String(extra.diff_stat).slice(0, 180), inline: false });
+    const changedFiles = Array.isArray(extra?.changed_files) ? extra.changed_files : [];
+    const zhSummary = summarizeChangesZh({
+      changedFiles,
+      commitMsg: extra?.commit_msg || safeDetail,
+      zhSummary: extra?.zh_summary,
+    });
+    fields.push({ name: "📝 這次大概改了什麼", value: zhSummary.slice(0, 1024), inline: false });
+    if (extra?.diff_stat) fields.push({ name: "變更規模", value: formatDiffStatZh(extra.diff_stat).slice(0, 180), inline: false });
     const commits = Array.isArray(extra?.commits) ? extra.commits : [];
     if (commits.length) {
       const lines = commits.slice(0, 5).map((c) => {
@@ -501,7 +662,6 @@ function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }
       });
       fields.push({ name: `Commit 清單（${commits.length}）`, value: lines.join("\n").slice(0, 1024), inline: false });
     }
-    const changedFiles = Array.isArray(extra?.changed_files) ? extra.changed_files : [];
     if (changedFiles.length) {
       const shown = changedFiles.slice(0, 12).map((f) => `\`${String(f).slice(0, 100)}\``);
       if (changedFiles.length > 12) shown.push(`…等 ${changedFiles.length} 檔`);
@@ -515,7 +675,14 @@ function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }
     const branchText = extra?.branch ? `\`${String(extra.branch).slice(0, 50)}\`${baseText}` : `\`${safeTarget}\``;
     fields.push({ name: "分支方向", value: branchText, inline: true });
     if (trackLabel) fields.push({ name: "受影響軌道", value: trackLabel, inline: true });
-    if (extra?.diff_stat) fields.push({ name: "變更規模", value: String(extra.diff_stat).slice(0, 180), inline: false });
+    const changedFiles = Array.isArray(extra?.changed_files) ? extra.changed_files : [];
+    const zhSummary = summarizeChangesZh({
+      changedFiles,
+      commitMsg: extra?.commit_msg || safeDetail,
+      zhSummary: extra?.zh_summary,
+    });
+    fields.push({ name: "📝 這次大概改了什麼", value: zhSummary.slice(0, 1024), inline: false });
+    if (extra?.diff_stat) fields.push({ name: "變更規模", value: formatDiffStatZh(extra.diff_stat).slice(0, 180), inline: false });
     const commits = Array.isArray(extra?.commits) ? extra.commits : [];
     if (commits.length) {
       const lines = commits.slice(0, 5).map((c) => {
@@ -524,7 +691,6 @@ function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }
       });
       fields.push({ name: `Commit 清單（${commits.length}）`, value: lines.join("\n").slice(0, 1024), inline: false });
     }
-    const changedFiles = Array.isArray(extra?.changed_files) ? extra.changed_files : [];
     if (changedFiles.length) {
       const shown = changedFiles.slice(0, 12).map((f) => `\`${String(f).slice(0, 100)}\``);
       if (changedFiles.length > 12) shown.push(`…等 ${changedFiles.length} 檔`);
@@ -2542,6 +2708,7 @@ export default {
         const prTitle = String(body.pr_title || "").trim().slice(0, 200);
         const prBase = String(body.pr_base || "main").trim().slice(0, 60);
         const diffStat = String(body.diff_stat || "").trim().slice(0, 160);
+        const zhSummary = String(body.zh_summary || "").trim().slice(0, 600);
         const commits = normalizeCommitsList(body.commits);
         const changedFiles = normalizeFilesList(body.changed_files);
         const track = inferTrackFromFiles(changedFiles);
@@ -2595,6 +2762,8 @@ export default {
           commits,
           pr_action: prAction,
           pr_base: prBase,
+          commit_msg: commitMsg || prTitle,
+          zh_summary: zhSummary,
         });
 
         const state = await buildLiveState(env, url.origin);

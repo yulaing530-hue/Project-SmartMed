@@ -350,7 +350,7 @@ test("dynamic llms.txt, llms-full.txt, per-track llms-track/*.txt, health, and v
 
   const health = await (await req(env, "/api/health")).json();
   assert.equal(health.ok, true);
-  assert.equal(health.server_version, "2.2.1");
+  assert.equal(health.server_version, "2.2.2");
 
   const ver = await (await req(env, "/api/version")).json();
   assert.ok(ver.version.startsWith("v2:"));
@@ -390,7 +390,7 @@ test("MCP 2.0 protocol: GET discovery, initialize, 11 tools, 6 resources, 3 prom
   };
 
   const init = await mcpCall("initialize");
-  assert.equal(init.result.serverInfo.version, "2.2.1");
+  assert.equal(init.result.serverInfo.version, "2.2.2");
   assert.ok(init.result.capabilities.prompts);
 
   const toolsList = await mcpCall("tools/list");
@@ -679,7 +679,7 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
     const badEnv = { ...makeEnv(), DISCORD_WEBHOOK_URL: "https://evil.example.com/api/webhooks/1/2", __AWAIT_WEBHOOK_FOR_TEST: true };
     await seedSnapshot(badEnv);
     const badHealth = await (await req(badEnv, "/api/health")).json();
-    assert.equal(badHealth.server_version, "2.2.1");
+    assert.equal(badHealth.server_version, "2.2.2");
     assert.equal(badHealth.discord_configured, false);
     const badTest = await req(badEnv, "/api/integrations/discord/test", { method: "POST", pin: TEST_PIN });
     assert.equal(badTest.status, 400);
@@ -741,11 +741,97 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
     assert.match(pushEmbed.title, /Git 推送｜main/);
     assert.equal(pushEmbed.url, "https://github.com/example/repo/compare/1..2");
     assert.ok(pushEmbed.fields.some((f) => f.name.includes("受影響軌道")));
-    assert.ok(pushEmbed.fields.some((f) => f.name.includes("變更規模")));
+    const zhField = pushEmbed.fields.find((f) => f.name === "📝 這次大概改了什麼");
+    assert.ok(zhField);
+    assert.match(zhField.value, /後端與臨床／視覺核心/);
+    assert.match(zhField.value, /臨床安全與交互作用引擎/);
+    const scaleField = pushEmbed.fields.find((f) => f.name === "變更規模");
+    assert.ok(scaleField);
+    assert.equal(scaleField.value, "1 個檔案異動（+12 行 / -3 行）");
     assert.ok(pushEmbed.fields.some((f) => f.name.includes("Commit 清單")));
     assert.ok(pushEmbed.fields.some((f) => f.name.includes("異動檔案")));
     assert.ok(pushEmbed.fields.some((f) => f.name.includes("檔案碰撞提醒")));
     assert.ok(pushEmbed.fields.some((f) => f.name.includes("快捷連結")));
+
+    // multi-module feat push generates detailed Chinese plain-language summary
+    await req(okEnv, "/api/git-event", {
+      method: "POST",
+      pin: TEST_PIN,
+      body: {
+        event_type: "push",
+        actor: "Frank",
+        branch: "main",
+        commit: "d535168",
+        commit_msg: "feat(smartmed): add clinical A4 print summary, caregiver webhooks, QR pairing",
+        changed_files: [
+          "App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetProvider.java",
+          "server/web/app.js",
+          "server/notifications.py",
+          "server/qr_code.py",
+          "server/Dockerfile",
+          "docs/api.md",
+          "tests/test_boost_features.py",
+        ],
+        diff_stat: "51 files changed, 4661 insertions(+), 207 deletions(-)",
+      },
+    });
+    const multiEmbed = calls[calls.length - 1].body.embeds[0];
+    const multiZh = multiEmbed.fields.find((f) => f.name === "📝 這次大概改了什麼");
+    assert.ok(multiZh);
+    for (const token of [
+      "新增功能",
+      "Android 長輩端 App",
+      "桌面小工具",
+      "家屬網頁戰情室",
+      "家屬主動通知",
+      "QR Code 配對",
+      "Docker 容器部署設定",
+      "API 參考手冊",
+    ]) {
+      assert.ok(multiZh.value.includes(token), `expected multiZh to include ${token}, got: ${multiZh.value}`);
+    }
+    assert.equal(multiEmbed.fields.find((f) => f.name === "變更規模").value, "51 個檔案異動（+4,661 行 / -207 行）");
+
+    // explicit zh_summary overrides auto-generated summary
+    await req(okEnv, "/api/git-event", {
+      method: "POST",
+      pin: TEST_PIN,
+      body: {
+        event_type: "push",
+        actor: "Frank",
+        branch: "main",
+        commit: "ovr0001",
+        commit_msg: "chore: manual summary check",
+        zh_summary: "這是一段自訂的中文改動白話摘要。",
+        changed_files: ["README.md"],
+        diff_stat: "1 file changed, 2 deletions(-)",
+      },
+    });
+    const ovrEmbed = calls[calls.length - 1].body.embeds[0];
+    assert.equal(ovrEmbed.fields.find((f) => f.name === "📝 這次大概改了什麼").value, "這是一段自訂的中文改動白話摘要。");
+    assert.equal(ovrEmbed.fields.find((f) => f.name === "變更規模").value, "1 個檔案異動（-2 行）");
+
+    // pr_event also includes Chinese summary field
+    await req(okEnv, "/api/git-event", {
+      method: "POST",
+      pin: TEST_PIN,
+      body: {
+        event_type: "pull_request",
+        actor: "Frank",
+        branch: "feat/demo",
+        pr_number: "12",
+        pr_action: "opened",
+        pr_title: "fix(app): fix widget height",
+        changed_files: ["App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetProvider.java"],
+        diff_stat: "1 file changed, 4 insertions(+)",
+      },
+    });
+    const prEmbed = calls[calls.length - 1].body.embeds[0];
+    const prZh = prEmbed.fields.find((f) => f.name === "📝 這次大概改了什麼");
+    assert.ok(prZh);
+    assert.match(prZh.value, /修復問題/);
+    assert.match(prZh.value, /桌面小工具/);
+    assert.equal(prEmbed.fields.find((f) => f.name === "變更規模").value, "1 個檔案異動（+4 行）");
 
     // human_confirm sends rich green embed with task title, status transition, progress summary
     await req(okEnv, "/api/tasks/T-001/verify", {
