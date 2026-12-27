@@ -1,18 +1,18 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2026-12-25 23:32 +08:00",
+  "generated_at": "2026-12-27 21:18 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "main",
-    "commit": "9ecf1f9",
-    "commit_date": "2026-12-25T23:20:42+08:00",
-    "commit_msg": "security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)"
+    "commit": "7a407af",
+    "commit_date": "2026-12-27T21:17:57+08:00",
+    "commit_msg": "style(brand): switch G5-B logo to C3 ink-outline high-contrast palette"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
     "tagline": "高齡者跨院用藥安全與雙端即時照護平台",
-    "stage": "Pill-Graph 2.0 Stage 3 完成（待人工驗收）· 準備啟動 Stage 4",
+    "stage": "Pill-Graph 2.0 Stage 4 進行中（家屬 Web 改版＋品牌視覺定稿，待人工驗收）",
     "repo_url": "https://github.com/yulaing530-hue/Project-SmartMed",
     "pages_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
     "updated_by": "Frank / 自動同步"
@@ -1405,9 +1405,9 @@
       "name": "後端 API 與資料庫",
       "owner": "後端與資料庫組員（B）",
       "total": 4,
-      "done": 3,
+      "done": 4,
       "pending_review": 0,
-      "in_progress": 1,
+      "in_progress": 0,
       "todo": 0,
       "blocked": 0
     },
@@ -1467,8 +1467,8 @@
       "id": "stage-4",
       "title": "Pill-Graph 2.0 Stage 4：正式雙端 UI 與評測文件",
       "status": "in_progress",
-      "progress": 45,
-      "summary": "已完成正式版家屬 Web 儀表板「藥房索引櫃」（T-012 待人工驗收）；待續 Android v2 全流程（T-013）與 5 層消融／正式部署連線指南（T-014）"
+      "progress": 50,
+      "summary": "已完成正式版家屬 Web 儀表板「藥房索引櫃」（T-012 待人工驗收）與品牌標誌 G5-B 定稿（Android / Web / Hub Discord 頭像）；待續 Android v2 全流程（T-013）與 5 層消融／正式 HTTPS 部署連線文件（T-014）"
     }
   ],
   "tasks": [
@@ -1477,18 +1477,18 @@
       "title": "建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫",
       "track": "backend-data",
       "owner": "Frank",
-      "status": "in_progress",
-      "human_verified": false,
-      "verified_by": "",
-      "verified_at": "",
+      "status": "done",
+      "human_verified": true,
+      "verified_by": "王品翔",
+      "verified_at": "2026-12-26 21:48",
       "priority": "P0",
       "files": [
         "data/drugs.db",
         "tools/bootstrap_kb.py",
         "server/clinical/kb.py"
       ],
-      "acceptance": "66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料",
-      "notes": "[退回修改 - 王品翔] 範例資料混進正式資料庫。80 筆範例中，有的藥證字號對到別的藥（如 037563 範例是普拿疼，正式是 SAFELON 乳膏），匯入時沒清掉舊成分，乳膏會多出 PARACETAMOL。另有 20 筆範例仍留在庫中，正式資料可能沒有。匯入正式資料前應先清除範例藥品與成分。｜已完成 8 執行緒並行下載，kb_integrity_ok=True。"
+      "acceptance": "66,594 筆 TFDA 藥證、6,486 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料",
+      "notes": "[退回修改 - 王品翔] 範例資料混進正式資料庫。80 筆範例中，有的藥證字號對到別的藥（如 037563 範例是普拿疼，正式是 SAFELON 乳膏），匯入時沒清掉舊成分，乳膏會多出 PARACETAMOL。另有 20 筆範例仍留在庫中，正式資料可能沒有。匯入正式資料前應先清除範例藥品與成分。｜已完成 8 執行緒並行下載，kb_integrity_ok=True。\n---------------------------------\n12/26 王品翔重建驗證：藥證 66,594 筆（有效 22,411 筆）、外觀 6,486 筆、DDInter 63,111 筆，0 孤兒。範例資料混入問題已由 PR #4 修正。"
     },
     {
       "id": "T-002",
@@ -1714,7 +1714,7 @@
     },
     {
       "id": "T-014",
-      "title": "建立 150 張評測集與 3 分鐘雙螢幕 Demo 彩排",
+      "title": "5 層消融評測腳本與正式 HTTPS 部署連線文件",
       "track": "web-clinical",
       "owner": "全組",
       "status": "todo",
@@ -1726,11 +1726,181 @@
         "tools/eval_pill_verify.py",
         "docs/smartmed_v2_team_proposal.md"
       ],
-      "acceptance": "50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s",
-      "notes": "切勿將個人真實病患個資照片放進 Git。"
+      "acceptance": "eval_pill_verify.py 支援 5 層消融 (A)→(E) 與 Conformal --calibrate 匯出表格，並更新 README.md、docs/api.md（28 支端點）與正式 HTTPS 部署連線指南",
+      "notes": "已鎖定 Stage 4C 範圍：聚焦正式版連線穩定與 5 層消融數據，不額外開發 150 張標註工具與課堂雙螢幕彩排。"
     }
   ],
   "handoffs": [
+    {
+      "id": 7,
+      "author": "Frank",
+      "track": "web-clinical",
+      "task_id": "",
+      "summary": "更新 Hub 進度：T-001 已通過人工驗收（4/14 完成，29%）；Stage 4A 家屬 Web 改版與 G5-B 品牌標誌定稿，並對齊 T-014 範圍",
+      "changed_files": [],
+      "test_result": "Python 離線測試 45/45 OK｜Hub Worker 測試 10/10 PASS",
+      "next_steps": "1. 啟動 T-013 Android 長輩端 v2 API 全流程與藥丸核對頁；2. 完成 T-014 5 層消融評測與正式 HTTPS 部署連線文件；3. 待組員驗收 T-003～T-005、T-008～T-012",
+      "blockers": "",
+      "created_at": "2026-12-27 21:17 +08:00"
+    },
+    {
+      "id": 6,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette",
+      "changed_files": [
+        "App/app/src/main/res/drawable/ic_launcher_background.xml",
+        "App/app/src/main/res/drawable/ic_launcher_foreground.xml",
+        "App/app/src/main/res/mipmap-hdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-mdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp",
+        "DESIGN.md",
+        "assets/brand/smartmed-favicon.svg",
+        "assets/brand/smartmed-mark.svg",
+        "prototype/index.html",
+        "server/web/index.html",
+        "workers/smartmed-hub/src/index.js",
+        "workers/smartmed-hub/test/worker.test.mjs"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-27 21:18 +08:00"
+    },
+    {
+      "id": 5,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar",
+      "changed_files": [
+        "App/app/src/main/res/drawable/ic_launcher_background.xml",
+        "App/app/src/main/res/drawable/ic_launcher_foreground.xml",
+        "App/app/src/main/res/mipmap-hdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-mdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp",
+        "DESIGN.md",
+        "assets/brand/smartmed-favicon.svg",
+        "assets/brand/smartmed-mark.svg",
+        "prototype/index.html",
+        "server/web/index.html",
+        "workers/smartmed-hub/src/index.js"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-26 01:19 +08:00"
+    },
+    {
+      "id": 4,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar",
+      "changed_files": [
+        "App/app/src/main/res/drawable/ic_launcher_background.xml",
+        "App/app/src/main/res/drawable/ic_launcher_foreground.xml",
+        "App/app/src/main/res/drawable/ic_launcher_monochrome.xml",
+        "App/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+        "App/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+        "App/app/src/main/res/mipmap-hdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-mdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp",
+        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp",
+        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp",
+        "DESIGN.md",
+        "assets/brand/smartmed-favicon.svg",
+        "assets/brand/smartmed-mark-mono.svg",
+        "assets/brand/smartmed-mark.svg",
+        "prototype/index.html",
+        "server/web/index.html",
+        "server/web/styles.css",
+        "workers/smartmed-hub/src/index.js",
+        "workers/smartmed-hub/test/worker.test.mjs"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-26 00:47 +08:00"
+    },
+    {
+      "id": 3,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@a1fb8c6] fix(hub): filter git-event conflict alerts to other owners' in_progress tasks (v2.2.1)",
+      "changed_files": [
+        "workers/smartmed-hub/src/index.js",
+        "workers/smartmed-hub/test/worker.test.mjs"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-25 23:38 +08:00"
+    },
+    {
+      "id": 2,
+      "author": "yulaing530-hue",
+      "track": "android-app",
+      "task_id": "",
+      "summary": "[main@bac9c25] feat(hub,ci): enrich Discord alerts (v2.2.0), drop broken Pages job, and standardize on main",
+      "changed_files": [
+        ".dockerignore",
+        ".firebaserc",
+        ".github/workflows/deploy-hub.yml",
+        ".gitignore",
+        "AGENTS.md",
+        "App/.gitignore",
+        "App/.idea/.gitignore",
+        "App/.idea/.name",
+        "App/.idea/AndroidProjectSystem.xml",
+        "App/.idea/compiler.xml",
+        "App/.idea/deploymentTargetSelector.xml",
+        "App/.idea/deviceManager.xml",
+        "App/.idea/gradle.xml",
+        "App/.idea/misc.xml",
+        "App/.idea/runConfigurations.xml",
+        "App/.idea/vcs.xml",
+        "App/DESIGN.md",
+        "App/app/.gitignore",
+        "App/app/build.gradle",
+        "App/app/src/androidTest/java/com/example/smartmed/ExampleInstrumentedTest.java",
+        "App/app/src/main/AndroidManifest.xml",
+        "App/app/src/main/java/com/example/smartmed/AddPatientActivity.java",
+        "App/app/src/main/java/com/example/smartmed/BaseActivity.java",
+        "App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryAdapter.java",
+        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
+        "App/app/src/main/java/com/example/smartmed/MedCardAdapter.java",
+        "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",
+        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java"
+      ],
+      "test_result": "",
+      "next_steps": "請注意與 T-005(Frank)、T-012(Frank)、T-013(Android 組員) 修改重疊檔案，編輯前先協調。",
+      "blockers": "",
+      "created_at": "2026-12-25 23:33 +08:00"
+    },
     {
       "id": 1,
       "author": "yulaing530-hue",
@@ -1758,6 +1928,102 @@
     }
   ],
   "activity_logs": [
+    {
+      "id": 40,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette（19 檔）",
+      "created_at": "2026-12-27 21:18 +08:00"
+    },
+    {
+      "id": 39,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-27 21:18 +08:00"
+    },
+    {
+      "id": 38,
+      "actor": "王品翔",
+      "action": "human_confirm",
+      "target_id": "T-001",
+      "detail": "人工確認完成（2026-12-26 21:48）",
+      "created_at": "2026-12-26 21:48 +08:00"
+    },
+    {
+      "id": 37,
+      "actor": "王品翔",
+      "action": "update_task",
+      "target_id": "T-001",
+      "detail": "狀態 → 待人工確認｜備註：[退回修改 - 王品翔] 範例資料混進正式資料庫。80 筆範例中，有的藥證字號對到別的藥（如 037563 範例是普拿疼，正式是 SAFELON 乳膏），匯入時沒清掉舊成分，乳膏會多出 PARACETAMOL。另有 20 筆範例仍留在庫中，正式資料可能沒有。匯入正式資料前應先清除範例藥品與成分。｜已完成 8 執行緒並行下載，kb_integrity_ok=True。\n---------------------------------\n12/26 王品翔重建驗證：藥證 66,594 筆（有效 22,411 筆）、外觀 6,486 筆、DDInter 63,111 筆，",
+      "created_at": "2026-12-26 21:48 +08:00"
+    },
+    {
+      "id": 36,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar（18 檔）",
+      "created_at": "2026-12-26 01:19 +08:00"
+    },
+    {
+      "id": 35,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-26 01:19 +08:00"
+    },
+    {
+      "id": 34,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar（24 檔）",
+      "created_at": "2026-12-26 00:47 +08:00"
+    },
+    {
+      "id": 33,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-26 00:47 +08:00"
+    },
+    {
+      "id": 32,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@a1fb8c6] fix(hub): filter git-event conflict alerts to other owners' in_progress tasks (v2.2.1)（2 檔）",
+      "created_at": "2026-12-25 23:39 +08:00"
+    },
+    {
+      "id": 31,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-25 23:38 +08:00"
+    },
+    {
+      "id": 30,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@bac9c25] feat(hub,ci): enrich Discord alerts (v2.2.0), drop broken Pages job, and standardize on main（30 檔） · ⚠️ 與 T-005/T-012/T-013 撞檔",
+      "created_at": "2026-12-25 23:33 +08:00"
+    },
+    {
+      "id": 29,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-25 23:33 +08:00"
+    },
     {
       "id": 28,
       "actor": "Frank",
@@ -1901,54 +2167,6 @@
       "target_id": "T-006",
       "detail": "狀態 → 待人工確認",
       "created_at": "2026-12-25 21:32 +08:00"
-    },
-    {
-      "id": 10,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-007",
-      "detail": "狀態 → 進行中｜負責 → 王品翔",
-      "created_at": "2026-12-25 21:31 +08:00"
-    },
-    {
-      "id": 9,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-006",
-      "detail": "狀態 → 進行中｜負責 → 王品翔",
-      "created_at": "2026-12-25 21:31 +08:00"
-    },
-    {
-      "id": 8,
-      "actor": "王品翔",
-      "action": "request_changes",
-      "target_id": "T-002",
-      "detail": "退回修改：乾淨 clone 上 39 項測試有 1 項失敗（備援辨識顏色誤判）。修正在 PR #3，合併後重跑全過再送驗收。任務說明的「26 支端點、23 項測試」也請更新為目前的 28 支、40 項。",
-      "created_at": "2026-12-25 21:30 +08:00"
-    },
-    {
-      "id": 7,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-25 12:34 +08:00"
-    },
-    {
-      "id": 6,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true）",
-      "created_at": "2026-12-25 01:34 +08:00"
-    },
-    {
-      "id": 1,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 14 筆任務，頁面更新=true）",
-      "created_at": "2026-12-25 01:24 +08:00"
     }
   ],
   "file_conflicts": [
@@ -2210,13 +2428,13 @@
     "test_count": 45,
     "android_activity_count": 7,
     "yolo_map50": 93.2,
-    "tasks_done": 3,
+    "tasks_done": 4,
     "tasks_pending_review": 8,
-    "tasks_in_progress": 2,
+    "tasks_in_progress": 1,
     "tasks_blocked": 0,
     "tasks_total": 14,
-    "tasks_pct": 21,
-    "handoffs_count": 1,
+    "tasks_pct": 29,
+    "handoffs_count": 7,
     "conflicts_count": 3
   }
 }

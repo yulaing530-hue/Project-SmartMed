@@ -1,16 +1,17 @@
 # 智藥管家 SmartMed 2.0 — 【後端 API 與資料庫】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/backend-data.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-25 23:32 +08:00 ｜ Git：main @ 9ecf1f9
+生成時間：2026-12-27 21:18 +08:00 ｜ Git：main @ 7a407af
 負責範圍：FastAPI 26 支端點、雙 SQLite 資料庫、TFDA + DDInter 2.0 知識庫、SSE
 
-## 1. 本軌道未完成任務（1 項｜已確認完成 3 項）
-- [T-001] (P0 / 進行中 / 負責：Frank) 建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫
-  - 檔案：data/drugs.db, tools/bootstrap_kb.py, server/clinical/kb.py
-  - 驗收：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料
-  - 備註：[退回修改 - 王品翔] 範例資料混進正式資料庫。80 筆範例中，有的藥證字號對到別的藥（如 037563 範例是普拿疼，正式是 SAFELON 乳膏），匯入時沒清掉舊成分，乳膏會多出 PARACETAMOL。另有 20 筆範例仍留在庫中，正式資料可能沒有。匯入正式資料前應先清除範例藥品與成分。｜已完成 8 執行緒並行下載，kb_integrity_ok=True。
+## 1. 本軌道未完成任務（0 項｜已確認完成 4 項）
+- 目前本軌道無未完成任務。
 
 ## 2. 相關 AI 交接紀錄
+- [2026-12-27 21:18 +08:00] yulaing530-hue：[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette
+- [2026-12-26 01:19 +08:00] yulaing530-hue：[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar
+- [2026-12-26 00:47 +08:00] yulaing530-hue：[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar
+- [2026-12-25 23:38 +08:00] yulaing530-hue：[main@a1fb8c6] fix(hub): filter git-event conflict alerts to other owners' in_progress tasks (v2.2.1)
 - [2026-12-25 23:21 +08:00] yulaing530-hue：[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)
   - 下一步：請注意與 T-005(Frank) 修改重疊檔案，編輯前先協調。
 

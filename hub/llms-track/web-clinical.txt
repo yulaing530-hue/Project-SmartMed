@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【家屬 Web 與臨床規則】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/web-clinical.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-25 23:32 +08:00 ｜ Git：main @ 9ecf1f9
+生成時間：2026-12-27 21:18 +08:00 ｜ Git：main @ 7a407af
 負責範圍：4 層臨床安全規則校對、正式家屬 Web 儀表板改版
 
 ## 1. 本軌道未完成任務（3 項｜已確認完成 0 項）
@@ -13,12 +13,18 @@
   - 檔案：server/web/index.html, server/web/app.js, server/web/styles.css, DESIGN.md
   - 驗收：桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語
   - 備註：已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構、藥箱封存、診所慣用外觀記憶、手動輸入藥單草稿、自訂過敏、直撥聯絡、倒數 6 位數配對碼、問藥師話術複製、跨院時間軸、燈箱與正式上線穩定度強化；Edge CDP 13/13 E2E 與 1440×900 / 390×844 雙斷點驗證通過。待人工驗收。
-- [T-014] (P2 / 待開始 / 負責：全組) 建立 150 張評測集與 3 分鐘雙螢幕 Demo 彩排
+- [T-014] (P2 / 待開始 / 負責：全組) 5 層消融評測腳本與正式 HTTPS 部署連線文件
   - 檔案：tools/eval_pill_verify.py, docs/smartmed_v2_team_proposal.md
-  - 驗收：50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s
-  - 備註：切勿將個人真實病患個資照片放進 Git。
+  - 驗收：eval_pill_verify.py 支援 5 層消融 (A)→(E) 與 Conformal --calibrate 匯出表格，並更新 README.md、docs/api.md（28 支端點）與正式 HTTPS 部署連線指南
+  - 備註：已鎖定 Stage 4C 範圍：聚焦正式版連線穩定與 5 層消融數據，不額外開發 150 張標註工具與課堂雙螢幕彩排。
 
 ## 2. 相關 AI 交接紀錄
+- [2026-12-27 21:17 +08:00] Frank：更新 Hub 進度：T-001 已通過人工驗收（4/14 完成，29%）；Stage 4A 家屬 Web 改版與 G5-B 品牌標誌定稿，並對齊 T-014 範圍
+  - 下一步：1. 啟動 T-013 Android 長輩端 v2 API 全流程與藥丸核對頁；2. 完成 T-014 5 層消融評測與正式 HTTPS 部署連線文件；3. 待組員驗收 T-003～T-005、T-008～T-012
+- [2026-12-27 21:18 +08:00] yulaing530-hue：[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette
+- [2026-12-26 01:19 +08:00] yulaing530-hue：[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar
+- [2026-12-26 00:47 +08:00] yulaing530-hue：[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar
+- [2026-12-25 23:38 +08:00] yulaing530-hue：[main@a1fb8c6] fix(hub): filter git-event conflict alerts to other owners' in_progress tasks (v2.2.1)
 - [2026-12-25 23:21 +08:00] yulaing530-hue：[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)
   - 下一步：請注意與 T-005(Frank) 修改重疊檔案，編輯前先協調。
 

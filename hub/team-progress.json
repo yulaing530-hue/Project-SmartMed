@@ -2,7 +2,7 @@
   "project": {
     "name": "智藥管家 SmartMed 2.0",
     "tagline": "高齡者跨院用藥安全與雙端即時照護平台",
-    "stage": "Pill-Graph 2.0 Stage 3 完成（待人工驗收）· 準備啟動 Stage 4",
+    "stage": "Pill-Graph 2.0 Stage 4 進行中（家屬 Web 改版＋品牌視覺定稿，待人工驗收）",
     "repo_url": "https://github.com/yulaing530-hue/Project-SmartMed",
     "pages_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
     "updated_by": "Frank / 自動同步"
@@ -66,8 +66,8 @@
       "id": "stage-4",
       "title": "Pill-Graph 2.0 Stage 4：正式雙端 UI 與評測文件",
       "status": "in_progress",
-      "progress": 45,
-      "summary": "已完成正式版家屬 Web 儀表板「藥房索引櫃」（T-012 待人工驗收）；待續 Android v2 全流程（T-013）與 5 層消融／正式部署連線指南（T-014）"
+      "progress": 50,
+      "summary": "已完成正式版家屬 Web 儀表板「藥房索引櫃」（T-012 待人工驗收）與品牌標誌 G5-B 定稿（Android / Web / Hub Discord 頭像）；待續 Android v2 全流程（T-013）與 5 層消融／正式 HTTPS 部署連線文件（T-014）"
     }
   ],
   "tasks": [
@@ -76,18 +76,18 @@
       "title": "建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫",
       "track": "backend-data",
       "owner": "Frank",
-      "status": "in_progress",
-      "human_verified": false,
-      "verified_by": "",
-      "verified_at": "",
+      "status": "done",
+      "human_verified": true,
+      "verified_by": "王品翔",
+      "verified_at": "2026-12-26 21:48",
       "priority": "P0",
       "files": [
         "data/drugs.db",
         "tools/bootstrap_kb.py",
         "server/clinical/kb.py"
       ],
-      "acceptance": "66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料",
-      "notes": "[退回修改 - 王品翔] 範例資料混進正式資料庫。80 筆範例中，有的藥證字號對到別的藥（如 037563 範例是普拿疼，正式是 SAFELON 乳膏），匯入時沒清掉舊成分，乳膏會多出 PARACETAMOL。另有 20 筆範例仍留在庫中，正式資料可能沒有。匯入正式資料前應先清除範例藥品與成分。｜已完成 8 執行緒並行下載，kb_integrity_ok=True。"
+      "acceptance": "66,594 筆 TFDA 藥證、6,486 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料",
+      "notes": "[退回修改 - 王品翔] 範例資料混進正式資料庫。80 筆範例中，有的藥證字號對到別的藥（如 037563 範例是普拿疼，正式是 SAFELON 乳膏），匯入時沒清掉舊成分，乳膏會多出 PARACETAMOL。另有 20 筆範例仍留在庫中，正式資料可能沒有。匯入正式資料前應先清除範例藥品與成分。｜已完成 8 執行緒並行下載，kb_integrity_ok=True。\n---------------------------------\n12/26 王品翔重建驗證：藥證 66,594 筆（有效 22,411 筆）、外觀 6,486 筆、DDInter 63,111 筆，0 孤兒。範例資料混入問題已由 PR #4 修正。"
     },
     {
       "id": "T-002",
@@ -313,7 +313,7 @@
     },
     {
       "id": "T-014",
-      "title": "建立 150 張評測集與 3 分鐘雙螢幕 Demo 彩排",
+      "title": "5 層消融評測腳本與正式 HTTPS 部署連線文件",
       "track": "web-clinical",
       "owner": "全組",
       "status": "todo",
@@ -325,8 +325,8 @@
         "tools/eval_pill_verify.py",
         "docs/smartmed_v2_team_proposal.md"
       ],
-      "acceptance": "50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s",
-      "notes": "切勿將個人真實病患個資照片放進 Git。"
+      "acceptance": "eval_pill_verify.py 支援 5 層消融 (A)→(E) 與 Conformal --calibrate 匯出表格，並更新 README.md、docs/api.md（28 支端點）與正式 HTTPS 部署連線指南",
+      "notes": "已鎖定 Stage 4C 範圍：聚焦正式版連線穩定與 5 層消融數據，不額外開發 150 張標註工具與課堂雙螢幕彩排。"
     }
   ],
   "resources": [

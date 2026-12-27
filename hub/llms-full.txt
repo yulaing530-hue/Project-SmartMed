@@ -1,11 +1,11 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2026-12-25 23:32 +08:00
-Git：main @ 9ecf1f9 (security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1))
+生成時間：2026-12-27 21:18 +08:00
+Git：main @ 7a407af (style(brand): switch G5-B logo to C3 ink-outline high-contrast palette)
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-目前階段：Pill-Graph 2.0 Stage 3 完成（待人工驗收）· 準備啟動 Stage 4
+目前階段：Pill-Graph 2.0 Stage 4 進行中（家屬 Web 改版＋品牌視覺定稿，待人工驗收）
 
 ## 1. 核心數據快照
 - API 端點數：28
@@ -14,7 +14,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - DDI 規則：63,144（Tier 1 中文精選 33；Tier 2 DDInter 2.0 63,111）
 - YOLO11s ONNX mAP50：93.2%
 - 單元測試數：45
-- 已人工確認任務：3/14 (21%) · 8 項待人工確認
+- 已人工確認任務：4/14 (29%) · 8 項待人工確認
 
 ## 2. 團隊必守 AI 規則與禁區
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。
@@ -36,6 +36,20 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - **ADR-05｜server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。（原因：避免組員誤認現有原型為最終設計而綁死 UI 結構。）
 
 ## 4. 最近 AI 與組員交接紀錄
+- [2026-12-27 21:17 +08:00] Frank（軌道：web-clinical）：更新 Hub 進度：T-001 已通過人工驗收（4/14 完成，29%）；Stage 4A 家屬 Web 改版與 G5-B 品牌標誌定稿，並對齊 T-014 範圍
+  - 測試：Python 離線測試 45/45 OK｜Hub Worker 測試 10/10 PASS
+  - 下一步：1. 啟動 T-013 Android 長輩端 v2 API 全流程與藥丸核對頁；2. 完成 T-014 5 層消融評測與正式 HTTPS 部署連線文件；3. 待組員驗收 T-003～T-005、T-008～T-012
+- [2026-12-27 21:18 +08:00] yulaing530-hue（軌道：all）：[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette
+  - 修改檔案：App/app/src/main/res/drawable/ic_launcher_background.xml, App/app/src/main/res/drawable/ic_launcher_foreground.xml, App/app/src/main/res/mipmap-hdpi/ic_launcher.webp, App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp, DESIGN.md, assets/brand/smartmed-favicon.svg, assets/brand/smartmed-mark.svg, prototype/index.html, server/web/index.html, workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
+- [2026-12-26 01:19 +08:00] yulaing530-hue（軌道：all）：[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar
+  - 修改檔案：App/app/src/main/res/drawable/ic_launcher_background.xml, App/app/src/main/res/drawable/ic_launcher_foreground.xml, App/app/src/main/res/mipmap-hdpi/ic_launcher.webp, App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp, DESIGN.md, assets/brand/smartmed-favicon.svg, assets/brand/smartmed-mark.svg, prototype/index.html, server/web/index.html, workers/smartmed-hub/src/index.js
+- [2026-12-26 00:47 +08:00] yulaing530-hue（軌道：all）：[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar
+  - 修改檔案：App/app/src/main/res/drawable/ic_launcher_background.xml, App/app/src/main/res/drawable/ic_launcher_foreground.xml, App/app/src/main/res/drawable/ic_launcher_monochrome.xml, App/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml, App/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml, App/app/src/main/res/mipmap-hdpi/ic_launcher.webp, App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp, DESIGN.md, assets/brand/smartmed-favicon.svg, assets/brand/smartmed-mark-mono.svg, assets/brand/smartmed-mark.svg, prototype/index.html, server/web/index.html, server/web/styles.css, workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
+- [2026-12-25 23:38 +08:00] yulaing530-hue（軌道：all）：[main@a1fb8c6] fix(hub): filter git-event conflict alerts to other owners' in_progress tasks (v2.2.1)
+  - 修改檔案：workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
+- [2026-12-25 23:33 +08:00] yulaing530-hue（軌道：android-app）：[main@bac9c25] feat(hub,ci): enrich Discord alerts (v2.2.0), drop broken Pages job, and standardize on main
+  - 修改檔案：.dockerignore, .firebaserc, .github/workflows/deploy-hub.yml, .gitignore, AGENTS.md, App/.gitignore, App/.idea/.gitignore, App/.idea/.name, App/.idea/AndroidProjectSystem.xml, App/.idea/compiler.xml, App/.idea/deploymentTargetSelector.xml, App/.idea/deviceManager.xml, App/.idea/gradle.xml, App/.idea/misc.xml, App/.idea/runConfigurations.xml, App/.idea/vcs.xml, App/DESIGN.md, App/app/.gitignore, App/app/build.gradle, App/app/src/androidTest/java/com/example/smartmed/ExampleInstrumentedTest.java, App/app/src/main/AndroidManifest.xml, App/app/src/main/java/com/example/smartmed/AddPatientActivity.java, App/app/src/main/java/com/example/smartmed/BaseActivity.java, App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/HistoryAdapter.java, App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/MedCardAdapter.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java
+  - 下一步：請注意與 T-005(Frank)、T-012(Frank)、T-013(Android 組員) 修改重疊檔案，編輯前先協調。
 - [2026-12-25 23:21 +08:00] yulaing530-hue（軌道：all）：[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)
   - 修改檔案：AGENTS.md, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
   - 下一步：請注意與 T-005(Frank) 修改重疊檔案，編輯前先協調。
@@ -73,20 +87,20 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
   - 相關檔案：server/web/index.html, server/web/app.js, server/web/styles.css, DESIGN.md
   - 驗收：桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語
 
-### 進行中（2）
-- [T-001] (P0 / 後端 API 與資料庫 / 負責：Frank) 建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫
-  - 相關檔案：data/drugs.db, tools/bootstrap_kb.py, server/clinical/kb.py
-  - 驗收：66,610 筆 TFDA 藥證、6,558 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料
+### 進行中（1）
 - [T-013] (P1 / Android 長輩端 App / 負責：Android 組員) Android 長輩端接通 v2 API 與藥丸核對流程
   - 相關檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
   - 驗收：保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知
 
 ### 待開始（1）
-- [T-014] (P2 / 家屬 Web 與臨床規則 / 負責：全組) 建立 150 張評測集與 3 分鐘雙螢幕 Demo 彩排
+- [T-014] (P2 / 家屬 Web 與臨床規則 / 負責：全組) 5 層消融評測腳本與正式 HTTPS 部署連線文件
   - 相關檔案：tools/eval_pill_verify.py, docs/smartmed_v2_team_proposal.md
-  - 驗收：50 張校準 + 100 張盲測 5 層消融表，確認雙螢幕冷啟動 < 2s
+  - 驗收：eval_pill_verify.py 支援 5 層消融 (A)→(E) 與 Conformal --calibrate 匯出表格，並更新 README.md、docs/api.md（28 支端點）與正式 HTTPS 部署連線指南
 
-### 已人工確認完成（3）
+### 已人工確認完成（4）
+- [T-001] (P0 / 後端 API 與資料庫 / 負責：Frank) 建置 TFDA 藥證/外觀與 DDInter 2.0 雙層知識庫｜已由 王品翔 於 2026-12-26 21:48 確認
+  - 相關檔案：data/drugs.db, tools/bootstrap_kb.py, server/clinical/kb.py
+  - 驗收：66,594 筆 TFDA 藥證、6,486 筆外觀紀錄、63,111 條 DDInter 2.0 交集規則，0 孤兒資料
 - [T-002] (P0 / 後端 API 與資料庫 / 負責：Frank / 組員 B) 實作 FastAPI 26 支端點、SSE 推播與 23 項單元測試｜已由 王品翔 於 2026-12-25 22:49 確認
   - 相關檔案：server/main.py, server/events.py, server/db.py, tests/test_smartmed_api.py
   - 驗收：離線模式下 23/23 單元測試全通過，Tier 1 精選 DDI 優先於 Tier 2 不重複告警
