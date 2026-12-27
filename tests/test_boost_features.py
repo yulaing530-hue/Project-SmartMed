@@ -28,8 +28,17 @@ def _decode_qr_png(png_bytes: bytes) -> str:
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     assert img is not None
     det = cv2.QRCodeDetector()
-    decoded, _, _ = det.detectAndDecode(img)
-    return decoded
+    candidates = [
+        img,
+        cv2.copyMakeBorder(img, 32, 32, 32, 32, cv2.BORDER_CONSTANT, value=(255, 255, 255)),
+    ]
+    up2 = cv2.resize(img, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_NEAREST)
+    candidates.append(cv2.copyMakeBorder(up2, 48, 48, 48, 48, cv2.BORDER_CONSTANT, value=(255, 255, 255)))
+    for cand in candidates:
+        decoded, _, _ = det.detectAndDecode(cand)
+        if decoded:
+            return decoded
+    return ""
 
 
 class TestQrCodeEncoder(unittest.TestCase):
