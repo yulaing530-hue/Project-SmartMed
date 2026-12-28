@@ -15,6 +15,11 @@ from fastapi import FastAPI, File, Form, Header, Request, Response, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from server.clinical.display_names import (
+    clean_chinese_drug_name,
+    resolve_display_name,
+    summarize_purpose_zh,
+)
 from server.clinical.kb import (
     ensure_kb_ready,
     get_kb_metadata,
@@ -86,6 +91,7 @@ from server.schemas import (
     ClinicMemoryPinRequest,
     DemoSimulateRequest,
     LoadPersonaRequest,
+    MedNicknameRequest,
     OverdueCheckRequest,
     PrescriptionCreateRequest,
     PrescriptionPreviewRequest,
@@ -214,10 +220,18 @@ def _enrich_draft_meds(
         )
         for ing in info["ingredients"]:
             freq_by_base.setdefault(ing, set()).add(times)
+        cleaned_zh = clean_chinese_drug_name(info["name_zh"]) or clean_chinese_drug_name(m.get("name_zh") or "")
+        purpose_zh = summarize_purpose_zh(info["indication"], info["ingredients"]) or (m.get("purpose_zh") or "").strip()
+        nickname = (m.get("nickname") or "").strip()[:30]
+        display_name = resolve_display_name(name, cleaned_zh, nickname)
         enriched.append(
             {
                 **m,
                 "name": name,
+                "name_zh": cleaned_zh,
+                "purpose_zh": purpose_zh,
+                "nickname": nickname,
+                "display_name": display_name,
                 "dose_per_time": per,
                 "times_per_day": times,
                 "days": days,
@@ -225,7 +239,6 @@ def _enrich_draft_meds(
                 "ingredients": info["ingredients"],
                 "strength_mg": m.get("strength_mg") if m.get("strength_mg") is not None else info["strength_mg"],
                 "license_no": info["license_no"],
-                "name_zh": info["name_zh"],
                 "dosage_form": info["dosage_form"],
                 "indication": info["indication"],
                 "appearance": info["appearance"],
@@ -795,8 +808,9 @@ def v2_create_prescription(
                 """INSERT INTO prescription_meds
                    (prescription_id, name, nhi_code, license_no, dosage_form, strength_mg, visual_hint,
                     dose_per_time, unit, times_per_day, days, total, timing, is_prn, start_date, end_date,
-                    ingredients_json, match_json, appearance_json, appearance_candidates_json, reference_pill_json, risk_summary_json)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    ingredients_json, match_json, appearance_json, appearance_candidates_json, reference_pill_json, risk_summary_json,
+                    name_zh, purpose_zh, nickname)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     rx_id,
                     m["name"],
@@ -820,6 +834,9 @@ def v2_create_prescription(
                     json.dumps(m.get("appearance_candidates") or [], ensure_ascii=False),
                     None,
                     json.dumps({"overall_level": safety["overall_level"]}, ensure_ascii=False),
+                    m.get("name_zh", ""),
+                    m.get("purpose_zh", ""),
+                    m.get("nickname", ""),
                 ),
             )
             mid = int(c2.lastrowid)
@@ -996,6 +1013,65 @@ def v2_pin_clinic_drug(
             (did, body.clinic_nhi_id.strip(), body.drug_key.strip().upper(), body.license_no.strip(), taipei_now_iso()),
         )
     return {"saved": True, "clinic_nhi_id": body.clinic_nhi_id, "drug_key": body.drug_key.upper(), "license_no": body.license_no}
+
+
+def _update_med_nickname(device_id: str, med_id: int, raw_nickname: str) -> dict[str, Any]:
+    cleaned_nick = (raw_nickname or "").strip()[:30]
+    with get_app_db(APP_DB_PATH, write=True) as con:
+        row = con.execute(
+            """SELECT m.id, m.name, m.name_zh, r.device_id
+               FROM prescription_meds m JOIN prescriptions r ON r.id = m.prescription_id
+               WHERE m.id = ? AND r.deleted_at IS NULL""",
+            (med_id,),
+        ).fetchone()
+        if row is None or row["device_id"] != device_id:
+            raise ApiError(404, "MED_NOT_FOUND", "找不到指定的藥品紀錄。")
+        con.execute("UPDATE prescription_meds SET nickname = ? WHERE id = ?", (cleaned_nick, med_id))
+        name_zh = (row["name_zh"] or "").strip()
+        display_name = resolve_display_name(row["name"], name_zh, cleaned_nick)
+        today_schedule = build_today_schedule(con, device_id)
+        summary = (
+            f"已將藥品稱呼更新為「{cleaned_nick}」。"
+            if cleaned_nick
+            else f"已清除自訂稱呼，恢復顯示「{display_name}」。"
+        )
+        ev = append_audit_event(
+            con,
+            device_id,
+            "prescription_saved",
+            {"med_id": med_id, "nickname": cleaned_nick, "summary_zh": summary},
+        )
+    broker.publish_sync(device_id, ev)
+    return {
+        "med_id": med_id,
+        "nickname": cleaned_nick,
+        "name_zh": name_zh,
+        "display_name": display_name,
+        "today_schedule": today_schedule,
+        "message_zh": summary,
+    }
+
+
+@app.patch("/api/v2/prescriptions/meds/{med_id}/nickname")
+def v2_update_med_nickname(
+    med_id: int,
+    body: MedNicknameRequest,
+    x_device_id: str | None = Header(default=None),
+    x_device_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    did, _ = _require_elder_device(x_device_id, x_device_secret, allow_auto_create=False)
+    return _update_med_nickname(did, med_id, body.nickname)
+
+
+@app.patch("/api/v2/caregiver/meds/{med_id}/nickname")
+def v2_caregiver_update_med_nickname(
+    med_id: int,
+    body: MedNicknameRequest,
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    did = _require_caregiver(request, authorization)
+    return _update_med_nickname(did, med_id, body.nickname)
 
 
 # ---------- v2 One-Shot Reference Pill & Closed-Set Pill Verification ----------

@@ -541,5 +541,100 @@ class TestWebDashboardContracts(unittest.TestCase):
             self.assertNotIn(banned.lower(), visible_text.lower(), f"Banned term found in HTML: {banned}")
 
 
+class TestDisplayNamesAndNickname(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls._tmp_path = Path(cls._tmp.name)
+        cls._app_db = cls._tmp_path / "test_display.db"
+        import server.main as sm
+        from fastapi.testclient import TestClient
+
+        cls._orig_app_db = sm.APP_DB_PATH
+        sm.APP_DB_PATH = cls._app_db
+        init_app_db(cls._app_db)
+        cls.sm = sm
+        cls.client = TestClient(sm.app)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.sm.APP_DB_PATH = cls._orig_app_db
+        cls._tmp.cleanup()
+
+    def _register(self, device_id: str) -> dict[str, str]:
+        r = self.client.post("/api/v2/auth/device", headers={"X-Device-Id": device_id})
+        self.assertEqual(r.status_code, 200)
+        return {"X-Device-Id": device_id, "X-Device-Secret": r.json()["device_secret"]}
+
+    def test_clean_chinese_drug_name_and_purpose_helpers(self) -> None:
+        from server.clinical.display_names import (
+            clean_chinese_drug_name,
+            resolve_display_name,
+            summarize_purpose_zh,
+        )
+
+        self.assertEqual(clean_chinese_drug_name("伯基腸溶微粒膠囊１００毫克（乙醯水楊酸）"), "伯基腸溶微粒膠囊")
+        self.assertEqual(clean_chinese_drug_name('“健喬”愛默士黴素膠囊５００毫克（安莫西林）'), "愛默士黴素膠囊")
+        self.assertEqual(clean_chinese_drug_name('"永信" 非炎鉀糖衣錠２５毫克'), "非炎鉀糖衣錠")
+        self.assertEqual(clean_chinese_drug_name("永信 非炎腸溶錠 25 毫克"), "非炎腸溶錠")
+        self.assertEqual(clean_chinese_drug_name('"生達"邁咳錠15毫克'), "邁咳錠")
+        self.assertEqual(clean_chinese_drug_name("脈優錠５毫克"), "脈優錠")
+
+        self.assertEqual(summarize_purpose_zh("預防心肌梗塞，預防血栓性栓塞症", ["ASPIRIN"]), "預防血栓・護心")
+        self.assertEqual(summarize_purpose_zh("高血壓、心絞痛。", ["AMLODIPINE"]), "降血壓・護心")
+        self.assertEqual(summarize_purpose_zh("緩解發炎及因發炎反應引起之疼痛。", ["DICLOFENAC"]), "消炎止痛")
+        self.assertEqual(summarize_purpose_zh("", ["METFORMIN"]), "降血糖")
+        self.assertEqual(resolve_display_name("BOKEY 100MG", "伯基腸溶微粒膠囊", "心臟藥"), "心臟藥")
+        self.assertEqual(resolve_display_name("BOKEY 100MG", "伯基腸溶微粒膠囊", ""), "伯基腸溶微粒膠囊")
+
+    def test_demo_and_personas_have_accurate_chinese_names_and_nickname_routes(self) -> None:
+        # 1) Demo elder check: AMOXICILLIN 500 must NOT map to NAPROXEN anymore
+        r_demo = self.client.post("/api/v2/demo/seed")
+        self.assertEqual(r_demo.status_code, 200)
+        ov = r_demo.json()["overview"]
+        all_meds = [m for rx in ov["prescriptions"] for m in rx["meds"]]
+        self.assertEqual(len(all_meds), 5)
+        for m in all_meds:
+            self.assertTrue(m.get("name_zh"), f"Missing name_zh for {m['name']}")
+            self.assertTrue(m.get("purpose_zh"), f"Missing purpose_zh for {m['name']}")
+        amox = next(m for m in all_meds if "AMOXICILLIN" in m["name"].upper())
+        self.assertIn("AMOXICILLIN", amox["ingredients"])
+        self.assertNotIn("NAPROXEN", amox["ingredients"])
+        self.assertIn("愛默士", amox["name_zh"])
+        self.assertTrue(any(a.get("layer") == "L4_ALLERGY" for a in ov["safety_report"]["alerts"]))
+
+        # 2) Test persona + elder & caregiver nickname PATCH routes
+        hdrs = self._register("elder-nick-01")
+        r_lin = self.client.post("/api/v2/demo/load-persona", headers=hdrs, json={"persona": "lin_steady"})
+        self.assertEqual(r_lin.status_code, 200)
+        sch_meds = [m for s in r_lin.json()["today_schedule"]["slots"] for m in s["meds"]]
+        self.assertGreater(len(sch_meds), 0)
+        self.assertTrue(all(m.get("name_zh") and m.get("purpose_zh") for m in sch_meds))
+        target_med_id = sch_meds[0]["med_id"]
+        default_zh = sch_meds[0]["name_zh"]
+
+        # Elder sets nickname
+        r_nick = self.client.patch(
+            f"/api/v2/prescriptions/meds/{target_med_id}/nickname",
+            headers=hdrs,
+            json={"nickname": "早上血壓藥"},
+        )
+        self.assertEqual(r_nick.status_code, 200)
+        self.assertEqual(r_nick.json()["display_name"], "早上血壓藥")
+
+        # Verify today schedule reflects custom nickname
+        r_sch = self.client.get("/api/v2/schedule/today", headers=hdrs)
+        self.assertEqual(r_sch.status_code, 200)
+        found = [m for s in r_sch.json()["schedule"]["slots"] for m in s["meds"] if m["med_id"] == target_med_id]
+        self.assertTrue(all(m["display_name"] == "早上血壓藥" for m in found))
+
+        # Pair caregiver and clear nickname via cookie endpoint
+        code = self.client.post("/api/v2/pairing/code", headers=hdrs).json()["pairing_code"]
+        self.assertEqual(self.client.post("/api/v2/caregiver/pair", json={"pairing_code": code}).status_code, 200)
+        r_clr = self.client.patch(f"/api/v2/caregiver/meds/{target_med_id}/nickname", json={"nickname": ""})
+        self.assertEqual(r_clr.status_code, 200)
+        self.assertEqual(r_clr.json()["display_name"], default_zh)
+
+
 if __name__ == "__main__":
     unittest.main()

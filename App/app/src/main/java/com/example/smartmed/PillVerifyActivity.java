@@ -309,8 +309,12 @@ public class PillVerifyActivity extends BaseActivity {
         sb.append("共有 ").append(slot.totalCount).append(" 項藥品（目前狀態：")
                 .append(TimingMapper.slotStatusToZh(slot.status)).append("）");
         for (TodaySchedule.SlotMedItem med : slot.meds) {
-            sb.append("\n• ").append(!TextUtils.isEmpty(med.name) ? med.name : "未命名藥品")
-                    .append("：每次 ").append(com.example.smartmed.model.MedItem.formatNumber(med.dosePerTime))
+            String purpose = med.getPurposeTag();
+            sb.append("\n• ").append(med.getPrimaryDisplayName());
+            if (!purpose.isEmpty()) {
+                sb.append("（").append(purpose).append("）");
+            }
+            sb.append("：每次 ").append(com.example.smartmed.model.MedItem.formatNumber(med.dosePerTime))
                     .append(" ").append(med.getSafeUnit())
                     .append("（").append(TimingMapper.toDisplayTiming(med.timing, false)).append("）");
             String hint = buildAppearanceSummary(med);

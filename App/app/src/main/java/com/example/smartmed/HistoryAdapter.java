@@ -30,6 +30,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
         void onSpeak(String text);
         void onArchiveRecord(PrescriptionRecord record);
         void onReactivateRecord(PrescriptionRecord record);
+        void onEditNickname(PrescriptionRecord record);
     }
 
     private static final int MODE_RECORDS = 0;
@@ -129,19 +130,28 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
             speech.append(rec.meds.size()).append(" 種藥。");
             for (int i = 0; i < rec.meds.size(); i++) {
                 MedItem m = rec.meds.get(i);
+                String primaryName = m.getPrimaryDisplayName();
+                String purpose = m.getPurposeTag();
                 String unit = m.getSafeUnit();
                 String timingZh = m.getSafeTiming();
                 String timesZh = TimingMapper.formatTimesPerDayZh(m.timesPerDay, m.timing, m.isPrn);
                 if (i > 0) body.append("\n\n");
-                body.append("• ").append(!TextUtils.isEmpty(m.name) ? m.name : "未命名藥品")
+                body.append("• ").append(primaryName)
                         .append("\n  每次 ").append(MedItem.formatNumber(m.dosePerTime)).append(" ").append(unit)
                         .append("・").append(timesZh)
                         .append("（").append(timingZh).append("）")
-                        .append("・共 ").append(m.days).append(" 天")
-                        .append("\n  主成分：").append(DisplayTextSanitizer.sanitize(m.getIngredientsText()));
+                        .append("・共 ").append(m.days).append(" 天");
+                if (!purpose.isEmpty()) {
+                    body.append("\n  用途：").append(purpose);
+                } else if (m.hasDistinctOriginalName()) {
+                    body.append("\n  藥袋原名：").append(m.name.trim());
+                }
 
-                speech.append(!TextUtils.isEmpty(m.name) ? m.name : "藥品")
-                        .append("，").append(timingZh)
+                speech.append(primaryName);
+                if (!purpose.isEmpty()) {
+                    speech.append("，用途是").append(purpose);
+                }
+                speech.append("，").append(timingZh)
                         .append("，每次 ").append(MedItem.formatNumber(m.dosePerTime)).append(" ").append(unit)
                         .append("，").append(timesZh).append("。");
             }
@@ -149,6 +159,15 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
         holder.tvBody.setText(body.toString());
         String speechText = speech.toString();
         holder.btnSpeak.setOnClickListener(v -> actionListener.onSpeak(speechText));
+
+        boolean hasMeds = rec.meds != null && !rec.meds.isEmpty();
+        if (hasMeds) {
+            holder.btnNickname.setVisibility(View.VISIBLE);
+            holder.btnNickname.setEnabled(deletingRecordId != rec.id && reactivatingRecordId != rec.id);
+            holder.btnNickname.setOnClickListener(v -> actionListener.onEditNickname(rec));
+        } else {
+            holder.btnNickname.setVisibility(View.GONE);
+        }
 
         if (expired) {
             boolean reactivating = reactivatingRecordId == rec.id;
@@ -173,6 +192,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
                 : TimingMapper.slotKeyToLabelZh(slot.slotKey);
         String timeStr = !TextUtils.isEmpty(slot.timeHhmm) ? slot.timeHhmm.trim() : "";
         holder.tvTitle.setText(!timeStr.isEmpty() ? (timeStr + "・" + slotLabelZh) : slotLabelZh);
+        holder.btnNickname.setVisibility(View.GONE);
         holder.btnReactivate.setVisibility(View.GONE);
         holder.btnArchive.setVisibility(View.GONE);
 
@@ -200,18 +220,26 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
                 TodaySchedule.SlotMedItem m = slot.meds.get(i);
                 if (m == null) continue;
                 if (body.length() > 0) body.append("\n\n");
-                String medName = !TextUtils.isEmpty(m.name) ? m.name : "藥品";
+                String medName = m.getPrimaryDisplayName();
+                String purpose = m.getPurposeTag();
                 String medStatusZh = TimingMapper.slotStatusToZh(m.status);
                 String displayTiming = TimingMapper.toDisplayTiming(m.timing, false);
-                body.append("• ").append(medName)
-                        .append("\n  每次 ").append(MedItem.formatNumber(m.dosePerTime))
+                body.append("• ").append(medName);
+                if (!purpose.isEmpty()) {
+                    body.append("（").append(purpose).append("）");
+                }
+                body.append("\n  每次 ").append(MedItem.formatNumber(m.dosePerTime))
                         .append(" ").append(m.getSafeUnit())
                         .append("（").append(displayTiming).append("）・")
                         .append(medStatusZh);
                 if (m.verifiedByPillCheck) {
                     body.append("・已完成藥丸核對");
                 }
-                speech.append(medName).append("，每次 ").append(MedItem.formatNumber(m.dosePerTime))
+                speech.append(medName);
+                if (!purpose.isEmpty()) {
+                    speech.append("，").append(purpose);
+                }
+                speech.append("，每次 ").append(MedItem.formatNumber(m.dosePerTime))
                         .append(" ").append(m.getSafeUnit()).append("，").append(displayTiming).append("。");
             }
         }
@@ -230,6 +258,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
         holder.tvStatusBadge.setText(TimingMapper.slotStatusToZh(slot.status));
         holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_warn);
         holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.warn_orange));
+        holder.btnNickname.setVisibility(View.GONE);
         holder.btnReactivate.setVisibility(View.GONE);
         holder.btnArchive.setVisibility(View.GONE);
 
@@ -252,7 +281,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
 
     static class HistoryViewHolder extends RecyclerView.ViewHolder {
         final TextView tvTitle, tvStatusBadge, tvBody;
-        final Button btnSpeak, btnReactivate, btnArchive;
+        final Button btnSpeak, btnNickname, btnReactivate, btnArchive;
 
         HistoryViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -260,6 +289,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
             tvStatusBadge = itemView.findViewById(R.id.tv_history_status_badge);
             tvBody = itemView.findViewById(R.id.tv_history_body);
             btnSpeak = itemView.findViewById(R.id.btn_history_speak);
+            btnNickname = itemView.findViewById(R.id.btn_history_nickname);
             btnReactivate = itemView.findViewById(R.id.btn_history_reactivate);
             btnArchive = itemView.findViewById(R.id.btn_history_archive);
         }

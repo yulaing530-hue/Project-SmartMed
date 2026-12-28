@@ -86,6 +86,10 @@ public class TodaySchedule {
                         medCopy.prescriptionId = m.prescriptionId;
                         medCopy.hospitalName = m.hospitalName;
                         medCopy.name = m.name;
+                        medCopy.nameZh = m.nameZh;
+                        medCopy.purposeZh = m.purposeZh;
+                        medCopy.nickname = m.nickname;
+                        medCopy.displayName = m.displayName;
                         medCopy.dosePerTime = m.dosePerTime;
                         medCopy.unit = m.unit;
                         medCopy.timing = m.timing;
@@ -156,6 +160,18 @@ public class TodaySchedule {
         @SerializedName("name")
         public String name;
 
+        @SerializedName("name_zh")
+        public String nameZh;
+
+        @SerializedName("purpose_zh")
+        public String purposeZh;
+
+        @SerializedName("nickname")
+        public String nickname;
+
+        @SerializedName("display_name")
+        public String displayName;
+
         @SerializedName("dose_per_time")
         public double dosePerTime;
 
@@ -188,6 +204,20 @@ public class TodaySchedule {
                 return "份";
             }
             return unit.trim();
+        }
+
+        public String getPrimaryDisplayName() {
+            String[] candidates = {nickname, displayName, nameZh, name};
+            for (String c : candidates) {
+                if (c != null && !c.trim().isEmpty()) {
+                    return c.trim();
+                }
+            }
+            return "未命名藥品";
+        }
+
+        public String getPurposeTag() {
+            return (purposeZh != null && !purposeZh.trim().isEmpty()) ? purposeZh.trim() : "";
         }
     }
 }

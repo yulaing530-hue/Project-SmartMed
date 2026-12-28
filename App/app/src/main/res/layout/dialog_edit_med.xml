@@ -29,6 +29,28 @@
             android:textColor="@color/text_primary"
             android:padding="14dp"
             android:background="@drawable/bg_input_outlined"
+            android:layout_marginBottom="12dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="長輩自訂稱呼（選填）"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:layout_marginBottom="6dp" />
+
+        <EditText
+            android:id="@+id/et_med_nickname"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="text"
+            android:maxLength="30"
+            android:hint="例如：高血壓藥、飯後胃藥"
+            android:textSize="19sp"
+            android:textColor="@color/text_primary"
+            android:padding="14dp"
+            android:background="@drawable/bg_input_outlined"
             android:layout_marginBottom="14dp" />
 
         <LinearLayout

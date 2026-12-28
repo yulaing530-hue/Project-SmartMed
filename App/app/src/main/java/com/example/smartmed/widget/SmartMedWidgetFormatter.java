@@ -115,8 +115,11 @@ public final class SmartMedWidgetFormatter {
         List<String> names = new ArrayList<>();
         if (nextSlot.meds != null) {
             for (TodaySchedule.SlotMedItem med : nextSlot.meds) {
-                if (med != null && med.name != null && !med.name.trim().isEmpty()) {
-                    names.add(med.name.trim());
+                if (med != null) {
+                    String label = med.getPrimaryDisplayName();
+                    if (!label.isEmpty() && !"未命名藥品".equals(label)) {
+                        names.add(label);
+                    }
                 }
                 if (names.size() >= 3) {
                     break;

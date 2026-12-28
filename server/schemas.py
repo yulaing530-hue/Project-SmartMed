@@ -18,6 +18,9 @@ class ProfileUpdateRequest(BaseModel):
 
 class DraftMedInput(BaseModel):
     name: str
+    name_zh: str = ""
+    purpose_zh: str = ""
+    nickname: str = Field(default="", max_length=30)
     nhi_code: str | None = None
     license_no: str | None = None
     visual_hint: str = ""
@@ -81,6 +84,10 @@ class ClinicMemoryPinRequest(BaseModel):
     clinic_nhi_id: str
     drug_key: str
     license_no: str
+
+
+class MedNicknameRequest(BaseModel):
+    nickname: str = Field(default="", max_length=30)
 
 
 class WebhookUpdateRequest(BaseModel):

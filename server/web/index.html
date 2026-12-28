@@ -737,6 +737,20 @@
     </div>
   </dialog>
 
+  <!-- Custom Elder Drug Nickname Dialog -->
+  <dialog id="nickname-dialog" class="modal modal-neutral">
+    <h3>設定長輩慣用稱呼</h3>
+    <p id="nickname-dialog-sub" class="muted small-txt">留空並儲存即可恢復顯示預設中文藥名。</p>
+    <label class="field" style="margin-top:12px;">
+      <span>自訂稱呼（例如：高血壓藥、消炎藥）</span>
+      <input type="text" id="nickname-dialog-input" maxlength="30" placeholder="輸入長輩容易記住的稱呼" />
+    </label>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-secondary" id="btn-nickname-cancel">取消</button>
+      <button type="button" class="btn btn-primary" id="btn-nickname-save">儲存稱呼</button>
+    </div>
+  </dialog>
+
   <!-- Lightbox Dialog for Enlarged Pill / Annotated Photo -->
   <dialog id="image-dialog" class="modal modal-image">
     <div class="modal-image-head">

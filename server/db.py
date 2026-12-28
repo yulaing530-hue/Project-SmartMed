@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
+from server.clinical.display_names import resolve_display_name
 from server.config import (
     APP_DB_PATH,
     CAREGIVER_SESSION_TTL_HOURS,
@@ -98,7 +99,10 @@ CREATE TABLE IF NOT EXISTS prescription_meds (
     appearance_json TEXT DEFAULT '{}',
     appearance_candidates_json TEXT DEFAULT '[]',
     reference_pill_json TEXT,
-    risk_summary_json TEXT DEFAULT '{}'
+    risk_summary_json TEXT DEFAULT '{}',
+    name_zh TEXT DEFAULT '',
+    purpose_zh TEXT DEFAULT '',
+    nickname TEXT DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_pm_rx ON prescription_meds(prescription_id);
 CREATE INDEX IF NOT EXISTS idx_pm_dates ON prescription_meds(start_date, end_date);
@@ -197,6 +201,12 @@ def _ensure_app_columns(con: sqlite3.Connection) -> None:
     pm_cols = {row[1] for row in con.execute("PRAGMA table_info(prescription_meds)").fetchall()}
     if "appearance_candidates_json" not in pm_cols:
         con.execute("ALTER TABLE prescription_meds ADD COLUMN appearance_candidates_json TEXT DEFAULT '[]'")
+    if "name_zh" not in pm_cols:
+        con.execute("ALTER TABLE prescription_meds ADD COLUMN name_zh TEXT DEFAULT ''")
+    if "purpose_zh" not in pm_cols:
+        con.execute("ALTER TABLE prescription_meds ADD COLUMN purpose_zh TEXT DEFAULT ''")
+    if "nickname" not in pm_cols:
+        con.execute("ALTER TABLE prescription_meds ADD COLUMN nickname TEXT DEFAULT ''")
     cm_cols = {row[1] for row in con.execute("PRAGMA table_info(clinic_drug_memory)").fetchall()}
     if "personal_embedding_json" not in cm_cols:
         con.execute("ALTER TABLE clinic_drug_memory ADD COLUMN personal_embedding_json TEXT")
@@ -601,6 +611,11 @@ def load_active_prescriptions(con: sqlite3.Connection, device_id: str, include_a
 
 
 def row_to_med_dict(m: sqlite3.Row, rx: sqlite3.Row | None = None) -> dict[str, Any]:
+    keys = m.keys()
+    name_zh = (m["name_zh"] if "name_zh" in keys else "") or ""
+    purpose_zh = (m["purpose_zh"] if "purpose_zh" in keys else "") or ""
+    nickname = (m["nickname"] if "nickname" in keys else "") or ""
+    display_name = resolve_display_name(m["name"], name_zh, nickname)
     return {
         "id": int(m["id"]),
         "prescription_id": int(m["prescription_id"]),
@@ -608,6 +623,10 @@ def row_to_med_dict(m: sqlite3.Row, rx: sqlite3.Row | None = None) -> dict[str, 
         "clinic_nhi_id": rx["clinic_nhi_id"] if rx else None,
         "visit_date": (rx["visit_date"] if rx else m["start_date"]),
         "name": m["name"],
+        "name_zh": name_zh,
+        "purpose_zh": purpose_zh,
+        "nickname": nickname,
+        "display_name": display_name,
         "nhi_code": m["nhi_code"],
         "license_no": m["license_no"],
         "dosage_form": m["dosage_form"] or "",
@@ -625,7 +644,7 @@ def row_to_med_dict(m: sqlite3.Row, rx: sqlite3.Row | None = None) -> dict[str, 
         "ingredients": json.loads(m["ingredients_json"] or "[]"),
         "match": json.loads(m["match_json"] or "{}"),
         "appearance": json.loads(m["appearance_json"] or "{}"),
-        "appearance_candidates": json.loads(m["appearance_candidates_json"] or "[]") if "appearance_candidates_json" in m.keys() else [],
+        "appearance_candidates": json.loads(m["appearance_candidates_json"] or "[]") if "appearance_candidates_json" in keys else [],
         "reference_pill": json.loads(m["reference_pill_json"]) if m["reference_pill_json"] else None,
         "risk_summary": json.loads(m["risk_summary_json"] or "{}"),
     }
@@ -693,6 +712,10 @@ def build_today_schedule(con: sqlite3.Connection, device_id: str, target_date: s
                     "prescription_id": m["prescription_id"],
                     "hospital_name": m["hospital_name"],
                     "name": m["name"],
+                    "name_zh": m.get("name_zh", ""),
+                    "purpose_zh": m.get("purpose_zh", ""),
+                    "nickname": m.get("nickname", ""),
+                    "display_name": m.get("display_name") or resolve_display_name(m["name"], m.get("name_zh"), m.get("nickname")),
                     "dose_per_time": m["dose_per_time"],
                     "unit": m["unit"] or "份",
                     "timing": m["timing"],

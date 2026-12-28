@@ -859,6 +859,14 @@ def _extract_candidate_image_urls(m: dict[str, Any], app: dict[str, Any]) -> lis
     return urls[:6]
 
 
+def _med_label(m: dict[str, Any]) -> str:
+    for k in ("nickname", "display_name", "name_zh", "name"):
+        val = str(m.get(k) or "").strip()
+        if val:
+            return val
+    return ""
+
+
 def _build_cand(m: dict[str, Any], in_current_slot: bool) -> dict[str, Any]:
     dose = float(m.get("dose_per_time") or 1.0)
     if dose <= 0:
@@ -876,7 +884,8 @@ def _build_cand(m: dict[str, Any], in_current_slot: bool) -> dict[str, Any]:
     cand_urls = _extract_candidate_image_urls(m, app)
     return {
         "med_id": m.get("id"),
-        "name": m.get("name", ""),
+        "name": _med_label(m),
+        "raw_name": m.get("name", ""),
         "dose_text": f"{dose:g} {m.get('unit') or '份'}",
         "expected_pieces": whole + half,
         "whole": whole,

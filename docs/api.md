@@ -1,4 +1,4 @@
-# SmartMed 2.0 API 參考手冊（完整 37 支端點）
+# SmartMed 2.0 API 參考手冊（完整 39 支端點）
 
 對應程式：[server/main.py](../server/main.py)。伺服器預設時區為 `Asia/Taipei`，版本 `2.0.0`。  
 啟動後可直接瀏覽互動式 OpenAPI 文件：`/docs`。
@@ -40,7 +40,7 @@
 
 ---
 
-## 2. 端點總覽（共 37 支）
+## 2. 端點總覽（共 39 支）
 
 ### A. 頁面與舊版相容端點（4 支）
 
@@ -67,7 +67,7 @@
 | `POST` | `/api/v2/profile/webhook/test` | 長輩端測試家屬主動通知連線（須傳 JSON Body，如 `{}` 或 `{"webhook_url": "https://..."}`；未傳 `webhook_url` 則使用已存設定或環境變數 `SMARTMED_CAREGIVER_WEBHOOK_URL`）；未設定或網址不合法回傳 `400`（`WEBHOOK_NOT_CONFIGURED` / `INVALID_WEBHOOK_URL`），發送前另作 DNS 重綁檢查並停用重新導向，外部發送失敗回傳 `502`（`WEBHOOK_DELIVERY_FAILED`） |
 | `POST` | `/api/v2/pairing/code` | 產生 6 位數家屬配對碼（有效期 15 分鐘，最多嘗試 5 次），同時回傳可直接掃碼配對的 `pair_url`（`<base>/dashboard/?pair=<6位碼>`）與純 Python 編碼之 `qr_png_base64`（`data:image/png;base64,...`） |
 
-### D. 處方掃描、四層安全檢查與封存（8 支）
+### D. 處方掃描、四層安全檢查與封存（9 支）
 
 | 方法 | 路徑 | 說明 |
 | --- | --- | --- |
@@ -79,6 +79,7 @@
 | `POST` | `/api/v2/prescriptions/{prescription_id}/reactivate` | 將已儲存的過期處方改從今日起算（同步更新所有藥品 `start_date` / `end_date`），重新產生 `today_schedule` 與 `safety_report` 並推播 SSE（供舊藥袋實機測試與重新啟用處方使用） |
 | `POST` | `/api/v2/clinic-memory` | 儲存診所別名／自訂藥品記憶，提升回診辨識穩定度 |
 | `POST` | `/api/v2/prescriptions/meds/{med_id}/reference-pill` | 上傳或更新單顆藥品的個人參考外觀圖 |
+| `PATCH` | `/api/v2/prescriptions/meds/{med_id}/nickname` | 長輩端設定或清除單顆藥品的自訂稱呼（`nickname`，最長 30 字，傳空字串可恢復預設中文短藥名），即時重算 `today_schedule` 與推播 SSE |
 
 ### E. 藥丸核對、ArUco 校正墊與多包融合（3 支）
 
@@ -110,7 +111,7 @@
 | `POST` | `/api/v2/adherence/check-overdue` | 檢查指定日期與時間是否仍有逾期未打卡（`PENDING`）之應服時段（已明確標記 `SKIPPED` 者不視為漏服）。支援已註冊長輩裝置標頭（`X-Device-Id` / `X-Device-Secret`）或家屬 `Authorization: Bearer <token>`（因 `HttpOnly` Cookie 限 `Path=/api/v2/caregiver`，瀏覽器 Cookie 情境請改呼 `/api/v2/caregiver/check-overdue`）；須傳 JSON Body（至少 `{}`），欄位：`grace_minutes`（預設 `30`，範圍 `0–720`）、選填 `target_date`（`YYYY-MM-DD`）與 `now_hhmm`（`HH:MM`），格式錯誤回傳 `400 INVALID_DATETIME`。同日同時段透過 `alert_dispatches` 去重，首次逾期時寫入 `dose_overdue` 事件、推播 SSE 並觸發家屬 Webhook，回傳 `overdue_slots`、`newly_notified_count`、`newly_notified` |
 | `POST` | `/api/v2/adherence/sync` | 批次補傳 Android 離線服藥佇列（每筆含 `prescription_med_id`、`scheduled_date`、`slot_key`、`status`、`verified_by_pill_check`、`recorded_at`），冪等去重 |
 
-### G. 家屬即時戰情室、主動通知與 SSE 推播（7 支）
+### G. 家屬即時戰情室、主動通知與 SSE 推播（8 支）
 
 | 方法 | 路徑 | 說明 |
 | --- | --- | --- |
@@ -121,6 +122,7 @@
 | `PUT` | `/api/v2/caregiver/webhook` | 家屬端（Cookie 或 Bearer 認證）設定或清除配對長輩的主動通知 Webhook 網址（`caregiver_webhook_url` 預設 `""`，傳入 `""` 或省略即清除；支援 Discord / Slack / 通用 HTTPS JSON，存檔時驗證網址與 SSRF 規則，發送前另作 DNS 重綁檢查並停用重新導向；不合法回傳 `400 INVALID_WEBHOOK_URL`），回傳更新後 `profile`（僅顯示遮罩 `webhook_masked`） |
 | `POST` | `/api/v2/caregiver/webhook/test` | 家屬端（Cookie 或 Bearer 認證）發送主動通知連線測試（須傳 JSON Body，如 `{}` 或 `{"webhook_url": "https://..."}`；未傳 `webhook_url` 則測試已存設定或全域備援；回傳 `{"ok": true, "message_zh": "..."}`，錯誤碼同 `/api/v2/profile/webhook/test`） |
 | `POST` | `/api/v2/caregiver/check-overdue` | 家屬端專屬漏服檢查端點（僅接受家屬 Cookie 或 Bearer 認證，配合 `HttpOnly` Cookie 的 `Path=/api/v2/caregiver` 範圍；須傳 JSON Body 如 `{}` 或 `{"grace_minutes": 30}`，去重行為與回傳結構同 `POST /api/v2/adherence/check-overdue`） |
+| `PATCH` | `/api/v2/caregiver/meds/{med_id}/nickname` | 家屬端（Cookie 或 Bearer 認證）設定或清除配對長輩單顆藥品的自訂稱呼（結構與錯誤碼同 `PATCH /api/v2/prescriptions/meds/{med_id}/nickname`） |
 
 ### H. 展示、測試帳號與錯誤回報端點（5 支）
 

@@ -51,6 +51,7 @@
   let startTodayIfPast = true;
   let rxScanSeq = 0;
   let pendingArchiveRx = null;
+  let pendingNicknameMed = null;
   let pairCodeCountdownTimer = null;
   let rateLimitTimer = null;
   let currentUploadPreviewUrl = null;
@@ -437,6 +438,71 @@
     if (counts.whole > 0) parts.push(`${counts.whole} 整顆`);
     if (counts.half > 0) parts.push(`${counts.half} 半顆`);
     return parts.length ? `${counts.total} 顆（${parts.join(" + ")}）` : "0 顆";
+  }
+
+  function formatMedPrimaryName(m) {
+    if (!m) return "未命名藥品";
+    const candidates = [m.nickname, m.display_name, m.name_zh, m.name];
+    for (const c of candidates) {
+      const txt = String(c || "").trim();
+      if (txt) return txt;
+    }
+    return "未命名藥品";
+  }
+
+  function formatMedOriginalName(m) {
+    if (!m || !m.name) return "";
+    const orig = String(m.name).trim();
+    return orig && orig !== formatMedPrimaryName(m) ? orig : "";
+  }
+
+  function formatMedPurpose(m) {
+    return (m && m.purpose_zh ? String(m.purpose_zh).trim() : "");
+  }
+
+  function openNicknameDialog(med) {
+    const dlg = document.getElementById("nickname-dialog");
+    const sub = document.getElementById("nickname-dialog-sub");
+    const inp = document.getElementById("nickname-dialog-input");
+    if (!dlg || !inp || !med) return;
+    pendingNicknameMed = med;
+    const baseLabel = (med.name_zh || med.name || "").trim();
+    if (sub) {
+      sub.textContent = baseLabel
+        ? `原藥名：${baseLabel}（留空並儲存即可恢復預設中文藥名）`
+        : "留空並儲存即可恢復預設中文藥名。";
+    }
+    inp.value = med.nickname || "";
+    dlg.showModal();
+    setTimeout(() => inp.focus(), 30);
+  }
+
+  async function saveNicknameDialog() {
+    const dlg = document.getElementById("nickname-dialog");
+    const inp = document.getElementById("nickname-dialog-input");
+    const btn = document.getElementById("btn-nickname-save");
+    if (!pendingNicknameMed || !inp) return;
+    const medId = pendingNicknameMed.id;
+    const nickname = inp.value.trim();
+    await withBusy(btn, "儲存中...", async () => {
+      try {
+        const res = await fetch(`/api/v2/prescriptions/meds/${medId}/nickname`, {
+          method: "PATCH",
+          headers: elderHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ nickname }),
+        });
+        const data = await parseApiJson(res);
+        if (dlg) dlg.close();
+        pendingNicknameMed = null;
+        showToast(data.message_zh || "已更新藥品稱呼。");
+        await refreshLabMedBox();
+        if (isCaregiverActive && monitoredDeviceId === deviceId) {
+          tryLoadWarRoomOverview(true);
+        }
+      } catch (err) {
+        showToast(`更新稱呼失敗：${err.message}`, "danger");
+      }
+    });
   }
 
   function formatAppearance(m) {
@@ -884,7 +950,7 @@
         el("div", { className: "pack-card" }, [
           el("div", { className: "pack-card-label", text: "三餐包" }),
           el("div", { className: "pack-card-count tabular", text: formatPieceCount(calcPackCounts(meals)) }),
-          el("div", { className: "pack-card-meds", text: meals.map((m) => m.name).join("、") }),
+          el("div", { className: "pack-card-meds", text: meals.map(formatMedPrimaryName).join("、") }),
         ])
       );
     }
@@ -893,7 +959,7 @@
         el("div", { className: "pack-card" }, [
           el("div", { className: "pack-card-label", text: "單次包（早或睡前）" }),
           el("div", { className: "pack-card-count tabular", text: formatPieceCount(calcPackCounts(bedtime)) }),
-          el("div", { className: "pack-card-meds", text: bedtime.map((m) => m.name).join("、") }),
+          el("div", { className: "pack-card-meds", text: bedtime.map(formatMedPrimaryName).join("、") }),
         ])
       );
     }
@@ -902,7 +968,7 @@
         el("div", { className: "pack-card" }, [
           el("div", { className: "pack-card-label", text: "必要時備用" }),
           el("div", { className: "pack-card-count tabular", text: formatPieceCount(calcPackCounts(prn)) }),
-          el("div", { className: "pack-card-meds", text: prn.map((m) => m.name).join("、") }),
+          el("div", { className: "pack-card-meds", text: prn.map(formatMedPrimaryName).join("、") }),
         ])
       );
     }
@@ -958,10 +1024,17 @@
     }
     meds.forEach((m, idx) => {
       const row = el("div", { className: `med-row ${m.needs_review ? "needs-review" : ""}` });
-      const ingText = (m.ingredients && m.ingredients.length) ? `主成分：${m.ingredients.join("、")}` : "儲存或重查安全時自動比對成分";
+      const purposeTxt = formatMedPurpose(m);
+      const origTxt = formatMedOriginalName(m);
+      const metaParts = [];
+      if (purposeTxt) metaParts.push(`用途：${purposeTxt}`);
+      if (origTxt) metaParts.push(`藥袋原名：${origTxt}`);
+      const subText = metaParts.length
+        ? metaParts.join(" · ")
+        : ((m.ingredients && m.ingredients.length) ? "已比對藥品資訊" : "儲存或重查安全時自動比對中文名稱與用途");
       const appText = formatAppearance(m);
 
-      const titleSpan = el("span", { className: "med-name", text: `${idx + 1}. ${m.name || "未命名藥品"}` });
+      const titleSpan = el("span", { className: "med-name", text: `${idx + 1}. ${formatMedPrimaryName(m)}` });
       const removeBtn = el("button", {
         type: "button",
         className: "btn btn-ghost btn-sm",
@@ -978,7 +1051,7 @@
         el("div", { className: "med-row-top" }, [
           el("div", {}, [
             titleSpan,
-            el("div", { className: "med-ing", text: ingText }),
+            el("div", { className: "med-ing", text: subText }),
           ]),
           removeBtn,
         ])
@@ -994,7 +1067,14 @@
       const nameIn = el("input", { type: "text", value: m.name || "", placeholder: "例如：VOREN 25 MG" });
       nameIn.addEventListener("input", () => {
         m.name = nameIn.value.trim();
-        titleSpan.textContent = `${idx + 1}. ${m.name || "未命名藥品"}`;
+        titleSpan.textContent = `${idx + 1}. ${formatMedPrimaryName(m)}`;
+        renderPackSummary(currentScanDraft.meds);
+      });
+
+      const nickIn = el("input", { type: "text", maxlength: "30", value: m.nickname || "", placeholder: "例如：高血壓藥、飯後胃藥" });
+      nickIn.addEventListener("input", () => {
+        m.nickname = nickIn.value.trim();
+        titleSpan.textContent = `${idx + 1}. ${formatMedPrimaryName(m)}`;
         renderPackSummary(currentScanDraft.meds);
       });
 
@@ -1058,7 +1138,8 @@
 
       row.appendChild(
         el("div", { className: "med-edit-grid" }, [
-          el("label", { className: "field med-field-name" }, [el("span", { text: "藥品名稱" }), nameIn]),
+          el("label", { className: "field med-field-name" }, [el("span", { text: "藥袋原名" }), nameIn]),
+          el("label", { className: "field med-field-name" }, [el("span", { text: "長輩稱呼（選填）" }), nickIn]),
           el("label", { className: "field" }, [el("span", { text: "每次用量（錠/粒）" }), doseIn]),
           el("label", { className: "field" }, [el("span", { text: "每日次數" }), freqIn]),
           el("label", { className: "field" }, [el("span", { text: "天數" }), daysIn]),
@@ -1228,13 +1309,16 @@
     for (const m of meds) {
       const appText = formatAppearance(m);
       const timingTxt = TIMING_LABEL_ZH[m.timing] || "";
-      const detailParts = [`${m.dose_per_time} ${m.unit || "份"}`];
+      const purposeTxt = formatMedPurpose(m);
+      const detailParts = [];
+      if (purposeTxt) detailParts.push(purposeTxt);
+      detailParts.push(`${m.dose_per_time} ${m.unit || "份"}`);
       if (timingTxt) detailParts.push(timingTxt);
       if (appText) detailParts.push(appText);
       if (m.status === "TAKEN") detailParts.push("已服藥");
       listEl.appendChild(
         el("div", { className: "expected-item" }, [
-          el("span", { className: "expected-name", text: m.name }),
+          el("span", { className: "expected-name", text: formatMedPrimaryName(m) }),
           el("span", { className: "expected-meta", text: detailParts.join(" · ") }),
         ])
       );
@@ -1668,34 +1752,37 @@
         for (const m of rx.meds || []) {
           const item = el("div", { className: "medbox-item" });
           const ref = m.reference_pill;
+          const primaryName = formatMedPrimaryName(m);
+          const origName = formatMedOriginalName(m);
+          const purposeTxt = formatMedPurpose(m);
           const thumb = ref && ref.thumbnail_base64
             ? el("img", {
                 className: "pill-thumb",
                 src: ref.thumbnail_base64,
-                alt: m.name,
-                onClick: () => openImageLightbox(ref.thumbnail_base64, `${m.name} 已建檔外觀`),
+                alt: primaryName,
+                onClick: () => openImageLightbox(ref.thumbnail_base64, `${primaryName} 已建檔外觀`),
               })
             : el("div", { className: "pill-thumb-empty", text: "未建檔" });
 
           const timingZh = TIMING_LABEL_ZH[m.timing] || "";
-          const descParts = [
+          const descParts = [];
+          if (purposeTxt) descParts.push(purposeTxt);
+          descParts.push(
             `每次 ${m.dose_per_time}${m.unit || "份"}`,
             m.is_prn ? "必要時" : `一日 ${m.times_per_day} 次`,
-            timingZh,
-            `${m.days} 天`,
-          ].filter(Boolean);
+          );
+          if (timingZh) descParts.push(timingZh);
+          descParts.push(`${m.days} 天`);
           const appText = formatAppearance(m);
           if (appText) descParts.push(appText);
-
-          const ingText = (m.ingredients && m.ingredients.length) ? `主成分：${m.ingredients.join("、")}` : "";
 
           item.appendChild(
             el("div", { className: "medbox-info" }, [
               thumb,
               el("div", {}, [
-                el("div", { className: "med-name", text: m.name }),
+                el("div", { className: "med-name", text: primaryName }),
                 el("div", { className: "med-meta-note tabular", text: descParts.join(" · ") }),
-                ingText ? el("div", { className: "med-meta-note", text: ingText }) : null,
+                origName ? el("div", { className: "med-meta-note", text: `藥袋原名：${origName}` }) : null,
               ]),
             ])
           );
@@ -1704,12 +1791,18 @@
             const fileInput = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", className: "sr-only" });
             fileInput.addEventListener("change", () => {
               if (fileInput.files && fileInput.files[0]) {
-                enrollReferencePill(m.id, m.name, fileInput.files[0]);
+                enrollReferencePill(m.id, primaryName, fileInput.files[0]);
               }
               fileInput.value = "";
             });
             item.appendChild(
               el("div", { className: "medbox-item-actions" }, [
+                el("button", {
+                  type: "button",
+                  className: "btn btn-ghost btn-sm",
+                  text: "改稱呼",
+                  onClick: () => openNicknameDialog(m),
+                }),
                 el("label", { className: "btn btn-secondary btn-sm" }, [
                   ref ? "重拍外觀" : "拍 1 顆建檔",
                   fileInput,
@@ -2112,7 +2205,11 @@
       );
       const medsBox = el("div", { className: "rx-summary-meds" });
       for (const m of rx.meds || []) {
+        const primaryName = formatMedPrimaryName(m);
+        const origName = formatMedOriginalName(m);
+        const purposeTxt = formatMedPurpose(m);
         const doseTxt = [
+          purposeTxt,
           `${m.dose_per_time} ${m.unit || "份"}`,
           m.is_prn ? "必要時" : `一日 ${m.times_per_day} 次`,
           TIMING_LABEL_ZH[m.timing] || "",
@@ -2120,7 +2217,10 @@
         ].filter(Boolean).join(" · ");
         medsBox.appendChild(
           el("div", { className: "rx-summary-med-line" }, [
-            el("span", { className: "med-name", text: m.name }),
+            el("div", {}, [
+              el("span", { className: "med-name", text: primaryName }),
+              origName ? el("div", { className: "muted small-txt", text: origName }) : null,
+            ]),
             el("span", { className: "muted small-txt tabular", text: doseTxt }),
           ])
         );
@@ -2230,7 +2330,10 @@
       if (Number.isNaN(s) || Number.isNaN(e)) continue;
       const leftPct = Math.max(0, ((s - minMs) / spanMs) * 100);
       const widthPct = Math.max(10, ((e - s + 86400000) / spanMs) * 100);
-      const barCls = riskyNames.has(m.name) ? "tl-bar risk" : (hospSet.indexOf(m.hospital_name) % 2 === 1 ? "tl-bar alt" : "tl-bar");
+      const primaryName = formatMedPrimaryName(m);
+      const barCls = (riskyNames.has(m.name) || riskyNames.has(primaryName))
+        ? "tl-bar risk"
+        : (hospSet.indexOf(m.hospital_name) % 2 === 1 ? "tl-bar alt" : "tl-bar");
 
       const clampedWidth = Math.min(100 - leftPct, widthPct);
       const rangeStr = `${(m.start_date || "").slice(5)}–${(m.end_date || "").slice(5)}`;
@@ -2240,7 +2343,7 @@
         el("div", {
           className: barCls,
           style: `left:${leftPct.toFixed(1)}%;width:${clampedWidth.toFixed(1)}%`,
-          title: `${m.name}：${rangeStr}（共 ${m.days || 1} 天）`,
+          title: `${primaryName}：${rangeStr}（共 ${m.days || 1} 天）`,
           text: barText,
         }),
       ];
@@ -2251,7 +2354,7 @@
       table.appendChild(
         el("div", { className: "tl-row" }, [
           el("div", { className: "tl-label" }, [
-            el("strong", { text: m.name }),
+            el("strong", { text: primaryName }),
             el("span", { className: "muted tabular", text: `${m.hospital_name} · ${rangeStr}` }),
           ]),
           el("div", { className: "tl-track" }, trackKids),
@@ -2326,6 +2429,8 @@
             ? svgIcon("M4.5 10.5l3.5 3.5 7.5-8", "slot-med-icon is-taken")
             : svgIcon("M10 4.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z", "slot-med-icon");
           const subParts = [];
+          const purposeTxt = formatMedPurpose(m);
+          if (purposeTxt) subParts.push(purposeTxt);
           if (TIMING_LABEL_ZH[m.timing]) subParts.push(TIMING_LABEL_ZH[m.timing]);
           if (m.verified_by_pill_check) subParts.push("已拍照核對");
           medBox.appendChild(
@@ -2333,7 +2438,7 @@
               el("div", { className: "slot-med-left" }, [
                 icon,
                 el("div", {}, [
-                  el("span", { className: "slot-med-name", text: m.name }),
+                  el("span", { className: "slot-med-name", text: formatMedPrimaryName(m) }),
                   subParts.length ? el("span", { className: "slot-med-sub", text: subParts.join(" · ") }) : null,
                 ]),
               ]),
@@ -2383,7 +2488,7 @@
           items.appendChild(
             el("span", {
               className: "meta-tag tabular",
-              text: `${pm.name}・每次 ${pm.dose_per_time} ${pm.unit || "份"}`,
+              text: `${formatMedPrimaryName(pm)}・每次 ${pm.dose_per_time} ${pm.unit || "份"}`,
             })
           );
         }
@@ -2602,9 +2707,14 @@
         const doseZh = `每次 ${m.dose_per_time} ${m.unit || "份"}`;
         const dateRange = `${m.start_date || visitDate} ~ ${m.end_date || ""}`.trim();
         const ingredientsTxt = (m.ingredients || []).join(", ") || "待確認";
+        const zhShort = (m.name_zh || "").trim();
+        const rawEn = (m.name || "").trim();
+        const printName = zhShort && rawEn && zhShort !== rawEn
+          ? `${zhShort}\n${rawEn}`
+          : (zhShort || rawEn || "未命名藥品");
         tbody.appendChild(
           el("tr", {}, [
-            el("td", { text: m.name || "" }),
+            el("td", { text: printName }),
             el("td", { text: ingredientsTxt }),
             el("td", { text: `${doseZh}\n${freqZh}` }),
             el("td", { className: "tabular", text: `${m.days || 1} 天\n${dateRange}` }),
@@ -3101,6 +3211,25 @@
       if (e.target === archiveDlg) archiveDlg.close();
     });
     document.getElementById("btn-archive-confirm").addEventListener("click", confirmArchivePrescription);
+    const nickDlg = document.getElementById("nickname-dialog");
+    const nickInp = document.getElementById("nickname-dialog-input");
+    document.getElementById("btn-nickname-cancel").addEventListener("click", () => {
+      pendingNicknameMed = null;
+      nickDlg.close();
+    });
+    nickDlg.addEventListener("close", () => {
+      pendingNicknameMed = null;
+    });
+    nickDlg.addEventListener("click", (e) => {
+      if (e.target === nickDlg) nickDlg.close();
+    });
+    document.getElementById("btn-nickname-save").addEventListener("click", saveNicknameDialog);
+    nickInp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveNicknameDialog();
+      }
+    });
     document.getElementById("btn-image-close").addEventListener("click", () => imageDlg.close());
     imageDlg.addEventListener("click", (e) => {
       if (e.target === imageDlg) imageDlg.close();

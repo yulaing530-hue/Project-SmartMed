@@ -267,7 +267,7 @@ public class MainActivity extends BaseActivity {
                     req.category = "crash";
                     req.screenName = "MainActivity";
                     req.description = "應用程式發生未預期閃退（一鍵自動回報）";
-                    req.appVersion = "2.0.2";
+                    req.appVersion = "2.0.3";
                     req.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
                     req.androidSdk = Build.VERSION.RELEASE;
                     req.serverUrl = appPrefs.getServerUrl();
@@ -507,8 +507,12 @@ public class MainActivity extends BaseActivity {
                 sb.append("本餐應服｜").append(targetSlot.timeHhmm).append(" ").append(slotLabel);
                 for (TodaySchedule.SlotMedItem med : targetSlot.meds) {
                     String statusZh = TimingMapper.slotStatusToZh(med.status);
-                    sb.append("\n• ").append(!TextUtils.isEmpty(med.name) ? med.name : "藥品")
-                            .append("（").append(MedItem.formatNumber(med.dosePerTime))
+                    String purpose = med.getPurposeTag();
+                    sb.append("\n• ").append(med.getPrimaryDisplayName()).append("（");
+                    if (!purpose.isEmpty()) {
+                        sb.append(purpose).append("・");
+                    }
+                    sb.append(MedItem.formatNumber(med.dosePerTime))
                             .append(" ").append(med.getSafeUnit()).append("・").append(statusZh).append("）");
                 }
                 tvNextMedSummary.setText(sb.toString());

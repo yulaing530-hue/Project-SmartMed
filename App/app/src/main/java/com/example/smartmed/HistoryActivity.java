@@ -1,8 +1,11 @@
 package com.example.smartmed;
 
 import android.os.Bundle;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -83,6 +86,11 @@ public class HistoryActivity extends BaseActivity {
             @Override
             public void onReactivateRecord(PrescriptionRecord record) {
                 reactivateRecord(record);
+            }
+
+            @Override
+            public void onEditNickname(PrescriptionRecord record) {
+                openNicknamePicker(record);
             }
         });
         rvHistory.setLayoutManager(new LinearLayoutManager(this));
@@ -216,6 +224,103 @@ public class HistoryActivity extends BaseActivity {
         }
         String todayStr = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
         return todayStr.equals(cached.date) ? cached : TodaySchedule.resetForDate(cached, todayStr);
+    }
+
+    private void openNicknamePicker(PrescriptionRecord record) {
+        if (record == null || record.meds == null || record.meds.isEmpty()) {
+            return;
+        }
+        if (record.meds.size() == 1) {
+            showEditNicknameDialog(record.meds.get(0));
+            return;
+        }
+        String[] labels = new String[record.meds.size()];
+        for (int i = 0; i < record.meds.size(); i++) {
+            com.example.smartmed.model.MedItem m = record.meds.get(i);
+            String purpose = m.getPurposeTag();
+            labels[i] = purpose.isEmpty()
+                    ? m.getPrimaryDisplayName()
+                    : (m.getPrimaryDisplayName() + "（" + purpose + "）");
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("選擇要改稱呼的藥品")
+                .setItems(labels, (d, which) -> showEditNicknameDialog(record.meds.get(which)))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void showEditNicknameDialog(com.example.smartmed.model.MedItem med) {
+        if (med == null || med.id == null || med.id <= 0) {
+            Toast.makeText(this, "此藥品尚未儲存完成，暫無法修改稱呼。", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String serverUrl = appPrefs.getServerUrl();
+        if (!AppPrefs.isValidHttpUrl(serverUrl)) {
+            Toast.makeText(this, "尚未設定雲端服務位址，無法修改稱呼。", Toast.LENGTH_LONG).show();
+            return;
+        }
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (18 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, pad / 2);
+
+        TextView hint = new TextView(this);
+        String defaultName = (med.nameZh != null && !med.nameZh.trim().isEmpty())
+                ? med.nameZh.trim()
+                : (med.name != null ? med.name.trim() : "");
+        hint.setText("原藥名：" + defaultName + "\n留空並儲存即可恢復預設中文藥名。");
+        hint.setTextSize(16f);
+        hint.setTextColor(getColor(R.color.text_secondary));
+        container.addView(hint);
+
+        EditText etNick = new EditText(this);
+        etNick.setHint("例如：高血壓藥、飯後胃藥");
+        etNick.setText(med.nickname != null ? med.nickname : "");
+        etNick.setTextSize(19f);
+        etNick.setInputType(InputType.TYPE_CLASS_TEXT);
+        etNick.setFilters(new InputFilter[]{new InputFilter.LengthFilter(30)});
+        container.addView(etNick);
+
+        new AlertDialog.Builder(this)
+                .setTitle("設定長輩慣用稱呼")
+                .setView(container)
+                .setPositiveButton("儲存稱呼", (d, w) -> {
+                    String newNick = etNick.getText().toString().trim();
+                    apiClient.updateMedNickname(serverUrl, med.id, newNick, new SmartMedApiClient.UpdateNicknameCallback() {
+                        @Override
+                        public void onSuccess(SmartMedApiClient.UpdateNicknameResponse response) {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            if (response.todaySchedule != null) {
+                                cachedTodaySchedule = response.todaySchedule;
+                                appPrefs.saveCachedSchedule(serverUrl, response.todaySchedule);
+                                ReminderModule.scheduleSlotReminders(HistoryActivity.this, response.todaySchedule);
+                            }
+                            SmartMedWidgetProvider.updateAllWidgets(HistoryActivity.this);
+                            Toast.makeText(
+                                    HistoryActivity.this,
+                                    response.messageZh != null ? response.messageZh : "已更新藥品稱呼。",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+                            refreshAllData();
+                        }
+
+                        @Override
+                        public void onError(String error) {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            Toast.makeText(
+                                    HistoryActivity.this,
+                                    DisplayTextSanitizer.sanitize(error),
+                                    Toast.LENGTH_LONG
+                            ).show();
+                        }
+                    });
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private void reactivateRecord(PrescriptionRecord record) {

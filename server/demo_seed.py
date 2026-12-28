@@ -5,6 +5,7 @@ import sqlite3
 from datetime import timedelta
 from typing import Any
 
+from server.clinical.display_names import clean_chinese_drug_name, summarize_purpose_zh
 from server.clinical.kb import lookup_drug
 from server.clinical.safety_engine import evaluate_safety
 from server.config import DEMO_DEVICE_ID, LEGACY_NOTICE_ZH, taipei_now_iso, taipei_today
@@ -66,12 +67,15 @@ def seed_demo_elder(app_con: sqlite3.Connection, kb_con: sqlite3.Connection) -> 
                 total=ms["dose_per_time"] * ms["times_per_day"] * days,
                 days=days,
             )
+            cleaned_zh = clean_chinese_drug_name(info.get("name_zh", ""))
+            purpose_zh = summarize_purpose_zh(info.get("indication", ""), info.get("ingredients"))
             app_con.execute(
                 """INSERT INTO prescription_meds
                    (prescription_id, name, nhi_code, license_no, dosage_form, strength_mg, visual_hint,
                     dose_per_time, unit, times_per_day, days, total, timing, is_prn, start_date, end_date,
-                    ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json,
+                    name_zh, purpose_zh, nickname)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     rx_id,
                     ms["name"],
@@ -94,6 +98,9 @@ def seed_demo_elder(app_con: sqlite3.Connection, kb_con: sqlite3.Connection) -> 
                     json.dumps(info["appearance"], ensure_ascii=False),
                     None,
                     "{}",
+                    cleaned_zh,
+                    purpose_zh,
+                    "",
                 ),
             )
         return rx_id
@@ -105,7 +112,7 @@ def seed_demo_elder(app_con: sqlite3.Connection, kb_con: sqlite3.Connection) -> 
         "心臟內科／骨科",
         -5,
         [
-            {"name": "BOKEY 100MG", "nhi_code": "AC40021100", "dose_per_time": 1.0, "unit": "顆", "times_per_day": 1, "days": 14, "timing": "PC"},
+            {"name": "BOKEY 100MG", "nhi_code": None, "dose_per_time": 1.0, "unit": "顆", "times_per_day": 1, "days": 14, "timing": "PC"},
             {"name": "CATAFLAM 25MG", "nhi_code": "AC41118100", "dose_per_time": 1.0, "unit": "錠", "times_per_day": 3, "days": 10, "timing": "PC"},
         ],
     )
@@ -117,9 +124,9 @@ def seed_demo_elder(app_con: sqlite3.Connection, kb_con: sqlite3.Connection) -> 
         "耳鼻喉科",
         0,
         [
-            {"name": "AMOXICILLIN 500", "nhi_code": "AC30891100", "dose_per_time": 1.0, "unit": "顆", "times_per_day": 3, "days": 3, "timing": "PC"},
+            {"name": "AMOXICILLIN 500", "nhi_code": None, "dose_per_time": 1.0, "unit": "顆", "times_per_day": 3, "days": 3, "timing": "PC"},
             {"name": "VOREN 25 MG", "nhi_code": "AC24568100", "dose_per_time": 1.0, "unit": "錠", "times_per_day": 3, "days": 3, "timing": "PC"},
-            {"name": "Primalan(mequitazine)", "nhi_code": "BC19881100", "dose_per_time": 0.5, "unit": "錠", "times_per_day": 3, "days": 3, "timing": "PC"},
+            {"name": "Primalan(mequitazine)", "nhi_code": None, "dose_per_time": 0.5, "unit": "錠", "times_per_day": 3, "days": 3, "timing": "PC"},
         ],
     )
 
@@ -201,12 +208,15 @@ def seed_persona_for_device(
                 total=ms["dose_per_time"] * ms["times_per_day"] * days,
                 days=days,
             )
+            cleaned_zh = clean_chinese_drug_name(info.get("name_zh", ""))
+            purpose_zh = summarize_purpose_zh(info.get("indication", ""), info.get("ingredients"))
             app_con.execute(
                 """INSERT INTO prescription_meds
                    (prescription_id, name, nhi_code, license_no, dosage_form, strength_mg, visual_hint,
                     dose_per_time, unit, times_per_day, days, total, timing, is_prn, start_date, end_date,
-                    ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json,
+                    name_zh, purpose_zh, nickname)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     rx_id,
                     ms["name"],
@@ -229,6 +239,9 @@ def seed_persona_for_device(
                     json.dumps(info["appearance"], ensure_ascii=False),
                     None,
                     "{}",
+                    cleaned_zh,
+                    purpose_zh,
+                    "",
                 ),
             )
         return rx_id
@@ -257,7 +270,7 @@ def seed_persona_for_device(
             "心臟內科／骨科",
             -5,
             [
-                {"name": "BOKEY 100MG", "nhi_code": "AC40021100", "dose_per_time": 1.0, "unit": "顆", "times_per_day": 1, "days": 14, "timing": "PC"},
+                {"name": "BOKEY 100MG", "nhi_code": None, "dose_per_time": 1.0, "unit": "顆", "times_per_day": 1, "days": 14, "timing": "PC"},
                 {"name": "CATAFLAM 25MG", "nhi_code": "AC41118100", "dose_per_time": 1.0, "unit": "錠", "times_per_day": 3, "days": 10, "timing": "PC"},
             ],
         )
@@ -267,9 +280,9 @@ def seed_persona_for_device(
             "耳鼻喉科",
             0,
             [
-                {"name": "AMOXICILLIN 500", "nhi_code": "AC30891100", "dose_per_time": 1.0, "unit": "顆", "times_per_day": 3, "days": 3, "timing": "PC"},
+                {"name": "AMOXICILLIN 500", "nhi_code": None, "dose_per_time": 1.0, "unit": "顆", "times_per_day": 3, "days": 3, "timing": "PC"},
                 {"name": "VOREN 25 MG", "nhi_code": "AC24568100", "dose_per_time": 1.0, "unit": "錠", "times_per_day": 3, "days": 3, "timing": "PC"},
-                {"name": "Primalan(mequitazine)", "nhi_code": "BC19881100", "dose_per_time": 0.5, "unit": "錠", "times_per_day": 3, "days": 3, "timing": "PC"},
+                {"name": "Primalan(mequitazine)", "nhi_code": None, "dose_per_time": 0.5, "unit": "錠", "times_per_day": 3, "days": 3, "timing": "PC"},
             ],
         )
         today_str = today.isoformat()

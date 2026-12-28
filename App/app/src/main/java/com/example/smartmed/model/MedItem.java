@@ -29,6 +29,18 @@ public class MedItem {
     @SerializedName("name")
     public String name;
 
+    @SerializedName("name_zh")
+    public String nameZh;
+
+    @SerializedName("purpose_zh")
+    public String purposeZh;
+
+    @SerializedName("nickname")
+    public String nickname;
+
+    @SerializedName("display_name")
+    public String displayName;
+
     @SerializedName("nhi_code")
     public String nhiCode;
 
@@ -129,6 +141,27 @@ public class MedItem {
             return "尚未比對到成分";
         }
         return String.join("、", ingredients);
+    }
+
+    public String getPrimaryDisplayName() {
+        String[] candidates = {nickname, displayName, nameZh, name};
+        for (String c : candidates) {
+            if (c != null && !c.trim().isEmpty()) {
+                return c.trim();
+            }
+        }
+        return "未命名藥品";
+    }
+
+    public String getPurposeTag() {
+        return (purposeZh != null && !purposeZh.trim().isEmpty()) ? purposeZh.trim() : "";
+    }
+
+    public boolean hasDistinctOriginalName() {
+        if (name == null || name.trim().isEmpty()) {
+            return false;
+        }
+        return !name.trim().equals(getPrimaryDisplayName());
     }
 
     public static String formatNumber(double value) {

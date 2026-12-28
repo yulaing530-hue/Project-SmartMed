@@ -128,6 +128,31 @@ public class SmartMedApiClient {
         public String messageZh;
     }
 
+    public interface UpdateNicknameCallback {
+        void onSuccess(UpdateNicknameResponse response);
+        void onError(String error);
+    }
+
+    public static class UpdateNicknameResponse {
+        @SerializedName("med_id")
+        public long medId;
+
+        @SerializedName("nickname")
+        public String nickname;
+
+        @SerializedName("name_zh")
+        public String nameZh;
+
+        @SerializedName("display_name")
+        public String displayName;
+
+        @SerializedName("today_schedule")
+        public TodaySchedule todaySchedule;
+
+        @SerializedName("message_zh")
+        public String messageZh;
+    }
+
     public interface HistoryCallback {
         void onSuccess(List<PrescriptionRecord> records);
         void onError(String error);
@@ -726,6 +751,34 @@ public class SmartMedApiClient {
                         throw new ApiClientException(extractErrorMessage(code, bodyStr));
                     }
                     ReactivateResponse parsed = gson.fromJson(bodyStr, ReactivateResponse.class);
+                    if (parsed == null) {
+                        throw new ApiClientException(MSG_PARSE_ERROR);
+                    }
+                    post(() -> {
+                        if (callback != null) callback.onSuccess(parsed);
+                    });
+                },
+                msg -> post(() -> {
+                    if (callback != null) callback.onError(msg);
+                })
+        );
+    }
+
+    public void updateMedNickname(String baseUrl, long medId, String nickname, UpdateNicknameCallback callback) {
+        String safeNick = nickname != null ? nickname.trim() : "";
+        JsonObject payload = new JsonObject();
+        payload.addProperty("nickname", safeNick);
+        String payloadJson = gson.toJson(payload);
+        executeAuthenticated(
+                baseUrl,
+                (urlSnapshot, deviceId, deviceSecret) -> withDeviceHeaders(new Request.Builder()
+                        .url(urlSnapshot + "/api/v2/prescriptions/meds/" + medId + "/nickname")
+                        .patch(RequestBody.create(payloadJson, MEDIA_TYPE_JSON)), deviceId, deviceSecret).build(),
+                (code, bodyStr) -> {
+                    if (code < 200 || code >= 300) {
+                        throw new ApiClientException(extractErrorMessage(code, bodyStr));
+                    }
+                    UpdateNicknameResponse parsed = gson.fromJson(bodyStr, UpdateNicknameResponse.class);
                     if (parsed == null) {
                         throw new ApiClientException(MSG_PARSE_ERROR);
                     }

@@ -78,7 +78,8 @@ public class DrugDetailActivity extends BaseActivity {
             }
         }
 
-        String safeName = !TextUtils.isEmpty(item.name) ? item.name : "未命名藥品";
+        String safeName = item.getPrimaryDisplayName();
+        String purpose = item.getPurposeTag();
         String unit = item.getSafeUnit();
         String displayTiming = TimingMapper.toDisplayTiming(item.timing, item.isPrn);
         boolean isPrn = item.isPrnEffective();
@@ -89,12 +90,20 @@ public class DrugDetailActivity extends BaseActivity {
             tvBadge.setBackgroundResource(R.drawable.bg_banner_warn);
             tvBadge.setTextColor(getColor(R.color.warn_orange));
         } else {
-            tvBadge.setText("已比對主成分");
+            tvBadge.setText("已比對藥品資訊");
             tvBadge.setBackgroundResource(R.drawable.bg_banner_teal);
             tvBadge.setTextColor(getColor(R.color.primary_teal));
         }
 
-        tvIngredients.setText("主成分：" + DisplayTextSanitizer.sanitize(item.getIngredientsText()));
+        StringBuilder metaBuilder = new StringBuilder();
+        if (!purpose.isEmpty()) {
+            metaBuilder.append("用途：").append(purpose).append("\n");
+        }
+        if (item.hasDistinctOriginalName()) {
+            metaBuilder.append("藥袋原名：").append(item.name.trim()).append("\n");
+        }
+        metaBuilder.append("主成分（供醫師藥師核對）：").append(DisplayTextSanitizer.sanitize(item.getIngredientsText()));
+        tvIngredients.setText(metaBuilder.toString());
 
         String appearanceText = buildAppearanceText(item);
         if (!appearanceText.isEmpty()) {
@@ -159,8 +168,9 @@ public class DrugDetailActivity extends BaseActivity {
         String warningText = warningBuilder.toString();
         tvWarningBody.setText(warningText);
 
-        speechSummary = safeName + "。" + dosageText + "。主成分為"
-                + DisplayTextSanitizer.sanitize(item.getIngredientsText())
+        speechSummary = safeName
+                + (!purpose.isEmpty() ? ("，用途是" + purpose) : "")
+                + "。" + dosageText
                 + "。重要提醒：" + warningText;
 
         btnBack.setOnClickListener(v -> finish());

@@ -427,6 +427,7 @@ public class ScanResultActivity extends BaseActivity {
 
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_edit_med, null);
         EditText etName = view.findViewById(R.id.et_med_name);
+        EditText etNickname = view.findViewById(R.id.et_med_nickname);
         EditText etDose = view.findViewById(R.id.et_dose_per_time);
         EditText etUnit = view.findViewById(R.id.et_unit);
         EditText etTimes = view.findViewById(R.id.et_times_per_day);
@@ -439,6 +440,7 @@ public class ScanResultActivity extends BaseActivity {
 
         if (!isNew) {
             etName.setText(editing.name);
+            etNickname.setText(editing.nickname != null ? editing.nickname : "");
             etDose.setText(MedItem.formatNumber(editing.dosePerTime));
             etUnit.setText(editing.unit != null ? editing.unit : "");
             etTimes.setText(String.valueOf(editing.timesPerDay));
@@ -522,7 +524,10 @@ public class ScanResultActivity extends BaseActivity {
                 }
 
                 String unit = etUnit.getText().toString().trim();
+                String nickname = etNickname.getText().toString().trim();
                 editing.name = name;
+                editing.nickname = nickname;
+                editing.displayName = !nickname.isEmpty() ? nickname : null;
                 editing.dosePerTime = dose;
                 editing.unit = unit.isEmpty() ? null : unit;
                 editing.timesPerDay = times;
@@ -848,12 +853,16 @@ public class ScanResultActivity extends BaseActivity {
     }
 
     private String buildSingleMedSpeech(MedItem item) {
-        String name = item.name != null ? item.name : "藥品";
+        String name = item.getPrimaryDisplayName();
+        String purpose = item.getPurposeTag();
         String unit = item.getSafeUnit();
         String timesPart = TimingMapper.formatTimesPerDayZh(item.timesPerDay, item.timing, item.isPrn);
         StringBuilder sb = new StringBuilder();
-        sb.append(name)
-                .append("，").append(item.getSafeTiming())
+        sb.append(name);
+        if (!purpose.isEmpty()) {
+            sb.append("，用途是").append(purpose);
+        }
+        sb.append("，").append(item.getSafeTiming())
                 .append("，每次 ").append(MedItem.formatNumber(item.dosePerTime)).append(" ").append(unit)
                 .append("，").append(timesPart)
                 .append("，共 ").append(item.days).append(" 天。");

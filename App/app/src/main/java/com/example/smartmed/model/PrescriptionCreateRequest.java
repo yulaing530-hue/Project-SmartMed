@@ -74,6 +74,15 @@ public class PrescriptionCreateRequest {
         @SerializedName("name")
         public String name;
 
+        @SerializedName("name_zh")
+        public String nameZh = "";
+
+        @SerializedName("purpose_zh")
+        public String purposeZh = "";
+
+        @SerializedName("nickname")
+        public String nickname = "";
+
         @SerializedName("nhi_code")
         public String nhiCode;
 
@@ -116,6 +125,9 @@ public class PrescriptionCreateRequest {
         public static DraftMedInput fromMedItem(MedItem item) {
             DraftMedInput d = new DraftMedInput();
             d.name = item.name != null ? item.name.trim() : "";
+            d.nameZh = item.nameZh != null ? item.nameZh.trim() : "";
+            d.purposeZh = item.purposeZh != null ? item.purposeZh.trim() : "";
+            d.nickname = item.nickname != null ? item.nickname.trim() : "";
             d.nhiCode = item.nhiCode;
             d.licenseNo = item.licenseNo;
             d.visualHint = item.visualHint != null ? item.visualHint : "";

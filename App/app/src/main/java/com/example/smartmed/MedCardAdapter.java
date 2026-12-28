@@ -49,7 +49,7 @@ public class MedCardAdapter extends RecyclerView.Adapter<MedCardAdapter.MedViewH
     @Override
     public void onBindViewHolder(@NonNull MedViewHolder holder, int position) {
         MedItem item = items.get(position);
-        holder.tvMedName.setText(item.name != null && !item.name.isEmpty() ? item.name : "未命名藥品");
+        holder.tvMedName.setText(item.getPrimaryDisplayName());
 
         String unit = item.getSafeUnit();
         String timesPart = TimingMapper.formatTimesPerDayZh(item.timesPerDay, item.timing, item.isPrn);
@@ -59,7 +59,14 @@ public class MedCardAdapter extends RecyclerView.Adapter<MedCardAdapter.MedViewH
                 + "（共 " + MedItem.formatNumber(item.total) + " " + unit + "）";
         holder.tvMedDosage.setText(dosageText);
 
-        holder.tvMedIngredients.setText("主成分：" + DisplayTextSanitizer.sanitize(item.getIngredientsText()));
+        String purpose = item.getPurposeTag();
+        if (!purpose.isEmpty()) {
+            holder.tvMedIngredients.setText("用途：" + purpose);
+        } else if (item.hasDistinctOriginalName()) {
+            holder.tvMedIngredients.setText("藥袋名稱：" + item.name.trim());
+        } else {
+            holder.tvMedIngredients.setText(item.isLowConfidence() ? "待比對藥品資訊，請核對藥袋" : "已核對藥品資料");
+        }
         holder.tvLowConfidence.setVisibility(item.isLowConfidence() ? View.VISIBLE : View.GONE);
 
         // 先移除監聽再設定選中狀態，避免列表回收誤觸發
