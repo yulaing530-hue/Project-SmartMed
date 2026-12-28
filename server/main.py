@@ -628,6 +628,18 @@ async def v2_scan_prescription(
         kb_con = open_kb_ro(DRUGS_DB_PATH)
         try:
             enriched_meds = _enrich_draft_meds(kb_con, app_con, did, parsed["meds"], parsed.get("clinic_nhi_id"))
+            today_d = taipei_today()
+            scan_start_date: str | None = None
+            max_days = max([max(1, int(m.get("days") or 3)) for m in enriched_meds], default=3)
+            raw_visit = str(parsed.get("visit_date") or "")[:10]
+            try:
+                from datetime import date as _date
+
+                visit_d = _date.fromisoformat(raw_visit)
+                if visit_d + timedelta(days=max_days - 1) < today_d:
+                    scan_start_date = today_d.isoformat()
+            except ValueError:
+                pass
             safety = evaluate_safety(
                 kb_con,
                 draft_meds=enriched_meds,
@@ -636,6 +648,7 @@ async def v2_scan_prescription(
                 age=profile["age"],
                 draft_hospital=parsed["hospital_name"],
                 draft_visit_date=parsed["visit_date"],
+                draft_start_date=scan_start_date,
             )
         finally:
             kb_con.close()
@@ -900,6 +913,73 @@ def v2_delete_prescription(
     if ev is not None:
         broker.publish_sync(did, ev)
     return {"deleted": True, "prescription_id": prescription_id, "deleted_at": deleted_at}
+
+
+@app.post("/api/v2/prescriptions/{prescription_id}/reactivate")
+def v2_reactivate_prescription(
+    prescription_id: int,
+    x_device_id: str | None = Header(default=None),
+    x_device_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    did, profile = _require_elder_device(x_device_id, x_device_secret, allow_auto_create=False)
+    today = taipei_today()
+    today_str = today.isoformat()
+    with get_app_db(APP_DB_PATH, write=True) as app_con:
+        rx = app_con.execute(
+            "SELECT id, device_id, hospital_name, deleted_at FROM prescriptions WHERE id = ?",
+            (prescription_id,),
+        ).fetchone()
+        if rx is None or rx["device_id"] != did or rx["deleted_at"] is not None:
+            raise ApiError(404, "PRESCRIPTION_NOT_FOUND", "找不到指定的藥單。")
+
+        app_con.execute(
+            "UPDATE prescriptions SET start_date = ? WHERE id = ?",
+            (today_str, prescription_id),
+        )
+        med_rows = app_con.execute(
+            "SELECT id, days FROM prescription_meds WHERE prescription_id = ?",
+            (prescription_id,),
+        ).fetchall()
+        for mr in med_rows:
+            days = max(1, int(mr["days"] or 1))
+            end_str = (today + timedelta(days=days - 1)).isoformat()
+            app_con.execute(
+                "UPDATE prescription_meds SET start_date = ?, end_date = ? WHERE id = ?",
+                (today_str, end_str, int(mr["id"])),
+            )
+
+        today_schedule = build_today_schedule(app_con, did)
+        active_meds = load_active_meds_flat(app_con, did)
+        kb_con = open_kb_ro(DRUGS_DB_PATH)
+        try:
+            safety = evaluate_safety(
+                kb_con,
+                draft_meds=[],
+                active_meds=active_meds,
+                allergies=profile["allergies"],
+                age=profile["age"],
+            )
+        finally:
+            kb_con.close()
+
+        hosp_label = rx["hospital_name"] or "處方"
+        ev = append_audit_event(
+            app_con,
+            did,
+            "prescription_saved",
+            {
+                "prescription_id": prescription_id,
+                "summary_zh": f"已將「{hosp_label}」改從今日起算並排入今日提醒。",
+            },
+        )
+    broker.publish_sync(did, ev)
+    return {
+        "prescription_id": prescription_id,
+        "start_date": today_str,
+        "today_schedule": today_schedule,
+        "safety_report": safety,
+        "message_zh": "已改從今天起算並排入今日提醒。",
+    }
 
 
 @app.post("/api/v2/clinic-memory")

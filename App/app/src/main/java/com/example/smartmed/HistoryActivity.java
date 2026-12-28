@@ -45,6 +45,7 @@ public class HistoryActivity extends BaseActivity {
     private TodaySchedule cachedTodaySchedule;
     private boolean isReminderTab = false;
     private long deletingPrescriptionId = -1L;
+    private long reactivatingPrescriptionId = -1L;
 
     private Button btnTabCloud, btnTabReminders;
     private TextView tvReminderNote, tvEmpty;
@@ -77,6 +78,11 @@ public class HistoryActivity extends BaseActivity {
             @Override
             public void onArchiveRecord(PrescriptionRecord record) {
                 confirmArchiveRecord(record);
+            }
+
+            @Override
+            public void onReactivateRecord(PrescriptionRecord record) {
+                reactivateRecord(record);
             }
         });
         rvHistory.setLayoutManager(new LinearLayoutManager(this));
@@ -210,6 +216,54 @@ public class HistoryActivity extends BaseActivity {
         }
         String todayStr = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
         return todayStr.equals(cached.date) ? cached : TodaySchedule.resetForDate(cached, todayStr);
+    }
+
+    private void reactivateRecord(PrescriptionRecord record) {
+        if (record == null || reactivatingPrescriptionId >= 0 || deletingPrescriptionId >= 0) {
+            return;
+        }
+        String serverUrl = appPrefs.getServerUrl();
+        if (!AppPrefs.isValidHttpUrl(serverUrl)) {
+            Toast.makeText(this, "尚未設定雲端服務位址，無法重新啟用處方。", Toast.LENGTH_LONG).show();
+            return;
+        }
+        reactivatingPrescriptionId = record.id;
+        adapter.setReactivatingRecordId(record.id);
+
+        apiClient.reactivatePrescription(serverUrl, record.id, new SmartMedApiClient.ReactivateCallback() {
+            @Override
+            public void onSuccess(SmartMedApiClient.ReactivateResponse response) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                reactivatingPrescriptionId = -1L;
+                adapter.setReactivatingRecordId(-1L);
+                if (response.todaySchedule != null) {
+                    cachedTodaySchedule = response.todaySchedule;
+                    appPrefs.saveCachedSchedule(serverUrl, response.todaySchedule);
+                    ReminderModule.scheduleSlotReminders(HistoryActivity.this, response.todaySchedule);
+                }
+                if (response.safetyReport != null) {
+                    appPrefs.saveCachedSafetyReport(serverUrl, response.safetyReport);
+                }
+                SmartMedWidgetProvider.updateAllWidgets(HistoryActivity.this);
+                String msg = (response.messageZh != null && !response.messageZh.trim().isEmpty())
+                        ? response.messageZh
+                        : "已改從今天起算並排入今日提醒。";
+                Toast.makeText(HistoryActivity.this, msg, Toast.LENGTH_SHORT).show();
+                refreshAllData();
+            }
+
+            @Override
+            public void onError(String error) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                reactivatingPrescriptionId = -1L;
+                adapter.setReactivatingRecordId(-1L);
+                Toast.makeText(HistoryActivity.this, DisplayTextSanitizer.sanitize(error), Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void confirmArchiveRecord(PrescriptionRecord record) {

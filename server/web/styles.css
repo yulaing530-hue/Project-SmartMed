@@ -2960,7 +2960,7 @@ select:focus {
 @media print {
   html, body {
     background: #FFFFFF !important;
-    color: #111111 !important;
+    color: #000000 !important;
     font-size: 10.5pt;
     line-height: 1.45;
   }
@@ -2975,15 +2975,25 @@ select:focus {
     display: block !important;
     width: 100%;
     max-width: none;
-    color: #111111;
+    color: #000000;
+  }
+
+  .print-clinical-sheet,
+  .print-clinical-sheet * {
+    color: #000000 !important;
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .pcs-header {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    border-bottom: 2px solid #1E2421;
-    padding-bottom: 8px;
+    border-bottom: 2px solid #000000;
+    padding-bottom: 6px;
     margin-bottom: 10px;
   }
 
@@ -2994,24 +3004,17 @@ select:focus {
     letter-spacing: 0.02em;
   }
 
-  .pcs-subtitle {
-    font-size: 9.5pt;
-    color: #444444;
-    margin-top: 2px;
-  }
-
   .pcs-meta-right {
     text-align: right;
     font-size: 9pt;
-    color: #333333;
   }
 
   .pcs-patient-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-    border: 1px solid #888888;
-    border-radius: 4px;
+    border: 1px solid #000000;
+    border-radius: 0;
     padding: 8px 10px;
     margin-bottom: 10px;
     break-inside: avoid;
@@ -3020,7 +3023,6 @@ select:focus {
   .pcs-patient-cell strong {
     display: block;
     font-size: 8.5pt;
-    color: #555555;
     margin-bottom: 2px;
   }
 
@@ -3030,7 +3032,9 @@ select:focus {
   }
 
   .pcs-allergy-highlight {
-    color: #9A1B12;
+    color: #000000 !important;
+    font-weight: 900;
+    text-decoration: underline;
   }
 
   .pcs-section {
@@ -3041,24 +3045,25 @@ select:focus {
     margin: 0 0 6px;
     font-size: 11.5pt;
     font-weight: 800;
-    border-left: 3.5px solid #1D5B4C;
+    border-left: 3px solid #000000;
     padding-left: 7px;
   }
 
   .pcs-alert-box {
-    border: 1px solid #999999;
-    border-left: 4px solid #B63B2E;
+    border: 1px solid #000000;
+    border-left: 3.5px solid #000000;
     padding: 6px 9px;
     margin-bottom: 5px;
     break-inside: avoid;
   }
 
   .pcs-alert-box.is-moderate {
-    border-left-color: #9A5B13;
+    border-left: 2px dashed #000000;
   }
 
   .pcs-alert-box.is-clear {
-    border-left-color: #1D5B4C;
+    border: 1px solid #666666;
+    border-left: 1px solid #666666;
   }
 
   .pcs-alert-title {
@@ -3068,7 +3073,6 @@ select:focus {
 
   .pcs-alert-detail {
     font-size: 9pt;
-    color: #222222;
     margin-top: 2px;
   }
 
@@ -3084,7 +3088,7 @@ select:focus {
 
   .pcs-table th,
   .pcs-table td {
-    border: 1px solid #888888;
+    border: 1px solid #000000;
     padding: 5px 6px;
     text-align: left;
     vertical-align: top;
@@ -3092,43 +3096,19 @@ select:focus {
   }
 
   .pcs-table th {
-    background: #EFEADF !important;
+    background: #FFFFFF !important;
+    border-bottom: 2px solid #000000;
     font-weight: 800;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
   }
 
   .pcs-table tr {
     break-inside: avoid;
   }
 
-  .pcs-slots-row {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-    break-inside: avoid;
-  }
-
-  .pcs-slot-box {
-    border: 1px solid #888888;
-    border-radius: 4px;
-    padding: 6px 8px;
-    font-size: 9pt;
-  }
-
-  .pcs-slot-box strong {
-    display: block;
-    margin-bottom: 2px;
-  }
-
   .pcs-footer {
     margin-top: 12px;
     padding-top: 6px;
-    border-top: 1px solid #AAAAAA;
+    border-top: 1px solid #000000;
     font-size: 8.5pt;
-    color: #444444;
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
   }
 }

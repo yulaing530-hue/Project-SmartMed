@@ -76,23 +76,44 @@
             android:textColor="@color/text_primary"
             android:lineSpacingExtra="6dp" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_history_archive"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_gravity="end"
-            android:layout_marginTop="12dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:text="封存移除"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:textColor="@color/almanac_vermilion_deep"
-            app:backgroundTint="@color/card_white"
-            app:cornerRadius="10dp"
-            app:strokeWidth="2dp"
-            app:strokeColor="@color/almanac_vermilion_deep"
-            android:visibility="gone" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="end"
+            android:layout_marginTop="12dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_history_reactivate"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="10dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="從今天重新啟用"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="@color/white"
+                app:backgroundTint="@color/primary_teal"
+                app:cornerRadius="10dp"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_history_archive"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="封存移除"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="@color/almanac_vermilion_deep"
+                app:backgroundTint="@color/card_white"
+                app:cornerRadius="10dp"
+                app:strokeWidth="2dp"
+                app:strokeColor="@color/almanac_vermilion_deep"
+                android:visibility="gone" />
+        </LinearLayout>
 
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

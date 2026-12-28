@@ -106,6 +106,28 @@ public class SmartMedApiClient {
         void onError(String error);
     }
 
+    public interface ReactivateCallback {
+        void onSuccess(ReactivateResponse response);
+        void onError(String error);
+    }
+
+    public static class ReactivateResponse {
+        @SerializedName("prescription_id")
+        public long prescriptionId;
+
+        @SerializedName("start_date")
+        public String startDate;
+
+        @SerializedName("today_schedule")
+        public TodaySchedule todaySchedule;
+
+        @SerializedName("safety_report")
+        public SafetyReport safetyReport;
+
+        @SerializedName("message_zh")
+        public String messageZh;
+    }
+
     public interface HistoryCallback {
         void onSuccess(List<PrescriptionRecord> records);
         void onError(String error);
@@ -685,6 +707,30 @@ public class SmartMedApiClient {
                     }
                     post(() -> {
                         if (callback != null) callback.onSuccess("已封存移除該筆處方紀錄。");
+                    });
+                },
+                msg -> post(() -> {
+                    if (callback != null) callback.onError(msg);
+                })
+        );
+    }
+
+    public void reactivatePrescription(String baseUrl, long prescriptionId, ReactivateCallback callback) {
+        executeAuthenticated(
+                baseUrl,
+                (urlSnapshot, deviceId, deviceSecret) -> withDeviceHeaders(new Request.Builder()
+                        .url(urlSnapshot + "/api/v2/prescriptions/" + prescriptionId + "/reactivate")
+                        .post(RequestBody.create("{}", MEDIA_TYPE_JSON)), deviceId, deviceSecret).build(),
+                (code, bodyStr) -> {
+                    if (code < 200 || code >= 300) {
+                        throw new ApiClientException(extractErrorMessage(code, bodyStr));
+                    }
+                    ReactivateResponse parsed = gson.fromJson(bodyStr, ReactivateResponse.class);
+                    if (parsed == null) {
+                        throw new ApiClientException(MSG_PARSE_ERROR);
+                    }
+                    post(() -> {
+                        if (callback != null) callback.onSuccess(parsed);
                     });
                 },
                 msg -> post(() -> {

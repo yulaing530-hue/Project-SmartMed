@@ -52,10 +52,18 @@ public class PrescriptionCreateRequest {
         req.department = department != null ? department : "";
         req.notice = notice != null ? notice : "";
         req.acknowledgeCriticalAlerts = acknowledgeCriticalAlerts;
+        boolean overrideStartFromToday = req.startDate != null
+                && !req.startDate.trim().isEmpty()
+                && (req.visitDate == null || !req.startDate.trim().equals(req.visitDate.trim()));
         if (items != null) {
             for (MedItem item : items) {
                 if (item != null) {
-                    req.meds.add(DraftMedInput.fromMedItem(item));
+                    DraftMedInput d = DraftMedInput.fromMedItem(item);
+                    if (overrideStartFromToday) {
+                        d.startDate = null;
+                        d.endDate = null;
+                    }
+                    req.meds.add(d);
                 }
             }
         }

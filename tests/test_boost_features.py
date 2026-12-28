@@ -402,6 +402,107 @@ class TestBoostApiEndpoints(unittest.TestCase):
         self.assertEqual(r_clr.status_code, 200)
         self.assertFalse(r_clr.json()["profile"]["webhook_configured"])
 
+    def test_reactivate_expired_prescription_populates_today_schedule(self) -> None:
+        hdrs = self._register("elder-reactivate-01")
+        today = taipei_today().isoformat()
+        r_create = self.client.post(
+            "/api/v2/prescriptions",
+            headers=hdrs,
+            json={
+                "hospital_name": "舊診所藥單",
+                "visit_date": "2024-05-01",
+                "start_date": "2024-05-01",
+                "meds": [
+                    {
+                        "name": "PANADOL 500",
+                        "dose_per_time": 1,
+                        "unit": "顆",
+                        "times_per_day": 3,
+                        "days": 3,
+                        "timing": "PC",
+                    }
+                ],
+            },
+        )
+        self.assertEqual(r_create.status_code, 201)
+        rx_id = r_create.json()["prescription_id"]
+
+        r_before = self.client.get("/api/v2/schedule/today", headers=hdrs)
+        self.assertEqual(r_before.status_code, 200)
+        self.assertEqual(r_before.json()["schedule"]["total_scheduled"], 0)
+
+        r_react = self.client.post(f"/api/v2/prescriptions/{rx_id}/reactivate", headers=hdrs)
+        self.assertEqual(r_react.status_code, 200)
+        data = r_react.json()
+        self.assertEqual(data["start_date"], today)
+        self.assertGreater(data["today_schedule"]["total_scheduled"], 0)
+
+        # Reactivating nonexistent prescription returns 404
+        r_missing = self.client.post("/api/v2/prescriptions/999999/reactivate", headers=hdrs)
+        self.assertEqual(r_missing.status_code, 404)
+
+    def test_scan_expired_prescription_still_detects_cross_hospital_overlap(self) -> None:
+        hdrs = self._register("elder-scan-exp-01")
+        today = taipei_today().isoformat()
+        r_seed = self.client.post(
+            "/api/v2/prescriptions",
+            headers=hdrs,
+            json={
+                "hospital_name": "台北醫院",
+                "visit_date": today,
+                "start_date": today,
+                "meds": [
+                    {
+                        "name": "VOREN 25MG",
+                        "dose_per_time": 1,
+                        "unit": "錠",
+                        "times_per_day": 3,
+                        "days": 7,
+                        "timing": "PC",
+                    }
+                ],
+            },
+        )
+        self.assertEqual(r_seed.status_code, 201)
+
+        fake_parsed = {
+            "hospital_name": "舊診所",
+            "clinic_nhi_id": None,
+            "visit_date": "2024-05-01",
+            "skew_angle_deg": 0.0,
+            "warning": None,
+            "meds": [
+                {
+                    "name": "VOREN 25MG",
+                    "dose_per_time": 1,
+                    "unit": "錠",
+                    "times_per_day": 3,
+                    "days": 3,
+                    "timing": "PC",
+                    "is_prn": False,
+                }
+            ],
+        }
+        # Minimal valid 1x1 PNG bytes
+        import base64
+
+        png_bytes = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        )
+        with patch.object(self.sm, "scan_prescription_bytes", return_value=fake_parsed):
+            r_scan = self.client.post(
+                "/api/v2/prescriptions/scan",
+                headers=hdrs,
+                files={"file": ("old_rx.png", png_bytes, "image/png")},
+            )
+        self.assertEqual(r_scan.status_code, 200)
+        body = r_scan.json()
+        # Original printed visit_date must stay preserved
+        self.assertEqual(body["visit_date"], "2024-05-01")
+        # Cross-hospital overlap should still trigger against today's active prescription
+        layers = [a.get("layer", "") for a in body["safety_report"]["alerts"]]
+        self.assertTrue(any("DUPLICATE" in ly for ly in layers), f"Expected duplicate alert, got {layers}")
+
 
 class TestWebDashboardContracts(unittest.TestCase):
     def test_web_ui_contains_print_sheet_demo_playbook_qr_and_zero_jargon(self) -> None:
@@ -424,6 +525,15 @@ class TestWebDashboardContracts(unittest.TestCase):
         self.assertIn('urlParams.get("pair")', js)
         self.assertIn("/api/v2/caregiver/check-overdue", js)
         self.assertIn("/api/v2/caregiver/webhook", js)
+
+        # Print summary must stay strictly monochrome and minimal
+        print_css = css.split("@media print", 1)[1]
+        for color_hex in ("#1D5B4C", "#B63B2E", "#9A1B12", "#9A5B13", "#EFEADF"):
+            self.assertNotIn(color_hex.lower(), print_css.lower(), f"Color leaked into @media print: {color_hex}")
+        self.assertIn("#000000", print_css)
+        self.assertIn("#FFFFFF", print_css)
+        for removed_label in ("服藥狀況摘要", "外觀與備註", "緊急聯絡與藥局", "A4 看診用藥摘要"):
+            self.assertNotIn(removed_label, js, f"Non-essential print item still present: {removed_label}")
 
         # ADR-04: visible HTML copy must never leak banned engineering/model terms or emojis
         visible_text = re.sub(r"<script[\s\S]*?</script>|<style[\s\S]*?</style>|<[^>]+>", " ", html)

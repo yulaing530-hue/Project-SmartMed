@@ -221,7 +221,8 @@ cd App
 
 - [docs/architecture.md](docs/architecture.md) — 完整 7 張 Mermaid 架構圖與檔案速查表
 - [docs/smartmed_v2_team_proposal.md](docs/smartmed_v2_team_proposal.md) — 系統重構計畫書、分工契約與 3 分鐘 Demo 腳本
-- [docs/api.md](docs/api.md) — API 參考手冊（完整 33 支端點與冪等／通知契約）
+- [docs/api.md](docs/api.md) — API 參考手冊（完整 37 支端點與冪等／通知契約）
+- [docs/app-testing-guide.md](docs/app-testing-guide.md) — App 實機測試手冊（`v2.0.2` APK 下載、過期藥袋測試攻略、T1–T8 檢核表與回報 SOP）
 - [docs/deployment.md](docs/deployment.md) — 正式 HTTPS 部署、Docker／Cloud Run、Android 2.0 連線安全與漏服排程指南
 - [PRODUCT.md](PRODUCT.md) — 產品定位與核心目標
 - [DESIGN.md](DESIGN.md) / [App/DESIGN.md](App/DESIGN.md) — 視覺與無障礙設計規範

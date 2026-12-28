@@ -2511,7 +2511,7 @@
     }
   }
 
-  // ---------- A4 Printable Clinical Medication Summary ----------
+  // ---------- A4 Printable Clinical Medication Summary (Monochrome & Minimal) ----------
   function renderPrintClinicalSheet(data) {
     const sheet = document.getElementById("print-clinical-sheet");
     if (!sheet) return;
@@ -2522,30 +2522,16 @@
     const rxs = data.prescriptions || [];
     const sr = data.safety_report || {};
     const alerts = sr.alerts || [];
-    const schedule = data.today_schedule || {};
-    const slots = schedule.slots || [];
-    const prnMeds = schedule.prn_meds || [];
-    const elderName = p.elder_name || "未填寫姓名";
+    const elderName = p.elder_name || "未填寫";
     const ageText = p.age !== null && p.age !== undefined ? `${p.age} 歲` : "未填寫";
     const genderText = p.gender || "未填寫";
     const allergiesZh = (p.allergies || []).map(formatAllergyZh);
-    const contactParts = [];
-    if (p.caregiver_name || p.caregiver_phone) {
-      contactParts.push(`家屬：${[p.caregiver_name, p.caregiver_phone].filter(Boolean).join(" ")}`);
-    }
-    if (p.pharmacist_phone) {
-      contactParts.push(`常去藥局：${p.pharmacist_phone}`);
-    }
 
     sheet.appendChild(
       el("header", { className: "pcs-header" }, [
-        el("div", {}, [
-          el("h1", { text: "智藥管家｜跨院用藥總表" }),
-          el("div", { className: "pcs-subtitle", text: "供看診醫師與藥師快速評估跨院處方與過敏風險" }),
-        ]),
+        el("h1", { text: "看診用藥總表" }),
         el("div", { className: "pcs-meta-right tabular" }, [
-          el("div", { text: `製表日期：${localTodayStr()} ${localNowTimeStr().slice(0, 5)}` }),
-          el("div", { text: `進行中處方：${rxs.length} 張` }),
+          el("div", { text: `製表日期：${localTodayStr()}` }),
         ]),
       ])
     );
@@ -2553,35 +2539,31 @@
     sheet.appendChild(
       el("section", { className: "pcs-patient-grid" }, [
         el("div", { className: "pcs-patient-cell" }, [
-          el("strong", { text: "長輩姓名／稱呼" }),
+          el("strong", { text: "姓名／稱呼" }),
           el("span", { text: elderName }),
         ]),
         el("div", { className: "pcs-patient-cell" }, [
-          el("strong", { text: "年齡與性別" }),
+          el("strong", { text: "年齡／性別" }),
           el("span", { text: `${ageText}／${genderText}` }),
         ]),
         el("div", { className: "pcs-patient-cell" }, [
-          el("strong", { text: "藥物過敏紀錄" }),
+          el("strong", { text: "藥物過敏史" }),
           el("span", {
             className: allergiesZh.length ? "pcs-allergy-highlight" : "",
-            text: allergiesZh.length ? allergiesZh.join("、") : "目前無登記過敏",
+            text: allergiesZh.length ? allergiesZh.join("、") : "無登記",
           }),
-        ]),
-        el("div", { className: "pcs-patient-cell" }, [
-          el("strong", { text: "緊急聯絡與藥局" }),
-          el("span", { text: contactParts.length ? contactParts.join("；") : "未填寫" }),
         ]),
       ])
     );
 
-    // Clinical Safety Summary Section
+    // Clinical Safety Alerts (essential risk info only, no pharmacist chat scripts)
     const safetySec = el("section", { className: "pcs-section" }, [
-      el("h2", { text: "一、跨院用藥安全重點（需請醫師／藥師確認）" }),
+      el("h2", { text: "一、用藥安全警示" }),
     ]);
     if (!alerts.length) {
       safetySec.appendChild(
         el("div", { className: "pcs-alert-box is-clear" }, [
-          el("div", { className: "pcs-alert-title", text: "目前進行中處方未發現過敏阻擋、重複成分或交互作用警示。" }),
+          el("div", { className: "pcs-alert-title", text: "無藥物過敏、重複用藥或交互作用警示。" }),
         ])
       );
     } else {
@@ -2590,30 +2572,28 @@
         const sevZh = SEVERITY_LABEL_ZH[sev] || "注意";
         const layerZh = formatLayerZh(a.layer);
         const boxCls = sev === "MODERATE" ? "pcs-alert-box is-moderate" : "pcs-alert-box";
-        const detailLines = [];
-        if (a.detail_zh) detailLines.push(sanitizeDisplayText(a.detail_zh));
-        if (a.pharmacist_script_zh) detailLines.push(`建議確認：${sanitizeDisplayText(a.pharmacist_script_zh)}`);
+        const detail = a.detail_zh ? sanitizeDisplayText(a.detail_zh) : "";
         safetySec.appendChild(
           el("div", { className: boxCls }, [
             el("div", {
               className: "pcs-alert-title",
               text: `[${sevZh}${layerZh ? `・${layerZh}` : ""}] ${sanitizeDisplayText(a.title_zh || "")}`,
             }),
-            detailLines.length ? el("div", { className: "pcs-alert-detail", text: detailLines.join(" ") }) : null,
+            detail ? el("div", { className: "pcs-alert-detail", text: detail }) : null,
           ])
         );
       }
     }
     sheet.appendChild(safetySec);
 
-    // Cross-hospital Medication Table
+    // Active Cross-hospital Medication Table (5 clinical columns)
     const tableSec = el("section", { className: "pcs-section" }, [
-      el("h2", { text: "二、目前進行中跨院處方明細" }),
+      el("h2", { text: "二、目前用藥明細" }),
     ]);
     const tbody = el("tbody");
     let medRowCount = 0;
     for (const rx of rxs) {
-      const hosp = rx.hospital_name || "診所藥單";
+      const hosp = rx.hospital_name || "未填寫院所";
       const visitDate = rx.visit_date || "";
       for (const m of rx.meds || []) {
         medRowCount += 1;
@@ -2622,15 +2602,13 @@
         const doseZh = `每次 ${m.dose_per_time} ${m.unit || "份"}`;
         const dateRange = `${m.start_date || visitDate} ~ ${m.end_date || ""}`.trim();
         const ingredientsTxt = (m.ingredients || []).join(", ") || "待確認";
-        const appTxt = formatAppearance(m) || (m.dosage_form || "—");
         tbody.appendChild(
           el("tr", {}, [
-            el("td", { text: `${hosp}${visitDate ? `\n(${visitDate})` : ""}` }),
             el("td", { text: m.name || "" }),
             el("td", { text: ingredientsTxt }),
             el("td", { text: `${doseZh}\n${freqZh}` }),
             el("td", { className: "tabular", text: `${m.days || 1} 天\n${dateRange}` }),
-            el("td", { text: appTxt }),
+            el("td", { text: `${hosp}${visitDate ? `\n(${visitDate})` : ""}` }),
           ])
         );
       }
@@ -2638,7 +2616,7 @@
     if (medRowCount === 0) {
       tbody.appendChild(
         el("tr", {}, [
-          el("td", { colspan: "6", text: "目前尚無進行中的處方藥品。" }),
+          el("td", { colspan: "5", text: "目前無進行中處方藥品。" }),
         ])
       );
     }
@@ -2646,12 +2624,11 @@
       el("table", { className: "pcs-table" }, [
         el("thead", {}, [
           el("tr", {}, [
-            el("th", { text: "院所／就醫日" }),
             el("th", { text: "藥品名稱" }),
             el("th", { text: "主要成分" }),
-            el("th", { text: "劑量與頻次" }),
+            el("th", { text: "劑量與用法" }),
             el("th", { text: "療程期間" }),
-            el("th", { text: "外觀與備註" }),
+            el("th", { text: "開立院所" }),
           ]),
         ]),
         tbody,
@@ -2659,36 +2636,9 @@
     );
     sheet.appendChild(tableSec);
 
-    // Today's Adherence Summary
-    const adhSec = el("section", { className: "pcs-section" }, [
-      el("h2", { text: `三、今日（${schedule.date || localTodayStr()}）服藥狀況摘要（完成率 ${schedule.adherence_pct || 0}%）` }),
-    ]);
-    const slotRow = el("div", { className: "pcs-slots-row" });
-    for (const s of slots) {
-      const statusZh = s.total_count > 0 ? (SEVERITY_LABEL_ZH[s.status] || s.status) : "無排藥";
-      const medNames = (s.meds || []).map((x) => x.name).join("、");
-      slotRow.appendChild(
-        el("div", { className: "pcs-slot-box" }, [
-          el("strong", { text: `${s.label_zh} ${s.time_hhmm}（${statusZh}）` }),
-          el("div", { text: medNames || "此時段無固定用藥" }),
-        ])
-      );
-    }
-    adhSec.appendChild(slotRow);
-    if (prnMeds.length) {
-      adhSec.appendChild(
-        el("div", {
-          className: "pcs-alert-detail",
-          text: `必要時備用藥：${prnMeds.map((m) => `${m.name}（每次 ${m.dose_per_time} ${m.unit || "份"}）`).join("、")}`,
-        })
-      );
-    }
-    sheet.appendChild(adhSec);
-
     sheet.appendChild(
       el("footer", { className: "pcs-footer" }, [
-        el("span", { text: "本總表由「智藥管家」依家屬與長輩記錄彙整，僅供看診溝通輔助，實際處方與停藥請以醫師／藥師指示為準。" }),
-        el("span", { className: "tabular", text: "A4 看診用藥摘要" }),
+        el("span", { text: "僅供看診參考，實際用藥請以醫師與藥師指示為準。" }),
       ])
     );
   }

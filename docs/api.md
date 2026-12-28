@@ -1,4 +1,4 @@
-# SmartMed 2.0 API 參考手冊（完整 36 支端點）
+# SmartMed 2.0 API 參考手冊（完整 37 支端點）
 
 對應程式：[server/main.py](../server/main.py)。伺服器預設時區為 `Asia/Taipei`，版本 `2.0.0`。  
 啟動後可直接瀏覽互動式 OpenAPI 文件：`/docs`。
@@ -40,7 +40,7 @@
 
 ---
 
-## 2. 端點總覽（共 36 支）
+## 2. 端點總覽（共 37 支）
 
 ### A. 頁面與舊版相容端點（4 支）
 
@@ -67,15 +67,16 @@
 | `POST` | `/api/v2/profile/webhook/test` | 長輩端測試家屬主動通知連線（須傳 JSON Body，如 `{}` 或 `{"webhook_url": "https://..."}`；未傳 `webhook_url` 則使用已存設定或環境變數 `SMARTMED_CAREGIVER_WEBHOOK_URL`）；未設定或網址不合法回傳 `400`（`WEBHOOK_NOT_CONFIGURED` / `INVALID_WEBHOOK_URL`），發送前另作 DNS 重綁檢查並停用重新導向，外部發送失敗回傳 `502`（`WEBHOOK_DELIVERY_FAILED`） |
 | `POST` | `/api/v2/pairing/code` | 產生 6 位數家屬配對碼（有效期 15 分鐘，最多嘗試 5 次），同時回傳可直接掃碼配對的 `pair_url`（`<base>/dashboard/?pair=<6位碼>`）與純 Python 編碼之 `qr_png_base64`（`data:image/png;base64,...`） |
 
-### D. 處方掃描、四層安全檢查與封存（7 支）
+### D. 處方掃描、四層安全檢查與封存（8 支）
 
 | 方法 | 路徑 | 說明 |
 | --- | --- | --- |
-| `POST` | `/api/v2/prescriptions/scan` | 上傳藥單照片進行 2D OCR 與個資遮蔽，回傳解析藥品、初版 `safety_report` 與 `lasa_pairs`（原圖僅在記憶體處理，不落盤） |
+| `POST` | `/api/v2/prescriptions/scan` | 上傳藥單照片進行 2D OCR 與個資遮蔽，回傳解析藥品、初版 `safety_report` 與 `lasa_pairs`（原圖僅在記憶體處理，不落盤；若辨識出的就醫日期已過期，安全評估會改從今日起算以保留跨院重疊比對，回傳之 `visit_date` 維持原藥單日期） |
 | `POST` | `/api/v2/prescriptions/preview-safety` | 供使用者編修藥品清單時即時試算 4 層臨床安全報告（L1 重複成分／肝毒上限、L2 雙層 DDI、L3 Beers + ACB、L4 個人過敏交叉攔截） |
 | `POST` | `/api/v2/prescriptions` | 儲存確認處方（成功 HTTP `201`，回傳 `prescription_id`、`meds`、`today_schedule`、`safety_report`）。支援 `Idempotency-Key` 標頭（同 key 同內容重播 `201` 並附 `X-Idempotent-Replayed: true`；同 key 不同內容回傳 `422 IDEMPOTENCY_KEY_REUSED`）。**若命中 L4 危急過敏且未帶 `acknowledge_critical_alerts: true`，回傳 HTTP `409 Conflict` 與完整阻擋警示**；命中 `CRITICAL` / `HIGH` 風險時會非同步推播家屬 Webhook |
 | `GET` | `/api/v2/prescriptions` | 查詢處方清單（支援 `?include_archived=false|true`） |
 | `DELETE` | `/api/v2/prescriptions/{prescription_id}` | 軟刪除／封存指定處方（並同步更新家屬端 SSE） |
+| `POST` | `/api/v2/prescriptions/{prescription_id}/reactivate` | 將已儲存的過期處方改從今日起算（同步更新所有藥品 `start_date` / `end_date`），重新產生 `today_schedule` 與 `safety_report` 並推播 SSE（供舊藥袋實機測試與重新啟用處方使用） |
 | `POST` | `/api/v2/clinic-memory` | 儲存診所別名／自訂藥品記憶，提升回診辨識穩定度 |
 | `POST` | `/api/v2/prescriptions/meds/{med_id}/reference-pill` | 上傳或更新單顆藥品的個人參考外觀圖 |
 

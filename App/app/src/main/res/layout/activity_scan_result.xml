@@ -132,6 +132,27 @@
                             android:padding="12dp"
                             android:background="@drawable/bg_input_outlined" />
                     </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layout_past_date_notice"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_banner_warn"
+                        android:padding="10dp"
+                        android:layout_marginTop="10dp"
+                        android:visibility="gone">
+
+                        <CheckBox
+                            android:id="@+id/cb_start_from_today"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:checked="true"
+                            android:text="這張藥單日期已過，改從今天起算以排入今日服藥與核對"
+                            android:textSize="16sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/warn_orange" />
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

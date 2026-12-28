@@ -303,6 +303,7 @@ public class CaregiverDashboardActivity extends BaseActivity {
                 PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(safeName);
                 PrintAttributes attrs = new PrintAttributes.Builder()
                         .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                        .setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME)
                         .build();
                 printManager.print(safeName, adapter, attrs);
             });

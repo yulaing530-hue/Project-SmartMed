@@ -267,7 +267,7 @@ public class MainActivity extends BaseActivity {
                     req.category = "crash";
                     req.screenName = "MainActivity";
                     req.description = "應用程式發生未預期閃退（一鍵自動回報）";
-                    req.appVersion = "2.0.1";
+                    req.appVersion = "2.0.2";
                     req.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
                     req.androidSdk = Build.VERSION.RELEASE;
                     req.serverUrl = appPrefs.getServerUrl();
@@ -700,14 +700,18 @@ public class MainActivity extends BaseActivity {
     }
 
     private void showPhotoSourceChooser() {
-        String[] options = {"立即拍照", "從手機相簿選取"};
+        String[] options = {"立即拍照", "從手機相簿選取", "手動輸入藥單（免拍照）"};
         new AlertDialog.Builder(this)
-                .setTitle("掃描藥單：選擇照片來源")
+                .setTitle("掃描藥單：選擇方式")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
                         openCamera();
-                    } else {
+                    } else if (which == 1) {
                         galleryLauncher.launch("image/*");
+                    } else {
+                        Intent manualIntent = new Intent(MainActivity.this, ScanResultActivity.class);
+                        manualIntent.putExtra(ScanResultActivity.EXTRA_MANUAL_MODE, true);
+                        startActivity(manualIntent);
                     }
                 })
                 .setNegativeButton("取消", null)

@@ -2,11 +2,15 @@ package com.example.smartmed;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.TextView;
@@ -29,6 +33,7 @@ import com.example.smartmed.model.SplitPackNote;
 import com.example.smartmed.network.SmartMedApiClient;
 import com.example.smartmed.reminder.ReminderModule;
 import com.example.smartmed.util.DisplayTextSanitizer;
+import com.example.smartmed.util.PrescriptionDateHelper;
 import com.example.smartmed.util.TimingMapper;
 import com.example.smartmed.util.TtsHelper;
 import com.google.gson.Gson;
@@ -47,6 +52,7 @@ import java.util.UUID;
 public class ScanResultActivity extends BaseActivity {
 
     public static final String EXTRA_SCAN_RESPONSE_JSON = "extra_scan_response_json";
+    public static final String EXTRA_MANUAL_MODE = "extra_manual_mode";
     private static final String DEFAULT_NOTICE = "成分比對僅供參考，是否重複或有交互作用，請詢問醫師或藥師。";
 
     private final List<MedItem> medsList = new ArrayList<>();
@@ -65,10 +71,14 @@ public class ScanResultActivity extends BaseActivity {
 
     private boolean isSaving = false;
     private boolean isPreviewingSafety = false;
+    private boolean startTodayIfPast = true;
+    private boolean suppressStartTodayCheck = false;
     private String pendingSaveIdempotencyKey = null;
     private String pendingSavePayloadSignature = null;
 
     private EditText etHospitalName, etVisitDate;
+    private LinearLayout layoutPastDateNotice;
+    private CheckBox cbStartFromToday;
     private TextView tvWarningBanner, tvSafetyReportBanner, tvSplitPackBanner, tvLookalikeBanner;
     private TextView tvDuplicatesBanner, tvEmptyMeds, tvNotice;
     private Button btnRecheckSafety, btnSave;
@@ -90,6 +100,8 @@ public class ScanResultActivity extends BaseActivity {
 
         etHospitalName = findViewById(R.id.et_hospital_name);
         etVisitDate = findViewById(R.id.et_visit_date);
+        layoutPastDateNotice = findViewById(R.id.layout_past_date_notice);
+        cbStartFromToday = findViewById(R.id.cb_start_from_today);
         tvWarningBanner = findViewById(R.id.tv_warning_banner);
         tvSafetyReportBanner = findViewById(R.id.tv_safety_report_banner);
         tvSplitPackBanner = findViewById(R.id.tv_split_pack_banner);
@@ -100,6 +112,26 @@ public class ScanResultActivity extends BaseActivity {
         RecyclerView rvMeds = findViewById(R.id.rv_meds);
 
         parseIntentData();
+
+        cbStartFromToday.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (suppressStartTodayCheck) {
+                return;
+            }
+            startTodayIfPast = isChecked;
+            refreshSafetyPreview(false);
+        });
+        etVisitDate.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                updatePastDateNotice(false);
+            }
+        });
 
         adapter = new MedCardAdapter(medsList, new MedCardAdapter.OnMedActionListener() {
             @Override
@@ -132,12 +164,21 @@ public class ScanResultActivity extends BaseActivity {
         rvMeds.setAdapter(adapter);
 
         bindBanners();
+        updatePastDateNotice(true);
 
         btnBack.setOnClickListener(v -> finish());
         btnSpeakAll.setOnClickListener(v -> ttsHelper.speak(buildFullSpeechSummary()));
         btnAddMed.setOnClickListener(v -> showEditMedDialog(-1));
         btnRecheckSafety.setOnClickListener(v -> refreshSafetyPreview(true));
         btnSave.setOnClickListener(v -> savePrescriptionWithAck(false));
+
+        if (getIntent().getBooleanExtra(EXTRA_MANUAL_MODE, false) && medsList.isEmpty()) {
+            etHospitalName.post(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    showEditMedDialog(-1);
+                }
+            });
+        }
     }
 
     @Override
@@ -373,6 +414,7 @@ public class ScanResultActivity extends BaseActivity {
                     medsList.remove(position);
                     adapter.notifyItemRemoved(position);
                     tvEmptyMeds.setVisibility(medsList.isEmpty() ? View.VISIBLE : View.GONE);
+                    updatePastDateNotice(false);
                     refreshSafetyPreview(false);
                 })
                 .setNegativeButton("取消", null)
@@ -497,6 +539,7 @@ public class ScanResultActivity extends BaseActivity {
                 }
                 tvEmptyMeds.setVisibility(medsList.isEmpty() ? View.VISIBLE : View.GONE);
                 dialog.dismiss();
+                updatePastDateNotice(false);
                 refreshSafetyPreview(false);
             });
         });
@@ -504,20 +547,47 @@ public class ScanResultActivity extends BaseActivity {
         dialog.show();
     }
 
+    private void updatePastDateNotice(boolean resetDefault) {
+        if (layoutPastDateNotice == null || cbStartFromToday == null) {
+            return;
+        }
+        String visitDate = etVisitDate.getText().toString().trim();
+        String todayStr = PrescriptionDateHelper.todayIso();
+        boolean wasVisible = layoutPastDateNotice.getVisibility() == View.VISIBLE;
+        if (PrescriptionDateHelper.isPrescriptionExpired(visitDate, medsList, todayStr)) {
+            if (resetDefault || !wasVisible) {
+                startTodayIfPast = true;
+            }
+            String shownDate = PrescriptionDateHelper.normalizeIsoDate(visitDate, visitDate);
+            suppressStartTodayCheck = true;
+            cbStartFromToday.setChecked(startTodayIfPast);
+            cbStartFromToday.setText("這張藥單日期已過（" + shownDate + "），改從今天起算以排入今日服藥與核對");
+            suppressStartTodayCheck = false;
+            layoutPastDateNotice.setVisibility(View.VISIBLE);
+        } else {
+            startTodayIfPast = false;
+            layoutPastDateNotice.setVisibility(View.GONE);
+        }
+    }
+
     private PrescriptionCreateRequest buildPrescriptionRequest(boolean acknowledgeCriticalAlerts) {
         String hospital = etHospitalName.getText().toString().trim();
         if (hospital.isEmpty()) {
             hospital = "本次藥單";
         }
+        String todayStr = PrescriptionDateHelper.todayIso();
         String visitDate = etVisitDate.getText().toString().trim();
         if (visitDate.isEmpty()) {
-            visitDate = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+            visitDate = todayStr;
         }
+        String effectiveStartDate = PrescriptionDateHelper.resolveEffectiveStartDate(
+                visitDate, medsList, todayStr, startTodayIfPast
+        );
         return PrescriptionCreateRequest.fromMedItems(
                 hospital,
                 clinicNhiId,
                 visitDate,
-                visitDate,
+                effectiveStartDate,
                 "",
                 noticeText,
                 acknowledgeCriticalAlerts,
@@ -639,6 +709,11 @@ public class ScanResultActivity extends BaseActivity {
         btnSave.setEnabled(false);
         btnSave.setText("儲存中，請稍候...");
 
+        final boolean savedFromToday = PrescriptionDateHelper.isPrescriptionExpired(
+                etVisitDate.getText().toString().trim(),
+                medsList,
+                PrescriptionDateHelper.todayIso()
+        ) && startTodayIfPast;
         PrescriptionCreateRequest req = buildPrescriptionRequest(acknowledgeCriticalAlerts);
         String payloadSig = gson.toJson(req);
         if (pendingSaveIdempotencyKey == null || !payloadSig.equals(pendingSavePayloadSignature)) {
@@ -666,7 +741,11 @@ public class ScanResultActivity extends BaseActivity {
                         appPrefs.saveCachedSafetyReport(serverUrl, response.safetyReport);
                     }
                 }
-                Toast.makeText(ScanResultActivity.this, "已安全存入我的藥箱！", Toast.LENGTH_SHORT).show();
+                Toast.makeText(
+                        ScanResultActivity.this,
+                        savedFromToday ? "已改從今天起算並存入我的藥箱！" : "已安全存入我的藥箱！",
+                        Toast.LENGTH_SHORT
+                ).show();
                 Intent intent = new Intent(ScanResultActivity.this, HistoryActivity.class);
                 intent.putExtra(HistoryActivity.EXTRA_OPEN_REMINDER_TAB, true);
                 startActivity(intent);
