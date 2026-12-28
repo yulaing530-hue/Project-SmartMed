@@ -1,4 +1,4 @@
-const SERVER_VERSION = "2.2.2";
+const SERVER_VERSION = "2.3.0";
 const SESSION_COOKIE_NAME = "smartmed_hub_session";
 const SESSION_TTL_SEC = 7 * 24 * 60 * 60;
 
@@ -28,7 +28,7 @@ const TRACK_LABELS = {
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-Team-Pin, Authorization, Mcp-Session-Id",
+  "Access-Control-Allow-Headers": "Content-Type, X-Team-Pin, X-Bug-Ingest-Key, Authorization, Mcp-Session-Id",
   "Cache-Control": "no-cache, max-age=0",
 };
 
@@ -204,6 +204,52 @@ async function verifyPin(request, env) {
   return true;
 }
 
+async function verifyBugIngest(request, env) {
+  if (await verifyPin(request, env)) {
+    return true;
+  }
+  const expected = typeof env.BUG_INGEST_KEY === "string" ? env.BUG_INGEST_KEY.trim() : "";
+  const provided = String(request.headers.get("X-Bug-Ingest-Key") || "").trim();
+  if (!expected || !provided) return false;
+  const encoder = new TextEncoder();
+  const [providedHash, expectedHash] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(provided)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+  ]);
+  return timingSafeBytesEqual(providedHash, expectedHash);
+}
+
+const BUG_CATEGORY_LABELS = {
+  crash: "系統閃退",
+  ocr: "藥單辨識錯誤",
+  pill_verify: "藥丸核對異常",
+  ui: "畫面排版異常",
+  network: "連線或同步問題",
+  other: "其他建議",
+};
+
+function rowToBugReport(r) {
+  return {
+    id: Number(r.id),
+    source_report_id: Number(r.source_report_id || 0),
+    device_id: r.device_id || "",
+    reporter_name: r.reporter_name || "",
+    category: r.category || "other",
+    screen_name: r.screen_name || "",
+    description: r.description || "",
+    app_version: r.app_version || "",
+    device_model: r.device_model || "",
+    android_sdk: r.android_sdk || "",
+    server_url: r.server_url || "",
+    log_excerpt: r.log_excerpt || "",
+    status: r.status === "resolved" ? "resolved" : "open",
+    resolved_by: r.resolved_by || "",
+    resolved_note: r.resolved_note || "",
+    resolved_at: r.resolved_at || "",
+    created_at: r.created_at || "",
+  };
+}
+
 function safeJsonParse(raw, fallback) {
   try {
     return JSON.parse(raw);
@@ -345,6 +391,25 @@ async function ensureBoostTables(env) {
       summary TEXT NOT NULL,
       reason TEXT NOT NULL DEFAULT '',
       proposed_by TEXT NOT NULL DEFAULT '團隊共識',
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS bug_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      source_report_id INTEGER DEFAULT 0,
+      device_id TEXT DEFAULT '',
+      reporter_name TEXT DEFAULT '',
+      category TEXT DEFAULT 'other',
+      screen_name TEXT DEFAULT '',
+      description TEXT NOT NULL,
+      app_version TEXT DEFAULT '',
+      device_model TEXT DEFAULT '',
+      android_sdk TEXT DEFAULT '',
+      server_url TEXT DEFAULT '',
+      log_excerpt TEXT DEFAULT '',
+      status TEXT DEFAULT 'open',
+      resolved_by TEXT DEFAULT '',
+      resolved_note TEXT DEFAULT '',
+      resolved_at TEXT DEFAULT '',
       created_at TEXT NOT NULL
     )`,
   ];
@@ -627,6 +692,8 @@ function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }
     delete_resource: { title: "🗑️ 移除共享資源", color: 0x0891b2 },
     sync_snapshot: { title: "🔄 快照已同步", color: 0x0891b2 },
     announcement: { title: "📢 團隊協作公告", color: 0xd97706 },
+    bug_report: { title: "🐛 測試錯誤回報", color: 0xd97706 },
+    bug_resolved: { title: "✅ 測試回報已修正", color: 0x16a34a },
     discord_test: { title: "🔔 Discord 通知連線測試", color: 0x16a34a },
   };
   const meta = metaMap[action] || { title: "📣 團隊動態", color: 0x4f46e5 };
@@ -738,6 +805,23 @@ function formatDiscordPayload({ actor, action, targetId, detail, extra, origin }
     fields.push({ name: "決策編號", value: `\`${safeTarget}\``, inline: true });
     if (extra?.decision_summary) fields.push({ name: "決策摘要", value: String(extra.decision_summary).slice(0, 400), inline: false });
     if (extra?.decision_reason) fields.push({ name: "原因", value: String(extra.decision_reason).slice(0, 400), inline: false });
+  } else if (action === "bug_report") {
+    const catLabel = BUG_CATEGORY_LABELS[extra?.category] || String(extra?.category || "其他建議");
+    title = `🐛 測試錯誤回報 ${safeTarget}（${catLabel}）`;
+    if (extra?.category === "crash") meta.color = 0xdc2626;
+    fields.push({ name: "回報人", value: safeActor, inline: true });
+    fields.push({ name: "問題分類", value: catLabel, inline: true });
+    const verPage = `${extra?.app_version || "未知"} · ${extra?.screen_name || "未指定"}`;
+    fields.push({ name: "版本 / 頁面", value: verPage.slice(0, 120), inline: true });
+    const devText = `${extra?.device_model || "未知"}（Android ${extra?.android_sdk || "?"}）`;
+    fields.push({ name: "裝置資訊", value: devText.slice(0, 120), inline: false });
+    if (extra?.description) fields.push({ name: "問題描述", value: String(extra.description).slice(0, 900), inline: false });
+    if (extra?.log_excerpt) fields.push({ name: "精簡錯誤紀錄", value: `\`\`\`\n${String(extra.log_excerpt).slice(0, 850)}\n\`\`\``, inline: false });
+  } else if (action === "bug_resolved") {
+    title = `✅ 測試回報已修正 ${safeTarget}`;
+    fields.push({ name: "處理人", value: safeActor, inline: true });
+    fields.push({ name: "回報單號", value: `\`${safeTarget}\``, inline: true });
+    if (extra?.resolved_note) fields.push({ name: "修正備註", value: String(extra.resolved_note).slice(0, 400), inline: false });
   } else if (action === "add_resource" || action === "delete_resource") {
     fields.push({ name: "操作者", value: safeActor, inline: true });
     fields.push({ name: "分類", value: `\`${safeTarget}\``, inline: true });
@@ -1036,13 +1120,14 @@ async function computeStateVersion(env) {
 }
 
 async function buildLiveState(env, origin) {
-  const [metaRow, taskRes, actRes, handoffRows, resourceRows, decisionRows, handoffCounts, resourceCounts] = await Promise.all([
+  const [metaRow, taskRes, actRes, handoffRows, resourceRows, decisionRows, bugRows, handoffCounts, resourceCounts] = await Promise.all([
     env.DB.prepare("SELECT value_json, updated_at FROM hub_meta WHERE key = 'snapshot'").first(),
     env.DB.prepare("SELECT * FROM tasks ORDER BY sort_order ASC, id ASC").all(),
     env.DB.prepare("SELECT id, actor, action, target_id, detail, created_at FROM activity_logs ORDER BY id DESC LIMIT 30").all(),
     safeQueryAll(env, "SELECT * FROM handoffs ORDER BY id DESC LIMIT 25"),
     safeQueryAll(env, "SELECT * FROM shared_resources ORDER BY id DESC LIMIT 60"),
     safeQueryAll(env, "SELECT * FROM decisions ORDER BY id ASC"),
+    safeQueryAll(env, "SELECT * FROM bug_reports ORDER BY id DESC LIMIT 100"),
     safeQueryAll(env, "SELECT COUNT(*) AS cnt, MAX(id) AS max_id FROM handoffs"),
     safeQueryAll(env, "SELECT COUNT(*) AS cnt, MAX(id) AS max_id FROM shared_resources"),
   ]);
@@ -1053,6 +1138,8 @@ async function buildLiveState(env, origin) {
   const handoffs = handoffRows.map(rowToHandoff);
   const dbResources = resourceRows.map(rowToResource);
   const dbDecisions = decisionRows.map(rowToDecision);
+  const bugReports = bugRows.map(rowToBugReport);
+  const openBugsCount = bugReports.filter((b) => b.status !== "resolved").length;
 
   const resources = mergeResources(snapshot.resources, dbResources);
   const decisions = mergeDecisions(snapshot.decisions, dbDecisions);
@@ -1079,17 +1166,20 @@ async function buildLiveState(env, origin) {
     tasks_pct: totalCount ? Math.round((doneCount / totalCount) * 100) : 0,
     handoffs_count: Number(hMeta.cnt || handoffs.length),
     conflicts_count: fileConflicts.length,
+    open_bugs_count: openBugsCount,
   };
 
   const baseUrl = origin.endsWith("/") ? origin : `${origin}/`;
   const latestActId = activity.length ? activity[0].id : 0;
   const metaTs = (metaRow && metaRow.updated_at) || snapshot.generated_at || taipeiNowFull();
+  const bugVer = `${bugReports.length}/${openBugsCount}/${bugReports.length ? bugReports[0].id : 0}`;
   const version = [
     "v2",
     latestActId,
     `${hMeta.cnt || 0}/${hMeta.max_id || 0}`,
     `${rMeta.cnt || 0}/${rMeta.max_id || 0}`,
     dbDecisions.length,
+    bugVer,
     `${totalCount}/${doneCount}/${pendingReviewCount}/${inProgressCount}/${blockedCount}`,
     metaTs,
   ].join(":");
@@ -1108,6 +1198,7 @@ async function buildLiveState(env, origin) {
     handoffs,
     resources,
     decisions,
+    bug_reports: bugReports,
     file_conflicts: fileConflicts,
     track_stats: trackStats,
     activity_logs: activity,
@@ -2205,6 +2296,111 @@ export default {
       if (pathname === "/api/handoffs" && request.method === "GET") {
         const rows = await safeQueryAll(env, "SELECT * FROM handoffs ORDER BY id DESC LIMIT 25");
         return jsonRes({ items: rows.map(rowToHandoff) });
+      }
+
+      if (pathname === "/api/bug-reports" && request.method === "GET") {
+        const statusFilter = String(url.searchParams.get("status") || "").trim().toLowerCase();
+        const rows = statusFilter === "open" || statusFilter === "resolved"
+          ? await safeQueryAll(env, "SELECT * FROM bug_reports WHERE status = ? ORDER BY id DESC LIMIT 100", statusFilter)
+          : await safeQueryAll(env, "SELECT * FROM bug_reports ORDER BY id DESC LIMIT 100");
+        const reports = rows.map(rowToBugReport);
+        const openCount = reports.filter((b) => b.status !== "resolved").length;
+        return jsonRes({ total: reports.length, open_count: openCount, reports });
+      }
+
+      if (pathname === "/api/bug-reports" && request.method === "POST") {
+        if (!(await verifyBugIngest(request, env))) {
+          return jsonRes({ error: "需要有效的回報驗證金鑰或團隊口令" }, 401);
+        }
+        const body = await readBoundedJson(request);
+        const description = String(body.description || "").trim().slice(0, 2000);
+        const logExcerpt = String(body.log_excerpt || "").trim().slice(0, 4000);
+        if (!description && !logExcerpt) {
+          return jsonRes({ error: "請填寫問題說明或附上錯誤紀錄" }, 400);
+        }
+        const reporterName = String(body.reporter_name || "").trim().slice(0, 60);
+        const rawCat = String(body.category || "other").trim().toLowerCase();
+        const category = Object.prototype.hasOwnProperty.call(BUG_CATEGORY_LABELS, rawCat) ? rawCat : "other";
+        const screenName = String(body.screen_name || "").trim().slice(0, 80);
+        const appVersion = String(body.app_version || "").trim().slice(0, 40);
+        const deviceModel = String(body.device_model || "").trim().slice(0, 80);
+        const androidSdk = String(body.android_sdk || "").trim().slice(0, 32);
+        const serverUrl = String(body.server_url || "").trim().slice(0, 200);
+        const deviceId = String(body.device_id || "").trim().slice(0, 128);
+        const sourceReportId = Number(body.source_report_id || 0) || 0;
+        const createdAt = String(body.created_at || taipeiNowFull()).trim().slice(0, 40) || taipeiNowFull();
+
+        await ensureBoostTables(env);
+        const ins = await env.DB.prepare(
+          `INSERT INTO bug_reports
+           (source_report_id, device_id, reporter_name, category, screen_name, description,
+            app_version, device_model, android_sdk, server_url, log_excerpt, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`
+        )
+          .bind(sourceReportId, deviceId, reporterName, category, screenName, description, appVersion, deviceModel, androidSdk, serverUrl, logExcerpt, createdAt)
+          .run();
+        const newId = Number(ins.meta?.last_row_id || 0);
+        const reportRow = await env.DB.prepare("SELECT * FROM bug_reports WHERE id = ?").bind(newId).first();
+        const report = reportRow ? rowToBugReport(reportRow) : { id: newId, status: "open", category, description };
+        const catLabel = BUG_CATEGORY_LABELS[category] || category;
+        await logActivity(
+          env,
+          reporterName || "組員",
+          "bug_report",
+          `#${newId}`,
+          `[${catLabel}] ${description || logExcerpt.slice(0, 120)}`,
+          ctx,
+          {
+            origin: url.origin,
+            category,
+            screen_name: screenName,
+            app_version: appVersion,
+            device_model: deviceModel,
+            android_sdk: androidSdk,
+            description,
+            log_excerpt: logExcerpt,
+          }
+        );
+        return jsonRes({ ok: true, report }, 201);
+      }
+
+      const bugMatch = pathname.match(/^\/api\/bug-reports\/(\d+)$/);
+      if (bugMatch && request.method === "PATCH") {
+        if (!(await verifyPin(request, env))) {
+          return jsonRes({ error: "需要有效的團隊口令" }, 401);
+        }
+        await ensureBoostTables(env);
+        const bugId = Number(bugMatch[1]);
+        const existing = await env.DB.prepare("SELECT * FROM bug_reports WHERE id = ?").bind(bugId).first();
+        if (!existing) {
+          return jsonRes({ error: "找不到這筆測試回報" }, 404);
+        }
+        const body = await readBoundedJson(request);
+        const nextStatus = body.status === "open" ? "open" : "resolved";
+        const resolvedBy = String(body.resolved_by || body.actor || "團隊成員").trim().slice(0, 40) || "團隊成員";
+        const resolvedNote = String(body.resolved_note || "").trim().slice(0, 400);
+        const resolvedAt = nextStatus === "resolved" ? taipeiNowFull() : "";
+
+        await env.DB.prepare(
+          "UPDATE bug_reports SET status = ?, resolved_by = ?, resolved_note = ?, resolved_at = ? WHERE id = ?"
+        )
+          .bind(nextStatus, nextStatus === "resolved" ? resolvedBy : "", nextStatus === "resolved" ? resolvedNote : "", resolvedAt, bugId)
+          .run();
+        const updatedRow = await env.DB.prepare("SELECT * FROM bug_reports WHERE id = ?").bind(bugId).first();
+        const report = updatedRow ? rowToBugReport(updatedRow) : null;
+        await logActivity(
+          env,
+          resolvedBy,
+          nextStatus === "resolved" ? "bug_resolved" : "update_task",
+          `#${bugId}`,
+          nextStatus === "resolved"
+            ? `已標記測試回報 #${bugId} 為已修正${resolvedNote ? `：${resolvedNote}` : ""}`
+            : `已重新開啟測試回報 #${bugId}`,
+          ctx,
+          { origin: url.origin, resolved_note: resolvedNote }
+        );
+        const state = await buildLiveState(env, url.origin);
+        return jsonRes({ ok: true, report, state });
       }
 
       if (pathname === "/llms.txt" && request.method === "GET") {

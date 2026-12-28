@@ -1093,6 +1093,7 @@
       <button type="button" class="nav-tab" data-tab="ai-sync" role="tab" aria-selected="false">AI 與 MCP 同步中心</button>
       <button type="button" class="nav-tab" data-tab="resources" role="tab" aria-selected="false">共享資源庫 <span class="nav-count" id="navResBadge">0</span></button>
       <button type="button" class="nav-tab" data-tab="decisions" role="tab" aria-selected="false">團隊決策與 API 契約</button>
+      <button type="button" class="nav-tab" data-tab="bugs" role="tab" aria-selected="false">測試回報 <span class="nav-count" id="navBugBadge">0</span></button>
     </nav>
 
     <!-- Tab 1: Progress & Verification Hub -->
@@ -1502,6 +1503,25 @@
             </thead>
             <tbody id="apiTableBody"></tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 6: Bug Reports (Cloudflare D1 permanent storage) -->
+    <section class="tab-panel" id="panel-bugs">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>組員測試錯誤與閃退回報（永久保存於雲端 D1）</h2>
+          <div class="filter-bar">
+            <select id="bugStatusFilter" class="select" aria-label="篩選回報狀態">
+              <option value="all">全部回報</option>
+              <option value="open">待處理</option>
+              <option value="resolved">已修正</option>
+            </select>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="bugReportsList" style="display:grid;gap:12px;"></div>
         </div>
       </div>
     </section>
@@ -3834,6 +3854,117 @@
     }
 
     /* Decisions & API Tab */
+    const BUG_CAT_ZH = {
+      crash: '系統閃退',
+      ocr: '藥單辨識錯誤',
+      pill_verify: '藥丸核對異常',
+      ui: '畫面排版異常',
+      network: '連線或同步問題',
+      other: '其他建議',
+    };
+
+    function renderBugReports() {
+      const listEl = document.getElementById('bugReportsList');
+      const badgeEl = document.getElementById('navBugBadge');
+      const filterEl = document.getElementById('bugStatusFilter');
+      if (!listEl) return;
+      const allBugs = Array.isArray(state.bug_reports) ? state.bug_reports : [];
+      const openCount = allBugs.filter(b => b.status !== 'resolved').length;
+      if (badgeEl) badgeEl.textContent = String(openCount);
+      const filterVal = filterEl ? filterEl.value : 'all';
+      const rows = filterVal === 'all' ? allBugs : allBugs.filter(b => b.status === filterVal);
+      listEl.textContent = '';
+
+      if (!rows.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:18px;border:1px dashed var(--border);border-radius:10px;color:var(--text-muted);text-align:center;';
+        empty.textContent = allBugs.length ? '目前篩選條件下沒有回報紀錄。' : '目前尚無組員錯誤回報（從 Android App「問題回報」送出後會永久保存在這裡）。';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      rows.forEach(b => {
+        const isResolved = b.status === 'resolved';
+        const card = document.createElement('div');
+        card.className = 'adr-card';
+        card.style.borderLeft = isResolved ? '4px solid var(--green, #16a34a)' : (b.category === 'crash' ? '4px solid var(--red, #dc2626)' : '4px solid var(--amber, #d97706)');
+
+        const top = document.createElement('div');
+        top.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;';
+
+        const meta = document.createElement('div');
+        meta.className = 'adr-id';
+        meta.textContent = `#${b.id} · ${isResolved ? '已修正' : '待處理'} · ${BUG_CAT_ZH[b.category] || b.category} · ${b.created_at || ''}`;
+        top.appendChild(meta);
+
+        const actions = document.createElement('div');
+        if (cloudMode) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = isResolved ? 'btn btn-sm btn-ghost' : 'btn-confirm';
+          btn.style.cssText = 'padding:4px 10px;font-size:12px;';
+          btn.textContent = isResolved ? '重新開啟' : '標記已修正';
+          btn.addEventListener('click', async () => {
+            const actor = getMyName() || window.prompt('請輸入處理人姓名：', '團隊成員');
+            if (!actor) return;
+            if (isResolved) {
+              const out = await cloudWrite(`./api/bug-reports/${encodeURIComponent(b.id)}`, 'PATCH', {
+                status: 'open',
+                resolved_by: actor,
+              });
+              if (out) showToast(`已重新開啟回報 #${b.id}`);
+            } else {
+              const note = window.prompt(`標記回報 #${b.id} 為已修正（可留空）：`, '');
+              if (note === null) return;
+              const out = await cloudWrite(`./api/bug-reports/${encodeURIComponent(b.id)}`, 'PATCH', {
+                status: 'resolved',
+                resolved_by: actor,
+                resolved_note: note,
+              });
+              if (out) showToast(`已標記回報 #${b.id} 為已修正`);
+            }
+          });
+          actions.appendChild(btn);
+        }
+        top.appendChild(actions);
+
+        const info = document.createElement('div');
+        info.style.cssText = 'font-size:13px;color:var(--text-muted);margin:6px 0;';
+        info.textContent = `回報人：${b.reporter_name || '匿名組員'} ｜ 版本：${b.app_version || '未知'} ｜ 頁面：${b.screen_name || '未指定'} ｜ 裝置：${b.device_model || '未知'}（Android ${b.android_sdk || '?'}）`;
+
+        const desc = document.createElement('p');
+        desc.style.cssText = 'margin:6px 0;white-space:pre-wrap;font-size:14px;';
+        desc.textContent = b.description || '（無文字說明）';
+
+        card.append(top, info, desc);
+
+        if (b.log_excerpt) {
+          const det = document.createElement('details');
+          det.className = 'collapsible';
+          det.style.marginTop = '8px';
+          const sum = document.createElement('summary');
+          sum.textContent = '展開精簡錯誤紀錄';
+          const pre = document.createElement('pre');
+          pre.style.cssText = 'white-space:pre-wrap;word-break:break-all;font-size:12px;margin:8px;max-height:240px;overflow:auto;';
+          pre.textContent = b.log_excerpt;
+          det.append(sum, pre);
+          card.appendChild(det);
+        }
+
+        if (isResolved && (b.resolved_by || b.resolved_note)) {
+          const resLine = document.createElement('p');
+          resLine.className = 'adr-reason';
+          resLine.textContent = `已由 ${b.resolved_by || '團隊'} 修正${b.resolved_at ? `（${b.resolved_at}）` : ''}${b.resolved_note ? `：${b.resolved_note}` : ''}`;
+          card.appendChild(resLine);
+        }
+
+        listEl.appendChild(card);
+      });
+    }
+
+    const bugFilterEl = document.getElementById('bugStatusFilter');
+    if (bugFilterEl) bugFilterEl.addEventListener('change', () => renderBugReports());
+
     function renderDecisions() {
       const grid = document.getElementById('adrGrid');
       grid.textContent = '';
@@ -4068,6 +4199,7 @@
       renderAiSyncTab();
       renderResources();
       renderDecisions();
+      renderBugReports();
       renderApiTable();
       updateCloudChrome();
       updateProfileChrome();

@@ -70,7 +70,9 @@ from server.events import broker
 from server.notifications import (
     dispatch_bug_report_webhook_async,
     dispatch_webhook_async,
+    forward_bug_report_to_hub_sync,
     resolve_effective_webhook_url,
+    send_bug_report_webhook_sync,
     send_webhook_sync,
     validate_webhook_url,
 )
@@ -1559,9 +1561,47 @@ def v2_submit_bug_report(
             log_excerpt=log_excerpt,
         )
 
+    hub_url = os.getenv("SMARTMED_HUB_URL", "").strip()
+    hub_ingest_key = os.getenv("SMARTMED_BUG_INGEST_KEY", "").strip()
     bug_hook_url = os.getenv("SMARTMED_BUG_WEBHOOK_URL", "").strip()
-    if bug_hook_url:
-        dispatch_bug_report_webhook_async(
+    report_id_out = saved["id"]
+
+    if hub_url and hub_ingest_key:
+        fwd_ok, hub_report_id = forward_bug_report_to_hub_sync(
+            hub_url,
+            hub_ingest_key,
+            {
+                "source_report_id": saved["id"],
+                "device_id": resolved_did,
+                "reporter_name": body.reporter_name,
+                "category": category,
+                "screen_name": body.screen_name,
+                "description": description,
+                "app_version": body.app_version,
+                "device_model": body.device_model,
+                "android_sdk": body.android_sdk,
+                "server_url": body.server_url,
+                "log_excerpt": log_excerpt,
+                "created_at": saved["created_at"],
+            },
+        )
+        if fwd_ok and hub_report_id:
+            report_id_out = hub_report_id
+        elif not fwd_ok and bug_hook_url:
+            send_bug_report_webhook_sync(
+                bug_hook_url,
+                report_id=saved["id"],
+                reporter_name=body.reporter_name,
+                category=category,
+                screen_name=body.screen_name,
+                description=description,
+                app_version=body.app_version,
+                device_model=body.device_model,
+                android_sdk=body.android_sdk,
+                log_excerpt=log_excerpt,
+            )
+    elif bug_hook_url:
+        send_bug_report_webhook_sync(
             bug_hook_url,
             report_id=saved["id"],
             reporter_name=body.reporter_name,
@@ -1576,9 +1616,9 @@ def v2_submit_bug_report(
 
     return {
         "ok": True,
-        "report_id": saved["id"],
+        "report_id": report_id_out,
         "created_at": saved["created_at"],
-        "message_zh": f"已收到您的回報（單號 #{saved['id']}），感謝協助測試。",
+        "message_zh": f"已收到您的回報（單號 #{report_id_out}），感謝協助測試。",
     }
 
 

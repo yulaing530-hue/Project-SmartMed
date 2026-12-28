@@ -272,6 +272,156 @@ _BUG_CATEGORY_ZH = {
 }
 
 
+def _normalize_discord_url(url: str) -> str:
+    return re.sub(r"^https://discordapp\.com/api/webhooks/", "https://discord.com/api/webhooks/", url, flags=re.IGNORECASE)
+
+
+def build_bug_report_payload(
+    url: str,
+    *,
+    report_id: int,
+    reporter_name: str = "",
+    category: str = "other",
+    screen_name: str = "",
+    description: str = "",
+    app_version: str = "",
+    device_model: str = "",
+    android_sdk: str = "",
+    log_excerpt: str = "",
+) -> dict[str, Any]:
+    cat_label = _BUG_CATEGORY_ZH.get(category, category or "其他建議")
+    title = f"SmartMed 測試錯誤回報 #{report_id}（{cat_label}）"
+    color = 0xB8292F if category == "crash" else 0xD97706
+    fields = [
+        {"name": "回報人", "value": (reporter_name or "匿名組員")[:60], "inline": True},
+        {"name": "問題分類", "value": cat_label, "inline": True},
+        {"name": "版本 / 頁面", "value": f"{app_version or '未知'} · {screen_name or '未指定'}"[:120], "inline": True},
+        {"name": "裝置資訊", "value": f"{device_model or '未知'}（Android {android_sdk or '?'}）"[:120], "inline": False},
+        {"name": "問題描述", "value": (description or "（無文字說明）")[:1000], "inline": False},
+    ]
+    if log_excerpt:
+        fields.append({"name": "精簡錯誤紀錄", "value": f"```\n{log_excerpt[:900]}\n```", "inline": False})
+
+    host = (urlparse(url).hostname or "").lower()
+    if "discord.com" in host or "discordapp.com" in host:
+        return {
+            "username": "SmartMed 測試回報",
+            "embeds": [
+                {
+                    "title": title,
+                    "color": color,
+                    "fields": fields,
+                    "footer": {"text": f"SmartMed 2.0 · {taipei_now_iso()}"},
+                }
+            ],
+        }
+    if "hooks.slack.com" in host:
+        return {
+            "text": f"*{title}*\n回報人：{reporter_name or '匿名組員'}\n裝置：{device_model or '未知'} (Android {android_sdk or '?'})\n內容：{(description or log_excerpt)[:600]}",
+        }
+    return {
+        "source": "smartmed-beta-feedback",
+        "report_id": report_id,
+        "category": category,
+        "reporter_name": reporter_name,
+        "screen_name": screen_name,
+        "description": description,
+        "app_version": app_version,
+        "device_model": device_model,
+        "android_sdk": android_sdk,
+        "log_excerpt": log_excerpt[:1500],
+        "timestamp": taipei_now_iso(),
+    }
+
+
+def send_bug_report_webhook_sync(
+    url: str | None,
+    *,
+    report_id: int,
+    reporter_name: str = "",
+    category: str = "other",
+    screen_name: str = "",
+    description: str = "",
+    app_version: str = "",
+    device_model: str = "",
+    android_sdk: str = "",
+    log_excerpt: str = "",
+    timeout_seconds: float = 4.0,
+) -> tuple[bool, str]:
+    raw = (url or "").strip()
+    if not raw:
+        return False, "尚未設定錯誤回報通知網址。"
+    if os.getenv("SMARTMED_ENABLE_WEBHOOKS", "1").strip().lower() in ("0", "false", "no"):
+        return False, "Webhook 通知已停用。"
+    try:
+        validated = _normalize_discord_url(validate_webhook_url(raw))
+        if not validated:
+            return False, "尚未設定錯誤回報通知網址。"
+        _verify_resolved_host_safe(validated)
+    except Exception as exc:
+        logger.warning("Bug report webhook validation failed (#%s): %s", report_id, exc)
+        return False, str(exc)
+
+    payload = build_bug_report_payload(
+        validated,
+        report_id=report_id,
+        reporter_name=reporter_name,
+        category=category,
+        screen_name=screen_name,
+        description=description,
+        app_version=app_version,
+        device_model=device_model,
+        android_sdk=android_sdk,
+        log_excerpt=log_excerpt,
+    )
+    try:
+        with httpx.Client(timeout=timeout_seconds, follow_redirects=False) as client:
+            resp = client.post(
+                validated,
+                json=payload,
+                headers={"Content-Type": "application/json", "User-Agent": "SmartMed-Feedback-Notifier/2.0"},
+            )
+        if 200 <= resp.status_code < 300:
+            return True, "通知已送出。"
+        logger.warning("Bug report webhook HTTP %s (#%s)", resp.status_code, report_id)
+        return False, f"HTTP {resp.status_code}"
+    except Exception as exc:
+        logger.warning("Bug report webhook error (#%s): %s", report_id, exc)
+        return False, str(exc)
+
+
+def forward_bug_report_to_hub_sync(
+    hub_url: str | None,
+    ingest_key: str | None,
+    report_payload: dict[str, Any],
+    timeout_seconds: float = 4.0,
+) -> tuple[bool, int | None]:
+    base = (hub_url or "").strip().rstrip("/")
+    key = (ingest_key or "").strip()
+    if not base or not key:
+        return False, None
+    try:
+        with httpx.Client(timeout=timeout_seconds, follow_redirects=False) as client:
+            resp = client.post(
+                f"{base}/api/bug-reports",
+                json=report_payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Bug-Ingest-Key": key,
+                    "User-Agent": "SmartMed-CloudRun-Feedback/2.0",
+                },
+            )
+        if 200 <= resp.status_code < 300:
+            data = resp.json() if resp.content else {}
+            hub_id = data.get("report", {}).get("id") if isinstance(data, dict) else None
+            return True, int(hub_id) if isinstance(hub_id, int) else None
+        logger.warning("Hub bug report forward HTTP %s", resp.status_code)
+        return False, None
+    except Exception as exc:
+        logger.warning("Hub bug report forward error: %s", exc)
+        return False, None
+
+
 def dispatch_bug_report_webhook_async(
     url: str | None,
     *,
@@ -293,71 +443,18 @@ def dispatch_bug_report_webhook_async(
         return False
 
     def _worker() -> None:
-        try:
-            validated = validate_webhook_url(raw)
-            if not validated:
-                return
-            _verify_resolved_host_safe(validated)
-        except Exception as exc:
-            logger.warning("Bug report webhook validation failed (#%s): %s", report_id, exc)
-            return
-
-        cat_label = _BUG_CATEGORY_ZH.get(category, category or "其他建議")
-        title = f"SmartMed 測試錯誤回報 #{report_id}（{cat_label}）"
-        color = 0xB8292F if category == "crash" else 0xD97706
-        fields = [
-            {"name": "回報人", value: (reporter_name or "匿名組員")[:60], "inline": True},
-            {"name": "問題分類", value: cat_label, "inline": True},
-            {"name": "版本 / 頁面", value: f"{app_version or '未知'} · {screen_name or '未指定'}"[:120], "inline": True},
-            {"name": "裝置資訊", value: f"{device_model or '未知'}（Android {android_sdk or '?'}）"[:120], "inline": False},
-            {"name": "問題描述", value: (description or "（無文字說明）")[:1000], "inline": False},
-        ]
-        if log_excerpt:
-            fields.append({"name": "精簡錯誤紀錄", value: f"```\n{log_excerpt[:900]}\n```", "inline": False})
-
-        host = (urlparse(validated).hostname or "").lower()
-        if "discord.com" in host or "discordapp.com" in host:
-            payload: dict[str, Any] = {
-                "username": "SmartMed 測試回報",
-                "embeds": [
-                    {
-                        "title": title,
-                        "color": color,
-                        "fields": fields,
-                        "footer": {"text": f"SmartMed 2.0 · {taipei_now_iso()}"},
-                    }
-                ],
-            }
-        elif "hooks.slack.com" in host:
-            payload = {
-                "text": f"*{title}*\n回報人：{reporter_name or '匿名組員'}\n裝置：{device_model or '未知'} (Android {android_sdk or '?'})\n內容：{(description or log_excerpt)[:600]}",
-            }
-        else:
-            payload = {
-                "source": "smartmed-beta-feedback",
-                "report_id": report_id,
-                "category": category,
-                "reporter_name": reporter_name,
-                "screen_name": screen_name,
-                "description": description,
-                "app_version": app_version,
-                "device_model": device_model,
-                "android_sdk": android_sdk,
-                "log_excerpt": log_excerpt[:1500],
-                "timestamp": taipei_now_iso(),
-            }
-
-        try:
-            with httpx.Client(timeout=5.0, follow_redirects=False) as client:
-                resp = client.post(
-                    validated,
-                    json=payload,
-                    headers={"Content-Type": "application/json", "User-Agent": "SmartMed-Feedback-Notifier/2.0"},
-                )
-            if not (200 <= resp.status_code < 300):
-                logger.warning("Bug report webhook HTTP %s (#%s)", resp.status_code, report_id)
-        except Exception as exc:
-            logger.warning("Bug report webhook error (#%s): %s", report_id, exc)
+        send_bug_report_webhook_sync(
+            raw,
+            report_id=report_id,
+            reporter_name=reporter_name,
+            category=category,
+            screen_name=screen_name,
+            description=description,
+            app_version=app_version,
+            device_model=device_model,
+            android_sdk=android_sdk,
+            log_excerpt=log_excerpt,
+        )
 
     t = threading.Thread(target=_worker, name=f"smartmed-bug-hook-{report_id}", daemon=True)
     t.start()

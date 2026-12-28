@@ -350,7 +350,7 @@ test("dynamic llms.txt, llms-full.txt, per-track llms-track/*.txt, health, and v
 
   const health = await (await req(env, "/api/health")).json();
   assert.equal(health.ok, true);
-  assert.equal(health.server_version, "2.2.2");
+  assert.equal(health.server_version, "2.3.0");
 
   const ver = await (await req(env, "/api/version")).json();
   assert.ok(ver.version.startsWith("v2:"));
@@ -390,7 +390,7 @@ test("MCP 2.0 protocol: GET discovery, initialize, 11 tools, 6 resources, 3 prom
   };
 
   const init = await mcpCall("initialize");
-  assert.equal(init.result.serverInfo.version, "2.2.2");
+  assert.equal(init.result.serverInfo.version, "2.3.0");
   assert.ok(init.result.capabilities.prompts);
 
   const toolsList = await mcpCall("tools/list");
@@ -679,7 +679,7 @@ test("Discord webhook notifications: embed content, SSRF guard, graceful failure
     const badEnv = { ...makeEnv(), DISCORD_WEBHOOK_URL: "https://evil.example.com/api/webhooks/1/2", __AWAIT_WEBHOOK_FOR_TEST: true };
     await seedSnapshot(badEnv);
     const badHealth = await (await req(badEnv, "/api/health")).json();
-    assert.equal(badHealth.server_version, "2.2.2");
+    assert.equal(badHealth.server_version, "2.3.0");
     assert.equal(badHealth.discord_configured, false);
     const badTest = await req(badEnv, "/api/integrations/discord/test", { method: "POST", pin: TEST_PIN });
     assert.equal(badTest.status, 400);
@@ -951,4 +951,75 @@ test("HttpOnly session cookie auth: login sets cookie, authorizes writes, logout
   const clearHdr = logoutRes.headers.get("Set-Cookie") || "";
   assert.match(clearHdr, /Max-Age=0/);
   assert.match(clearHdr, /HttpOnly/);
+});
+
+test("bug reports D1 persistence: ingest key auth, Discord embed, resolve with TEAM_PIN", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return new Response(null, { status: 204 });
+  };
+  try {
+    const env = {
+      ...makeEnv(),
+      BUG_INGEST_KEY: "ingest-secret-xyz",
+      DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/123456789/abcdef-token",
+      __AWAIT_WEBHOOK_FOR_TEST: true,
+    };
+    await seedSnapshot(env);
+    calls.length = 0;
+
+    // 1. Unauthorized POST rejected
+    const bad = await worker.fetch(new Request("https://hub.example.test/api/bug-reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bug-Ingest-Key": "wrong" },
+      body: JSON.stringify({ description: "nope" }),
+    }), env);
+    assert.equal(bad.status, 401);
+
+    // 2. Valid POST with X-Bug-Ingest-Key persists to D1 & pushes Discord embed
+    const ok = await worker.fetch(new Request("https://hub.example.test/api/bug-reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bug-Ingest-Key": "ingest-secret-xyz" },
+      body: JSON.stringify({
+        reporter_name: "林宥良",
+        category: "ui",
+        screen_name: "SettingsFamilyActivity",
+        description: "回報測試",
+        app_version: "2.0.1",
+        device_model: "samsung SM-S9280",
+        android_sdk: "17",
+      }),
+    }), env);
+    assert.equal(ok.status, 201);
+    const created = await ok.json();
+    assert.equal(created.ok, true);
+    assert.equal(created.report.status, "open");
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].body.embeds[0].title, /測試錯誤回報 #1/);
+
+    // 3. Ingest key CANNOT resolve bug reports (requires TEAM_PIN)
+    const forbidResolve = await worker.fetch(new Request(`https://hub.example.test/api/bug-reports/${created.report.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-Bug-Ingest-Key": "ingest-secret-xyz" },
+      body: JSON.stringify({ status: "resolved", resolved_by: "attacker" }),
+    }), env);
+    assert.equal(forbidResolve.status, 401);
+
+    // 4. Human TEAM_PIN marks report resolved & pushes green Discord embed
+    const resolveRes = await req(env, `/api/bug-reports/${created.report.id}`, {
+      method: "PATCH",
+      pin: TEST_PIN,
+      body: { status: "resolved", resolved_by: "Frank", resolved_note: "已修正 notifications.py 引號" },
+    });
+    assert.equal(resolveRes.status, 200);
+    const resolvedJson = await resolveRes.json();
+    assert.equal(resolvedJson.report.status, "resolved");
+    assert.equal(resolvedJson.report.resolved_by, "Frank");
+    assert.equal(resolvedJson.state.metrics.open_bugs_count, 0);
+    assert.match(calls[calls.length - 1].body.embeds[0].title, /已修正 #1/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
