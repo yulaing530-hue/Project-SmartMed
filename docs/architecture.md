@@ -1,6 +1,6 @@
 # 智藥管家（SmartMed 2.0）系統架構圖表
 
-> 更新日期：2026-12-25  
+> 更新日期：2026-12-28  
 > 本文所有目錄、API 端點、資料庫欄位與筆數皆直接對應本機原始碼與 SQLite 實測結果。  
 > 若需互動式分頁瀏覽、關鍵字搜尋與狀態篩選，請直接雙擊開啟 [architecture.html](architecture.html)。
 
@@ -10,7 +10,7 @@
 
 1. [圖 1：系統全景分層架構](#圖-1系統全景分層架構)
 2. [圖 2：核心業務資料流時序圖](#圖-2核心業務資料流時序圖)
-3. [圖 3：26 支 FastAPI 端點分類地圖](#圖-326-支-fastapi-端點分類地圖)
+3. [圖 3：33 支 FastAPI 端點分類地圖](#圖-333-支-fastapi-端點分類地圖)
 4. [圖 4：雙 SQLite 資料庫 ER 關聯圖](#圖-4雙-sqlite-資料庫-er-關聯圖)
 5. [圖 5：雙端前端架構圖](#圖-5雙端前端架構圖)
 6. [圖 6：模組完成度與演進路線](#圖-6模組完成度與演進路線)
@@ -20,27 +20,28 @@
 
 ## 圖 1：系統全景分層架構
 
-全專案拆分為 **7 大分類**：使用端、後端 API 與事件層、視覺與 AI 辨識管線、4 層確定性臨床安全引擎、雙 SQLite 資料庫與模型權重、資料工程與測試、文件與遺留區。
+全專案拆分為 **7 大分類**：使用端、後端 API 與事件層、視覺與 AI 辨識管線、4 層確定性臨床安全引擎、雙 SQLite 資料庫與模型權重、資料工程／Hub／CI 與測試、文件與遺留區。
 
 ```mermaid
 flowchart TD
     subgraph CLIENTS["1. 使用端 Clients"]
-        AND["Android 長輩端 (App/) — 7 個 Activity + 提醒 / TTS"]
-        WEB["家屬 Web 儀表板原型 (server/web/)"]
+        AND["Android 長輩端 v2.0.0 (App/) — 8 個 Activity · 桌面小工具 · 開機鬧鐘重生 · TTS"]
+        WEB["家屬 Web 正式版「藥房索引櫃」(server/web/) — A4 看診總表 · QR 配對 · 展示劇本"]
         PROTO["靜態互動設計原型 (prototype/index.html)"]
     end
 
     subgraph API["2. 後端 API 與即時事件層 (server/)"]
-        MAIN["server/main.py (FastAPI, 26 個端點)"]
-        EVT["server/events.py (SSE 即時推播)"]
+        MAIN["server/main.py (FastAPI, 33 支端點 · 冪等鍵支援)"]
+        EVT["server/events.py (SSE 即時推播) · notifications.py (Webhook SSRF 防護) · qr_code.py"]
         CORE["server/db.py · schemas.py · config.py · demo_seed.py"]
     end
 
     subgraph VISION["3. 視覺與 AI 辨識管線 (server/vision/)"]
-        OCR["prescription_ocr.py (RapidOCR 2D + PII 自動遮蔽)"]
-        PV["pill_verify.py (三階段藥丸核對串接)"]
-        DET["pill_detector_onnx.py (YOLO11s ONNX + OpenCV fallback)"]
-        EMB["pill_embedder.py (DINOv2-small + pill_cache)"]
+        OCR["prescription_ocr.py (RapidOCR 2D + 劑量守恆校正 + PII 遮蔽)"]
+        PV["pill_verify.py (五層消融可開關藥丸核對管線)"]
+        DET["pill_detector_onnx.py (YOLO11s-seg ONNX + OpenCV fallback)"]
+        EMB["pill_embedder.py (DINOv2-small ONNX + pill_cache)"]
+        GUARD["aruco_mat.py · conformal_guard.py · imprint_local.py · multi_packet.py"]
         VLM["imprint_vlm.py (選配 Gemini 2.5 Flash 刻字核對)"]
     end
 
@@ -52,23 +53,24 @@ flowchart TD
 
     subgraph DATA["5. 雙 SQLite 資料庫與模型權重"]
         DRUGDB[("data/drugs.db (54.5 MB, 12 張表)")]
-        APPDB[("data/smartmed_app.db (9 張表)")]
+        APPDB[("data/smartmed_app.db (11 張表: 含 alert_dispatches 與 idempotency_keys)")]
         CACHE[("data/pill_cache/ (TFDA 參考圖快取)")]
-        MODEL["models/pill_detector.onnx (YOLO11s, mAP50=93.2%)"]
+        MODEL["models/pill_detector_seg.onnx + pill_embedder.onnx (Google Drive 自動下載)"]
     end
 
-    subgraph MLOPS["6. 資料工程 / 訓練 / 測試"]
-        TOOLS["tools/ (bootstrap_kb · import_drugs · eval_pill_verify)"]
+    subgraph MLOPS["6. 資料工程 / 雲端 Hub / CI 與測試"]
+        TOOLS["tools/ (bootstrap_kb · import_drugs · eval_pill_verify · download_models · sync_hub)"]
         NB["notebooks/SmartMed_YOLO11_Pill_Train.ipynb"]
-        TESTS["tests/test_smartmed_api.py (23/23 通過)"]
+        HUB["workers/smartmed-hub/ (Cloudflare D1 + MCP 2.0 + 中文 Discord 推播 v2.2.2)"]
+        TESTS["tests/ (65 Python) · App/test (31 Android) · Hub (10 Worker) + GitHub Actions CI"]
     end
 
     subgraph DOCS["7. 文件與遺留區"]
-        ACTIVE_DOC["PRODUCT.md · DESIGN.md · docs/api.md"]
-        LEGACY["遺留區: Project-SmartMed/ · meds.db · yolov8n.*"]
+        ACTIVE_DOC["PRODUCT.md · DESIGN.md · AGENTS.md · docs/api.md · docs/deployment.md"]
+        LEGACY["遺留區: Project-SmartMed/ · meds.db · yolov8n.* · test_pill.jpg"]
     end
 
-    AND -->|"HTTP / JSON"| MAIN
+    AND -->|"HTTP / JSON (HTTPS 強制 / 開發明文分離)"| MAIN
     WEB -->|"HTTP + SSE"| MAIN
     MAIN --> EVT
     MAIN --> CORE
@@ -77,8 +79,10 @@ flowchart TD
     MAIN --> SAFE
     PV --> DET
     PV --> EMB
+    PV --> GUARD
     PV --> VLM
     DET --> MODEL
+    EMB --> MODEL
     EMB --> CACHE
     OCR --> KB
     SAFE --> NORM
@@ -86,9 +90,10 @@ flowchart TD
     KB --> DRUGDB
     CORE --> APPDB
     TOOLS --> DRUGDB
+    TOOLS --> HUB
     NB -.->|"Colab T4 訓練匯出"| MODEL
-    TESTS -.->|"驗證 API 與引擎"| MAIN
-    ACTIVE_DOC -.->|"規格定義"| MAIN
+    TESTS -.->|"驗證 API、App 與 Hub"| MAIN
+    ACTIVE_DOC -.->|"規格與部署定義"| MAIN
 ```
 
 ---
@@ -101,58 +106,58 @@ flowchart TD
 sequenceDiagram
     autonumber
     actor Elder as 長輩 / 照顧者
-    participant Client as Android App / Web 原型
+    participant Client as Android App v2.0 / 家屬 Web
     participant API as FastAPI (server/main.py)
     participant OCR as prescription_ocr.py
     participant PV as pill_verify.py
     participant Safety as safety_engine.py + kb.py
     participant DB as SQLite (drugs.db / smartmed_app.db)
-    participant SSE as events.py (SSE)
+    participant Notify as events.py (SSE) + notifications.py (Webhook)
     actor Family as 家屬端
 
     rect rgb(240, 253, 250)
         Note over Elder,Family: Flow A — 藥單掃描與 4 層跨院安全審核
         Elder->>Client: 拍藥單上傳
         Client->>API: "POST /api/v2/prescriptions/scan"
-        API->>OCR: RapidOCR 2D 座標解析 + PII 自動遮蔽
+        API->>OCR: RapidOCR 2D 座標解析 + 劑量守恆 + PII 遮蔽
         OCR->>Safety: 查詢 TFDA 藥證與外觀候選
         Safety->>DB: "查 drugs.db (66,610 藥證 / 63,111 DDInter / 33 精選 DDI)"
         Safety-->>API: 4 層檢查結果 (重複用藥 / DDI / 過敏 / Beers)
         API-->>Client: 回傳草稿與風險警示
-        Elder->>Client: 確認後儲存
-        Client->>API: "POST /api/v2/prescriptions"
-        API->>DB: "寫入 smartmed_app.db (prescriptions + meds)"
-        API->>SSE: 發布即時事件
-        SSE-->>Family: "GET /api/v2/caregiver/events 即時更新"
+        Elder->>Client: 確認後儲存 (帶 Idempotency-Key 防重複寫入)
+        Client->>API: "POST /api/v2/prescriptions (409 危急過敏攔截)"
+        API->>DB: "寫入 smartmed_app.db (prescriptions + meds + idempotency_keys)"
+        API->>Notify: 發布即時事件並於高風險時觸發 Webhook
+        Notify-->>Family: "SSE + Webhook 主動推播"
     end
 
     rect rgb(239, 246, 255)
-        Note over Elder,Family: Flow B — 吃藥前整包藥丸三階段核對
-        Elder->>Client: 把當餐藥丸倒在深色桌面拍照
+        Note over Elder,Family: Flow B — 吃藥前整包藥丸五層核對與漏服提醒
+        Elder->>Client: 把當餐藥丸倒在深色桌面或核對墊拍照
         Client->>API: "POST /api/v2/pills/verify"
         API->>PV: 依該時段應服清單啟動核對
-        PV->>PV: "Stage 1: pill_detector_onnx.py (YOLO11s ONNX / OpenCV fallback)"
+        PV->>PV: "ArUco 校正 + YOLO11s-seg + 匈牙利指派"
         PV->>DB: 讀取 TFDA 參考外觀與個人本尊設定
-        PV->>PV: "Stage 2: pill_embedder.py (DINOv2-small + pill_cache)"
-        PV->>PV: "Stage 3: imprint_vlm.py (選配 Gemini 2.5 Flash 刻字核對)"
-        PV-->>API: 標註框、每顆放大截圖 (crop_base64) 與比對結果
+        PV->>PV: "DINOv2-small + Conformal Guard (+ 選配刻字核對)"
+        PV-->>API: 標註框、每顆放大截圖 (crop_base64) 與 6 種結論
         API-->>Client: 顯示核對結果與放大核對證據
         Elder->>Client: 記錄服藥完成
-        Client->>API: "POST /api/v2/adherence/slot"
-        API->>DB: "寫入 adherence_logs + audit_events"
-        API->>SSE: 通知家屬已完成服藥核對
+        Client->>API: "POST /api/v2/adherence/slot (或排程檢查 check-overdue)"
+        API->>DB: "寫入 adherence_logs + audit_events + alert_dispatches"
+        API->>Notify: 通知家屬已完成服藥核對或逾期未服
+        Notify-->>Family: "SSE + Webhook 主動推播"
     end
 ```
 
 ---
 
-## 圖 3：26 支 FastAPI 端點分類地圖
+## 圖 3：33 支 FastAPI 端點分類地圖
 
-`server/main.py` 實測共 **26 個端點**，按業務領域分為 **7 群**：
+`server/main.py` 實測共 **33 支端點**，按業務領域分為 **7 群**：
 
 ```mermaid
 flowchart LR
-    API["server/main.py (共 26 支端點)"]
+    API["server/main.py (共 33 支端點)"]
 
     subgraph G1["頁面與舊版相容 (4)"]
         R1["GET /dashboard"]
@@ -161,44 +166,51 @@ flowchart LR
         R4["GET /history"]
     end
 
-    subgraph G2["系統與裝置認證 (5)"]
+    subgraph G2["系統、認證與配對通知 (6)"]
         R5["GET /api/v2/health"]
         R6["POST /api/v2/auth/device"]
         R7["GET /api/v2/profile"]
         R8["PUT /api/v2/profile"]
-        R9["POST /api/v2/pairing/code"]
+        R9["POST /api/v2/profile/webhook/test"]
+        R10["POST /api/v2/pairing/code"]
     end
 
     subgraph G3["藥單掃描與管理 (5)"]
-        R10["POST /api/v2/prescriptions/scan"]
-        R11["POST /api/v2/prescriptions/preview-safety"]
-        R12["POST /api/v2/prescriptions"]
-        R13["GET /api/v2/prescriptions"]
-        R14["DELETE /api/v2/prescriptions/{prescription_id}"]
+        R11["POST /api/v2/prescriptions/scan"]
+        R12["POST /api/v2/prescriptions/preview-safety"]
+        R13["POST /api/v2/prescriptions"]
+        R14["GET /api/v2/prescriptions"]
+        R15["DELETE /api/v2/prescriptions/{prescription_id}"]
     end
 
-    subgraph G4["診所記憶與藥丸核對 (3)"]
-        R15["POST /api/v2/clinic-memory"]
-        R16["POST /api/v2/prescriptions/meds/{med_id}/reference-pill"]
-        R17["POST /api/v2/pills/verify"]
+    subgraph G4["診所記憶與藥丸核對 (5)"]
+        R16["POST /api/v2/clinic-memory"]
+        R17["POST /api/v2/prescriptions/meds/{med_id}/reference-pill"]
+        R18["GET /api/v2/pills/aruco-mat.png"]
+        R19["POST /api/v2/pills/multi-packet-enroll"]
+        R20["POST /api/v2/pills/verify"]
     end
 
-    subgraph G5["排程與用藥依從 (3)"]
-        R18["GET /api/v2/schedule/today"]
-        R19["POST /api/v2/adherence/slot"]
-        R20["POST /api/v2/adherence/sync"]
+    subgraph G5["排程、依從與漏服檢查 (4)"]
+        R21["GET /api/v2/schedule/today"]
+        R22["POST /api/v2/adherence/slot"]
+        R23["POST /api/v2/adherence/check-overdue"]
+        R24["POST /api/v2/adherence/sync"]
     end
 
-    subgraph G6["家屬協作與即時串流 (4)"]
-        R21["POST /api/v2/caregiver/pair"]
-        R22["POST /api/v2/caregiver/follow-device"]
-        R23["GET /api/v2/caregiver/overview"]
-        R24["GET /api/v2/caregiver/events"]
+    subgraph G6["家屬協作、通知與串流 (7)"]
+        R25["POST /api/v2/caregiver/pair"]
+        R26["POST /api/v2/caregiver/follow-device"]
+        R27["GET /api/v2/caregiver/overview"]
+        R28["GET /api/v2/caregiver/events"]
+        R29["PUT /api/v2/caregiver/webhook"]
+        R30["POST /api/v2/caregiver/webhook/test"]
+        R31["POST /api/v2/caregiver/check-overdue"]
     end
 
     subgraph G7["Demo 展示輔助 (2)"]
-        R25["POST /api/v2/demo/seed"]
-        R26["POST /api/v2/demo/simulate"]
+        R32["POST /api/v2/demo/seed"]
+        R33["POST /api/v2/demo/simulate"]
     end
 
     API --> G1
@@ -316,7 +328,7 @@ erDiagram
     }
 ```
 
-### 4B：`data/smartmed_app.db` — 運行時 App 資料（9 張表）
+### 4B：`data/smartmed_app.db` — 運行時 App 資料（11 張表）
 
 ```mermaid
 erDiagram
@@ -327,9 +339,11 @@ erDiagram
     users ||--o{ clinic_drug_memory : "診所藥證記憶"
     users ||--o{ caregiver_sessions : "家屬連線"
     users ||--o{ pairing_codes : "配對碼"
+    users ||--o{ alert_dispatches : "通知去重"
+    users ||--o{ idempotency_keys : "冪等鍵快取"
 
     users {
-        TEXT device_id PK "11 筆"
+        TEXT device_id PK "長輩裝置 UUID"
         TEXT device_secret_hash
         TEXT elder_name
         INTEGER age
@@ -338,6 +352,7 @@ erDiagram
         TEXT caregiver_name
         TEXT caregiver_phone
         TEXT pharmacist_phone
+        TEXT caregiver_webhook_url
     }
     prescriptions {
         INTEGER id PK "20 筆"
@@ -398,9 +413,24 @@ erDiagram
         TEXT payload_json
     }
     legacy_scans {
-        INTEGER id PK "0 筆"
+        INTEGER id PK
         TEXT device_id
         TEXT meds_json
+    }
+    alert_dispatches {
+        TEXT device_id PK,FK
+        TEXT dedup_key PK
+        TEXT dispatched_at
+    }
+    idempotency_keys {
+        TEXT device_id PK,FK
+        TEXT endpoint PK
+        TEXT idempotency_key PK
+        TEXT request_hash
+        INTEGER status_code
+        TEXT response_json
+        TEXT created_at
+        TEXT expires_at
     }
 ```
 
@@ -408,38 +438,42 @@ erDiagram
 
 ## 圖 5：雙端前端架構圖
 
-完整呈現 **Android 長輩端頁面跳轉（依真實 Intent 解析）**、共用基礎設施與 Model，以及 **Web 家屬端原型**與**靜態設計原型**的區隔。
+完整呈現 **Android 長輩端 v2.0.0 頁面跳轉（依真實 Intent 解析）**、共用基礎設施與 Model，以及 **Web 家屬端正式版「藥房索引櫃」**與**靜態設計原型**的區隔。
 
 ```mermaid
 flowchart LR
-    subgraph AND_UI["Android 長輩端頁面 (App/, 皆繼承 BaseActivity)"]
+    subgraph AND_UI["Android 長輩端頁面 (App/, 8 個 Activity 皆繼承 BaseActivity)"]
         BASE["BaseActivity"]
         MAIN_A["MainActivity (首頁)"]
         SCAN_A["ScanResultActivity (掃描結果)"]
         DRUG_A["DrugDetailActivity (藥品詳情)"]
         HIST_A["HistoryActivity (歷史紀錄)"]
-        SET_A["SettingsFamilyActivity (家屬與設定)"]
-        ADD_A["AddPatientActivity (新增長輩)"]
+        SET_A["SettingsFamilyActivity (家屬與 QR 配對)"]
+        ADD_A["AddPatientActivity (長輩資料)"]
+        VERIFY_A["PillVerifyActivity (拍藥丸核對)"]
+        MULTI_A["MultiPacketEnrollActivity (多包自動建檔)"]
     end
 
     subgraph AND_INFRA["Android 核心模組與 Model"]
-        CLIENT["network/SmartMedApiClient"]
-        REM["reminder/ReminderModule"]
-        TTS["util/TtsHelper"]
-        IMG["util/ImagePreprocessor"]
-        PREFS["config/AppPrefs"]
-        MODELS["model/: ScanResponse · PrescriptionRecord · MedItem · DuplicateAlert · MatchInfo · ReminderSlot"]
+        CLIENT["network/SmartMedApiClient (v2 + 409 處理)"]
+        REM["reminder/ReminderModule · DoseReminderReceiver · BootCompletedReceiver"]
+        WIDGET["widget/SmartMedWidgetProvider · SmartMedWidgetFormatter (桌面大字小工具)"]
+        UTIL["util/TtsHelper · ImagePreprocessor · TimingMapper · DisplayTextSanitizer"]
+        PREFS["config/AppPrefs · res/xml/network_security_config (正式 HTTPS / 開發區網分離)"]
+        MODELS["model/: ScanResponse · PrescriptionRecord · MedItem · PillVerifyResponse · MultiPacketEnrollResponse · PairingCodeResponse"]
         ADAPT["Adapter: MedCardAdapter · HistoryAdapter"]
     end
 
     subgraph WEB_UI["Web 家屬端與靜態原型"]
-        SWEB["server/web/ (index.html · app.js · styles.css) — 測試原型 / 模板"]
+        SWEB["server/web/ (正式版「藥房索引櫃」— A4 列印 · QR 配對 · Webhook · 展示劇本)"]
         PROTO["prototype/index.html — 靜態互動設計原型"]
     end
 
     MAIN_A --> SCAN_A
     MAIN_A --> HIST_A
     MAIN_A --> SET_A
+    MAIN_A --> VERIFY_A
+    VERIFY_A --> MULTI_A
     SCAN_A --> DRUG_A
     SCAN_A --> HIST_A
     DRUG_A --> SET_A
@@ -448,8 +482,8 @@ flowchart LR
     AND_UI -.->|"繼承"| BASE
     AND_UI --> CLIENT
     AND_UI --> REM
-    AND_UI --> TTS
-    AND_UI --> IMG
+    AND_UI --> WIDGET
+    AND_UI --> UTIL
     AND_UI --> PREFS
     AND_UI --> ADAPT
     CLIENT --> MODELS
@@ -461,28 +495,22 @@ flowchart LR
 
 ## 圖 6：模組完成度與演進路線
 
-清楚區隔目前「已上線實測通過」、「僅為原型／模板」、「下一階段規劃（Pill-Graph 2.0）」與「歷史遺留區」。
+清楚區隔目前「已開發完成並通過自動化測試（待人工驗收）」、「後續驗收與實測」、「靜態設計稿」與「歷史遺留區」。
 
 ```mermaid
 flowchart LR
-    subgraph DONE["已完成並通過驗證"]
-        D1["臨床知識庫 drugs.db (TFDA + DDInter 2.0, 63,111 筆)"]
-        D2["4 層安全引擎 + 2D 藥單 OCR + PII 遮蔽"]
-        D3["混合式藥丸辨識管線 (YOLO11s ONNX + DINOv2 + VLM)"]
-        D4["FastAPI 26 支端點 + SSE 即時推播 + 23 項測試 OK"]
+    subgraph DONE["已開發完成並通過測試 (Pill-Graph 2.0 Stage 1–4)"]
+        D1["Stage 1–3 核心: 雙層 DDI · 10 碼健保碼 · YOLO11s-seg + DINOv2 · Conformal Guard · 多包融合 · ArUco 墊"]
+        D2["Stage 4 Web 正式版: 藥房索引櫃 · A4 看診總表 · QR 配對 · Webhook 主動通知 · 展示劇本"]
+        D3["Stage 4 Android v2.0.0: 8 Activity · 桌面小工具 · 開機鬧鐘重生 · 多包自動建檔 · HTTPS 安全設定"]
+        D4["團隊協作與 CI: Cloudflare Hub v2.2.2 + 中文 Discord 推播 + GitHub Actions (65 Python / 31 Android / 10 Hub)"]
     end
 
-    subgraph PROTO_ST["原型 / 模板 (未定案)"]
-        P1["server/web/ (家屬 Web 儀表板測試原型)"]
-        P2["App/ (舊版 UI 尚未完整接通 v2 藥丸核對)"]
-        P3["prototype/index.html (互動設計原型)"]
-    end
-
-    subgraph PLAN_ST["規劃中：SmartMed Pill-Graph 2.0"]
-        S1["Stage 1 (P0 止血): 品牌查詢修正 · 10 碼健保碼解碼 · 匈牙利指派"]
-        S2["Stage 2 (模型升級): YOLO11s-seg + DINOv2-LoRA"]
-        S3["Stage 3 (安全保證): Conformal Guard · 本地刻字 OCR · 多包融合"]
-        S4["Stage 4 (正式雙端): Web 儀表板 · Android 串接 · 150 張評測"]
+    subgraph NEXT["後續驗收、實測與部署"]
+        N1["人工驗收確認 (Cloud Hub 10 項待人工確認)"]
+        N2["實體手機實測 + 真實藥丸小樣本校準 (conformal_calibration.json)"]
+        N3["正式 HTTPS 雲端部署 (Cloud Run / Cloudflare Tunnel)"]
+        N4["口試簡報定稿"]
     end
 
     subgraph LEGACY_ST["歷史遺留 (避免誤改)"]
@@ -490,12 +518,11 @@ flowchart LR
         L2["根目錄 meds.db · yolov8n.pt · yolov8n.onnx · test_pill.jpg"]
     end
 
-    D1 --> S1
-    D2 --> S1
-    D3 --> S2
-    S1 --> S2 --> S3 --> S4
-    P1 -.->|"重構升級"| S4
-    P2 -.->|"串接 v2 API"| S4
+    D1 --> D2 --> D3 --> D4
+    D4 --> N1
+    D4 --> N2
+    D4 --> N3
+    N2 --> N4
 ```
 
 ---
@@ -504,24 +531,22 @@ flowchart LR
 
 | 分類 | 路徑 | 職責 | 狀態 |
 | --- | --- | --- | --- |
-| 使用端（Android） | `App/` | 長輩端 Android 專案（7 個 Activity、鬧鐘提醒、語音播報、圖片前處理） | 原型 / 待接通 v2 |
-| 使用端（Web） | `server/web/index.html`、`server/web/app.js`、`server/web/styles.css` | 家屬 Web 儀表板與藥丸核對測試介面 | 原型 / 模板 |
+| 使用端（Android） | `App/` | 長輩端 Android v2.0.0（8 個 Activity、桌面大字小工具、開機鬧鐘重生、多包建檔、QR 配對、語音播報、正式/開發網路安全分離） | 已開發完成（待實機驗收） |
+| 使用端（Web） | `server/web/index.html`、`server/web/app.js`、`server/web/styles.css` | 家屬 Web 正式版「藥房索引櫃」（A4 看診用藥總表列印、QR 配對、Webhook 主動通知、A5 核對墊下載、四步驟展示劇本） | 已開發完成（待人工驗收） |
 | 使用端（設計稿） | `prototype/index.html` | 靜態互動設計原型 | 原型 |
-| 後端 API | `server/main.py` | FastAPI 入口，26 支 API 端點與頁面路由 | 已完成 |
-| 後端基礎設施 | `server/db.py`、`server/schemas.py`、`server/config.py`、`server/events.py`、`server/demo_seed.py`、`server/Dockerfile`、`server/requirements.txt` | SQLite 存取、Pydantic schema、環境設定、SSE 推播、Demo 種子與容器化 | 已完成 |
-| 視覺辨識 | `server/vision/prescription_ocr.py` | RapidOCR 2D 座標藥單解析與 PII 自動遮蔽 | 已完成 |
-| 視覺辨識 | `server/vision/pill_verify.py` | 整包藥丸核對主流程（串接三階段模型與放大證據） | 已完成 |
-| 視覺辨識 | `server/vision/pill_detector_onnx.py` | YOLO11s ONNX 偵測器（無權重時自動降級 OpenCV） | 已完成 |
-| 視覺辨識 | `server/vision/pill_embedder.py` | DINOv2-small 向量比對與 TFDA 參考圖快取 | 已完成 |
-| 視覺辨識 | `server/vision/imprint_vlm.py` | 選配 Gemini 2.5 Flash 刻字核對 | 已完成 |
-| 臨床引擎 | `server/clinical/normalization.py` | 劑量、頻次與成分正規化 | 已完成 |
-| 臨床引擎 | `server/clinical/kb.py` | TFDA 藥證與外觀查詢比對層 | 已完成 |
-| 臨床引擎 | `server/clinical/safety_engine.py` | 4 層確定性安全檢查（重複用藥、雙層 DDI、過敏、Beers） | 已完成 |
+| 後端 API | `server/main.py` | FastAPI 入口，33 支 API 端點與頁面路由（含 `Idempotency-Key` 支援） | 已開發完成 |
+| 後端基礎設施 | `server/db.py`、`server/schemas.py`、`server/config.py`、`server/events.py`、`server/notifications.py`、`server/qr_code.py`、`server/demo_seed.py`、`server/Dockerfile`、`.dockerignore` | SQLite 存取（11 表）、Pydantic schema、SSE 推播、SSRF 防護 Webhook 推播、純 Python QR 編碼、Demo 種子與容器化（動態 `${PORT}` HEALTHCHECK） | 已開發完成 |
+| 視覺辨識 | `server/vision/prescription_ocr.py` | RapidOCR 2D 座標藥單解析、劑量守恆校正與 PII 自動遮蔽 | 已開發完成 |
+| 視覺辨識 | `server/vision/pill_verify.py`、`server/vision/aruco_mat.py`、`server/vision/conformal_guard.py`、`server/vision/imprint_local.py`、`server/vision/multi_packet.py` | 整包藥丸核對主流程（五層消融可開關、ArUco 校正、Conformal Guard、本地刻字與多包融合） | 已開發完成 |
+| 視覺辨識 | `server/vision/pill_detector_onnx.py` | YOLO11s-seg ONNX 偵測器（無權重時自動降級 OpenCV） | 已開發完成 |
+| 視覺辨識 | `server/vision/pill_embedder.py` | DINOv2-small ONNX 向量比對與 TFDA 參考圖快取 | 已開發完成 |
+| 視覺辨識 | `server/vision/imprint_vlm.py` | 選配 Gemini 2.5 Flash 刻字核對 | 已開發完成 |
+| 臨床引擎 | `server/clinical/normalization.py`、`server/clinical/kb.py`、`server/clinical/safety_engine.py` | 劑量正規化、TFDA 藥證查詢與 4 層確定性安全檢查（重複用藥、雙層 DDI、過敏、Beers） | 已開發完成 |
 | 資料庫 | `data/drugs.db` | 靜態臨床知識庫（54.5 MB，12 張表） | 已完成 |
-| 資料庫 | `data/smartmed_app.db` | 運行時 App 資料（9 張表） | 已完成 |
-| 模型權重 | `models/pill_detector.onnx`、`models/training_metrics.json` | Colab T4 訓練的 YOLO11s ONNX 權重與指標（`mAP50=93.2%`） | 已完成 |
-| 資料工程 | `tools/bootstrap_kb.py`、`tools/import_drugs.py`、`tools/add_base.py`、`tools/check_empty.py`、`tools/explore.py`、`data/seed_clinical_kb.json` | TFDA / DDInter 2.0 匯入、成分基底正規化與資料庫檢查 | 已完成 |
-| 訓練與評測 | `notebooks/SmartMed_YOLO11_Pill_Train.ipynb`、`tools/eval_pill_verify.py` | Colab T4 訓練筆記本與離線 IoU/F1 評測工具 | 已完成 |
-| 自動化測試 | `tests/test_smartmed_api.py` | API、臨床規則與混合式偵測管線測試（23/23 OK） | 已完成 |
-| 產品與設計文件 | `PRODUCT.md`、`DESIGN.md`、`App/DESIGN.md`、`docs/api.md`、`docs/api_v0.3_proposal.md`、`docs/smartmed_v2_team_proposal.md` | 產品定位、視覺系統、API 文件與團隊提案 | 已完成 |
+| 資料庫 | `data/smartmed_app.db` | 運行時 App 資料（11 張表，含 `alert_dispatches` 與 `idempotency_keys`） | 已開發完成 |
+| 模型權重 | `models/pill_detector_seg.onnx`、`models/pill_embedder.onnx`、`models/training_metrics.json` | ONNX 權重存放 Google Drive，可用 `tools/download_models.py` 下載與校驗 | 已完成 |
+| 雲端協作 Hub | `workers/smartmed-hub/`、`hub/`、`tools/sync_hub.py` | Cloudflare Workers + D1 + MCP 2.0 + 中文 Discord 推播（`v2.2.2`） | 已上線 |
+| 資料工程與評測 | `tools/bootstrap_kb.py`、`tools/import_drugs.py`、`tools/eval_pill_verify.py`、`tools/download_models.py`、`notebooks/SmartMed_YOLO11_Pill_Train.ipynb` | TFDA / DDInter 2.0 匯入、模型下載校驗、五層消融評測與 Colab T4 訓練筆記本 | 已開發完成 |
+| 自動化測試與 CI | `tests/test_smartmed_api.py`、`tests/test_ocr_and_security.py`、`tests/test_boost_features.py`、`tests/test_eval_harness.py`、`App/app/src/test/`、`workers/smartmed-hub/test/worker.test.mjs`、`.github/workflows/ci.yml` | 65 項 Python 離線測試 + 31 項 Android JVM 測試 + 10 項 Hub Worker 測試 | 全數通過 |
+| 產品與部署文件 | `PRODUCT.md`、`DESIGN.md`、`App/DESIGN.md`、`AGENTS.md`、`README.md`、`docs/api.md`、`docs/deployment.md`、`docs/architecture.md` | 產品定位、視覺系統、AI 協作守則、33 支 API 手冊、HTTPS 部署指南與架構圖 | 已同步 |
 | 歷史遺留 | `Project-SmartMed/`、`meds.db`、`yolov8n.pt`、`yolov8n.onnx`、`test_pill.jpg` | 早期 MVP 與舊版測試素材（請勿與主專案混改） | 遺留 |
