@@ -1,4 +1,4 @@
-# SmartMed 2.0 API 參考手冊（完整 33 支端點）
+# SmartMed 2.0 API 參考手冊（完整 36 支端點）
 
 對應程式：[server/main.py](../server/main.py)。伺服器預設時區為 `Asia/Taipei`，版本 `2.0.0`。  
 啟動後可直接瀏覽互動式 OpenAPI 文件：`/docs`。
@@ -40,7 +40,7 @@
 
 ---
 
-## 2. 端點總覽（共 33 支）
+## 2. 端點總覽（共 36 支）
 
 ### A. 頁面與舊版相容端點（4 支）
 
@@ -121,12 +121,15 @@
 | `POST` | `/api/v2/caregiver/webhook/test` | 家屬端（Cookie 或 Bearer 認證）發送主動通知連線測試（須傳 JSON Body，如 `{}` 或 `{"webhook_url": "https://..."}`；未傳 `webhook_url` 則測試已存設定或全域備援；回傳 `{"ok": true, "message_zh": "..."}`，錯誤碼同 `/api/v2/profile/webhook/test`） |
 | `POST` | `/api/v2/caregiver/check-overdue` | 家屬端專屬漏服檢查端點（僅接受家屬 Cookie 或 Bearer 認證，配合 `HttpOnly` Cookie 的 `Path=/api/v2/caregiver` 範圍；須傳 JSON Body 如 `{}` 或 `{"grace_minutes": 30}`，去重行為與回傳結構同 `POST /api/v2/adherence/check-overdue`） |
 
-### H. 展示與測試輔助端點（2 支）
+### H. 展示、測試帳號與錯誤回報端點（5 支）
 
 | 方法 | 路徑 | 說明 |
 | --- | --- | --- |
 | `POST` | `/api/v2/demo/seed` | 建立內建展示用長輩檔案與處方資料 |
 | `POST` | `/api/v2/demo/simulate` | 模擬服藥／異常事件推播至 SSE（供前端即時連線測試） |
+| `POST` | `/api/v2/demo/load-persona` | 需帶 `X-Device-Id`／`X-Device-Secret`：依 `persona`（`wang_conflict` / `lin_steady` / `reset_empty`）將測試案例載入至呼叫者自己的獨立裝置（不影響其他組員、保留既有金鑰與 Webhook），回傳 `profile`、`today_schedule` 與 `safety_report` |
+| `POST` | `/api/v2/feedback/report` | 測試人員錯誤／閃退回報（可選帶裝置憑證，無憑證或憑證錯誤則以 `anonymous` 寫入避免遺失閃退紀錄；`description` 與 `log_excerpt` 不可皆空，否則 `400 EMPTY_REPORT`）；若後端有設 `SMARTMED_BUG_WEBHOOK_URL` 會同步非阻塞轉發至 Discord/Slack |
+| `GET` | `/api/v2/feedback/reports` | 查詢測試回報清單（支援 `limit`、`status`、`category` 篩選；若環境變數有設 `SMARTMED_ADMIN_TOKEN`，須帶 `X-Admin-Token` 或 `Authorization: Bearer`） |
 
 ---
 

@@ -16,10 +16,12 @@ import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -30,12 +32,17 @@ import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.app.ActivityCompat;
 
 import com.example.smartmed.config.AppPrefs;
+import com.example.smartmed.model.BugReportRequest;
+import com.example.smartmed.model.BugReportResponse;
 import com.example.smartmed.model.HealthStatus;
+import com.example.smartmed.model.LoadPersonaResponse;
 import com.example.smartmed.model.PairingCodeResponse;
 import com.example.smartmed.model.ProfileDto;
 import com.example.smartmed.network.SmartMedApiClient;
 import com.example.smartmed.reminder.ReminderModule;
+import com.example.smartmed.util.CrashReportStore;
 import com.example.smartmed.util.DisplayTextSanitizer;
+import com.example.smartmed.widget.SmartMedWidgetProvider;
 
 import java.util.Locale;
 
@@ -190,6 +197,10 @@ public class SettingsFamilyActivity extends BaseActivity {
         switchCompress.setChecked(appPrefs.isCompressEnabled());
 
         btnTestConnection.setOnClickListener(v -> testServerConnection());
+        Button btnLoadTestAccount = findViewById(R.id.btn_load_test_account);
+        Button btnReportBug = findViewById(R.id.btn_report_bug);
+        btnLoadTestAccount.setOnClickListener(v -> showTestAccountPickerDialog());
+        btnReportBug.setOnClickListener(v -> showBugReportDialog());
         btnSaveServer.setOnClickListener(v -> {
             String rawUrl = etServerUrl.getText().toString();
             String normalized = AppPrefs.normalizeBaseUrl(rawUrl);
@@ -580,5 +591,179 @@ public class SettingsFamilyActivity extends BaseActivity {
                 tvConnectionStatus.setTextColor(getColor(R.color.danger_red));
             }
         });
+    }
+
+    private void showTestAccountPickerDialog() {
+        String serverUrl = appPrefs.getServerUrl();
+        if (!AppPrefs.isValidHttpUrl(serverUrl)) {
+            Toast.makeText(this, "請先設定並儲存有效的雲端服務位址。", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] labels = new String[]{
+                "王阿公（72歲・跨院衝突與過敏案例）",
+                "林奶奶（68歲・單純慢箋穩定案例）",
+                "重設為空白新帳號"
+        };
+        String[] keys = new String[]{
+                "wang_conflict",
+                "lin_steady",
+                "reset_empty"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("選擇要載入的測試帳號")
+                .setItems(labels, (dialog, which) -> loadSelectedTestPersona(serverUrl, keys[which]))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void loadSelectedTestPersona(String serverUrl, String personaKey) {
+        Toast.makeText(this, "正在載入測試資料...", Toast.LENGTH_SHORT).show();
+        apiClient.loadTestPersona(serverUrl, personaKey, new SmartMedApiClient.LoadPersonaCallback() {
+            @Override
+            public void onSuccess(LoadPersonaResponse res) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                if (res.profile != null) {
+                    appPrefs.applyProfile(res.profile);
+                }
+                appPrefs.saveCachedSchedule(serverUrl, res.todaySchedule);
+                appPrefs.saveCachedSafetyReport(serverUrl, res.safetyReport);
+                if (appPrefs.isDoseReminderEnabled() && ReminderModule.hasNotificationPermission(SettingsFamilyActivity.this)) {
+                    ReminderModule.scheduleSlotReminders(SettingsFamilyActivity.this, res.todaySchedule);
+                }
+                SmartMedWidgetProvider.updateAllWidgets(SettingsFamilyActivity.this);
+                refreshCaregiverInfo();
+                String msg = !TextUtils.isEmpty(res.messageZh) ? res.messageZh : "已完成測試帳號切換。";
+                Toast.makeText(SettingsFamilyActivity.this, msg, Toast.LENGTH_LONG).show();
+            }
+
+            @Override
+            public void onError(String error) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                Toast.makeText(
+                        SettingsFamilyActivity.this,
+                        "載入失敗：" + DisplayTextSanitizer.sanitize(error),
+                        Toast.LENGTH_LONG
+                ).show();
+            }
+        });
+    }
+
+    private void showBugReportDialog() {
+        String serverUrl = appPrefs.getServerUrl();
+        if (!AppPrefs.isValidHttpUrl(serverUrl)) {
+            Toast.makeText(this, "請先設定並儲存有效的雲端服務位址。", Toast.LENGTH_LONG).show();
+            return;
+        }
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (18 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, pad / 2);
+
+        TextView lblName = new TextView(this);
+        lblName.setText("回報人稱呼（選填）");
+        lblName.setTextSize(17f);
+        container.addView(lblName);
+
+        EditText etName = new EditText(this);
+        etName.setHint("例如：組員小明");
+        etName.setInputType(InputType.TYPE_CLASS_TEXT);
+        etName.setText(appPrefs.getElderName());
+        container.addView(etName);
+
+        TextView lblCat = new TextView(this);
+        lblCat.setText("問題分類");
+        lblCat.setTextSize(17f);
+        lblCat.setPadding(0, pad / 2, 0, 0);
+        container.addView(lblCat);
+
+        String[] catLabels = new String[]{
+                "畫面排版異常",
+                "藥單辨識錯誤",
+                "藥丸核對異常",
+                "連線或同步問題",
+                "其他建議"
+        };
+        String[] catKeys = new String[]{
+                "ui",
+                "ocr",
+                "pill_verify",
+                "network",
+                "other"
+        };
+        Spinner spCat = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, catLabels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spCat.setAdapter(adapter);
+        container.addView(spCat);
+
+        TextView lblDesc = new TextView(this);
+        lblDesc.setText("請簡述遇到的狀況");
+        lblDesc.setTextSize(17f);
+        lblDesc.setPadding(0, pad / 2, 0, 0);
+        container.addView(lblDesc);
+
+        EditText etDesc = new EditText(this);
+        etDesc.setHint("例如：在某個畫面按下按鈕沒有反應");
+        etDesc.setMinLines(3);
+        etDesc.setMaxLines(6);
+        etDesc.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        container.addView(etDesc);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("問題回報與意見回饋")
+                .setView(container)
+                .setPositiveButton("送出回報", null)
+                .setNegativeButton("取消", null)
+                .create();
+
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String desc = etDesc.getText().toString().trim();
+            String lastErr = CrashReportStore.getLastError(SettingsFamilyActivity.this);
+            if (desc.isEmpty() && lastErr.isEmpty()) {
+                etDesc.setError("請簡單填寫遇到的問題");
+                return;
+            }
+            BugReportRequest req = new BugReportRequest();
+            req.reporterName = etName.getText().toString().trim();
+            int idx = Math.max(0, Math.min(spCat.getSelectedItemPosition(), catKeys.length - 1));
+            req.category = catKeys[idx];
+            req.screenName = "SettingsFamilyActivity";
+            req.description = desc.isEmpty() ? "使用者透過設定頁手動送出錯誤紀錄" : desc;
+            req.appVersion = "2.0.0";
+            req.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
+            req.androidSdk = Build.VERSION.RELEASE;
+            req.serverUrl = serverUrl;
+            req.logExcerpt = lastErr;
+
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            apiClient.submitBugReport(serverUrl, req, new SmartMedApiClient.BugReportCallback() {
+                @Override
+                public void onSuccess(BugReportResponse response) {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    dialog.dismiss();
+                    Toast.makeText(SettingsFamilyActivity.this, response.messageZh, Toast.LENGTH_LONG).show();
+                }
+
+                @Override
+                public void onError(String error) {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                    Toast.makeText(
+                            SettingsFamilyActivity.this,
+                            "回報失敗：" + DisplayTextSanitizer.sanitize(error),
+                            Toast.LENGTH_LONG
+                    ).show();
+                }
+            });
+        }));
+        dialog.show();
     }
 }

@@ -260,3 +260,105 @@ def dispatch_webhook_async(
     t = threading.Thread(target=_worker, name=f"smartmed-webhook-{event_type}", daemon=True)
     t.start()
     return True
+
+
+_BUG_CATEGORY_ZH = {
+    "crash": "系統閃退",
+    "ocr": "藥單辨識錯誤",
+    "pill_verify": "藥丸核對異常",
+    "ui": "畫面排版異常",
+    "network": "連線或同步問題",
+    "other": "其他建議",
+}
+
+
+def dispatch_bug_report_webhook_async(
+    url: str | None,
+    *,
+    report_id: int,
+    reporter_name: str = "",
+    category: str = "other",
+    screen_name: str = "",
+    description: str = "",
+    app_version: str = "",
+    device_model: str = "",
+    android_sdk: str = "",
+    log_excerpt: str = "",
+) -> bool:
+    """Forward a beta tester bug/crash report to a Discord/Slack/JSON webhook without blocking."""
+    raw = (url or "").strip()
+    if not raw:
+        return False
+    if os.getenv("SMARTMED_ENABLE_WEBHOOKS", "1").strip().lower() in ("0", "false", "no"):
+        return False
+
+    def _worker() -> None:
+        try:
+            validated = validate_webhook_url(raw)
+            if not validated:
+                return
+            _verify_resolved_host_safe(validated)
+        except Exception as exc:
+            logger.warning("Bug report webhook validation failed (#%s): %s", report_id, exc)
+            return
+
+        cat_label = _BUG_CATEGORY_ZH.get(category, category or "其他建議")
+        title = f"SmartMed 測試錯誤回報 #{report_id}（{cat_label}）"
+        color = 0xB8292F if category == "crash" else 0xD97706
+        fields = [
+            {"name": "回報人", value: (reporter_name or "匿名組員")[:60], "inline": True},
+            {"name": "問題分類", value: cat_label, "inline": True},
+            {"name": "版本 / 頁面", value: f"{app_version or '未知'} · {screen_name or '未指定'}"[:120], "inline": True},
+            {"name": "裝置資訊", value: f"{device_model or '未知'}（Android {android_sdk or '?'}）"[:120], "inline": False},
+            {"name": "問題描述", value: (description or "（無文字說明）")[:1000], "inline": False},
+        ]
+        if log_excerpt:
+            fields.append({"name": "精簡錯誤紀錄", value: f"```\n{log_excerpt[:900]}\n```", "inline": False})
+
+        host = (urlparse(validated).hostname or "").lower()
+        if "discord.com" in host or "discordapp.com" in host:
+            payload: dict[str, Any] = {
+                "username": "SmartMed 測試回報",
+                "embeds": [
+                    {
+                        "title": title,
+                        "color": color,
+                        "fields": fields,
+                        "footer": {"text": f"SmartMed 2.0 · {taipei_now_iso()}"},
+                    }
+                ],
+            }
+        elif "hooks.slack.com" in host:
+            payload = {
+                "text": f"*{title}*\n回報人：{reporter_name or '匿名組員'}\n裝置：{device_model or '未知'} (Android {android_sdk or '?'})\n內容：{(description or log_excerpt)[:600]}",
+            }
+        else:
+            payload = {
+                "source": "smartmed-beta-feedback",
+                "report_id": report_id,
+                "category": category,
+                "reporter_name": reporter_name,
+                "screen_name": screen_name,
+                "description": description,
+                "app_version": app_version,
+                "device_model": device_model,
+                "android_sdk": android_sdk,
+                "log_excerpt": log_excerpt[:1500],
+                "timestamp": taipei_now_iso(),
+            }
+
+        try:
+            with httpx.Client(timeout=5.0, follow_redirects=False) as client:
+                resp = client.post(
+                    validated,
+                    json=payload,
+                    headers={"Content-Type": "application/json", "User-Agent": "SmartMed-Feedback-Notifier/2.0"},
+                )
+            if not (200 <= resp.status_code < 300):
+                logger.warning("Bug report webhook HTTP %s (#%s)", resp.status_code, report_id)
+        except Exception as exc:
+            logger.warning("Bug report webhook error (#%s): %s", report_id, exc)
+
+    t = threading.Thread(target=_worker, name=f"smartmed-bug-hook-{report_id}", daemon=True)
+    t.start()
+    return True

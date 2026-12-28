@@ -29,7 +29,7 @@ public class AppPrefsContractTest {
 
     @Test
     public void defaultServerUrlAndNormalization_followSpec() {
-        assertEquals("", AppPrefs.DEFAULT_SERVER_URL);
+        assertEquals("https://smartmed-api-319339701573.asia-east1.run.app", AppPrefs.DEFAULT_SERVER_URL);
 
         assertEquals("", AppPrefs.normalizeBaseUrl(null));
         assertEquals("", AppPrefs.normalizeBaseUrl("   "));
@@ -51,7 +51,7 @@ public class AppPrefsContractTest {
     @Test
     public void credentialsCacheAndOfflineQueue_areIsolatedPerBaseUrl() {
         AppPrefs prefs = new AppPrefs(new InMemorySharedPreferences());
-        assertEquals("", prefs.getServerUrl());
+        assertEquals(AppPrefs.DEFAULT_SERVER_URL, prefs.getServerUrl());
         assertTrue(prefs.isDoseReminderEnabled());
         assertFalse(prefs.hasAskedNotificationPermission());
 

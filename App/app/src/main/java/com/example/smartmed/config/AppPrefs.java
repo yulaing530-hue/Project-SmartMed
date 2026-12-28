@@ -59,7 +59,7 @@ public final class AppPrefs {
     public static final String FONT_LARGE = "large";
     public static final String FONT_XLARGE = "xlarge";
 
-    public static final String DEFAULT_SERVER_URL = "";
+    public static final String DEFAULT_SERVER_URL = "https://smartmed-api-319339701573.asia-east1.run.app";
 
     private static final Type STRING_LIST_TYPE = new TypeToken<List<String>>() {}.getType();
     private static final Type ADHERENCE_LIST_TYPE = new TypeToken<List<AdherenceSyncItem>>() {}.getType();

@@ -7,8 +7,11 @@ import android.os.Looper;
 import com.example.smartmed.config.AppPrefs;
 import com.example.smartmed.model.AdherenceSlotRequest;
 import com.example.smartmed.model.AdherenceSyncItem;
+import com.example.smartmed.model.BugReportRequest;
+import com.example.smartmed.model.BugReportResponse;
 import com.example.smartmed.model.HealthStatus;
 import com.example.smartmed.model.LasaPair;
+import com.example.smartmed.model.LoadPersonaResponse;
 import com.example.smartmed.model.MedItem;
 import com.example.smartmed.model.MultiPacketEnrollResponse;
 import com.example.smartmed.model.PairingCodeResponse;
@@ -19,6 +22,7 @@ import com.example.smartmed.model.ProfileDto;
 import com.example.smartmed.model.SafetyReport;
 import com.example.smartmed.model.ScanResponse;
 import com.example.smartmed.model.TodaySchedule;
+import com.example.smartmed.util.CrashReportStore;
 import com.example.smartmed.util.DisplayTextSanitizer;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
@@ -124,6 +128,16 @@ public class SmartMedApiClient {
 
     public interface MultiPacketEnrollCallback {
         void onSuccess(MultiPacketEnrollResponse response);
+        void onError(String error);
+    }
+
+    public interface LoadPersonaCallback {
+        void onSuccess(LoadPersonaResponse response);
+        void onError(String error);
+    }
+
+    public interface BugReportCallback {
+        void onSuccess(BugReportResponse response);
         void onError(String error);
     }
 
@@ -311,21 +325,31 @@ public class SmartMedApiClient {
     private final Handler mainHandler;
     private final ExecutorService apiExecutor;
     private final CredentialStore credentialStore;
+    private final Context appContext;
     private final ConcurrentHashMap<String, Object> urlLocks = new ConcurrentHashMap<>();
 
     public SmartMedApiClient() {
-        this(new InMemoryCredentialStore(), createDefaultClient(), Executors.newCachedThreadPool(), true);
+        this(null, new InMemoryCredentialStore(), createDefaultClient(), Executors.newCachedThreadPool(), true);
     }
 
     public SmartMedApiClient(Context context) {
-        this(new AppPrefsCredentialStore(new AppPrefs(context)), createDefaultClient(), Executors.newCachedThreadPool(), true);
+        this(context != null ? context.getApplicationContext() : null,
+                new AppPrefsCredentialStore(new AppPrefs(context)),
+                createDefaultClient(),
+                Executors.newCachedThreadPool(),
+                true);
     }
 
     public SmartMedApiClient(AppPrefs appPrefs) {
-        this(new AppPrefsCredentialStore(appPrefs), createDefaultClient(), Executors.newCachedThreadPool(), true);
+        this(null, new AppPrefsCredentialStore(appPrefs), createDefaultClient(), Executors.newCachedThreadPool(), true);
     }
 
     public SmartMedApiClient(CredentialStore credentialStore, OkHttpClient client, ExecutorService executor, boolean postToMainLooper) {
+        this(null, credentialStore, client, executor, postToMainLooper);
+    }
+
+    private SmartMedApiClient(Context appContext, CredentialStore credentialStore, OkHttpClient client, ExecutorService executor, boolean postToMainLooper) {
+        this.appContext = appContext;
         this.credentialStore = credentialStore != null ? credentialStore : new InMemoryCredentialStore();
         this.client = client != null ? client : createDefaultClient();
         this.apiExecutor = executor != null ? executor : Executors.newCachedThreadPool();
@@ -971,10 +995,20 @@ public class SmartMedApiClient {
                     }
                 }
             } catch (IOException e) {
-                errorDispatcher.onError(mapNetworkException(e));
+                String msg = mapNetworkException(e);
+                if (appContext != null) {
+                    CrashReportStore.recordLastError(appContext, "網路連線", msg);
+                }
+                errorDispatcher.onError(msg);
             } catch (ApiClientException e) {
+                if (appContext != null) {
+                    CrashReportStore.recordLastError(appContext, "雲端回應", e.userMessage);
+                }
                 errorDispatcher.onError(e.userMessage);
             } catch (Exception e) {
+                if (appContext != null) {
+                    CrashReportStore.recordLastError(appContext, "系統操作", MSG_NETWORK_UNSTABLE);
+                }
                 errorDispatcher.onError(MSG_NETWORK_UNSTABLE);
             }
         });
@@ -1046,6 +1080,82 @@ public class SmartMedApiClient {
             }
         }
         throw new ApiClientException("裝置驗證未通過，請稍後再試一次。");
+    }
+
+    public void loadTestPersona(String baseUrl, String persona, LoadPersonaCallback callback) {
+        Map<String, String> payload = new HashMap<>();
+        payload.put("persona", persona != null ? persona.trim() : "wang_conflict");
+        String payloadJson = gson.toJson(payload);
+        executeAuthenticated(
+                baseUrl,
+                (urlSnapshot, deviceId, deviceSecret) -> withDeviceHeaders(new Request.Builder()
+                        .url(urlSnapshot + "/api/v2/demo/load-persona")
+                        .post(RequestBody.create(payloadJson, MEDIA_TYPE_JSON)), deviceId, deviceSecret).build(),
+                (code, bodyStr) -> {
+                    if (code < 200 || code >= 300) {
+                        throw new ApiClientException(extractErrorMessage(code, bodyStr));
+                    }
+                    LoadPersonaResponse parsed = gson.fromJson(bodyStr, LoadPersonaResponse.class);
+                    if (parsed == null) {
+                        throw new ApiClientException(MSG_PARSE_ERROR);
+                    }
+                    post(() -> {
+                        if (callback != null) callback.onSuccess(parsed);
+                    });
+                },
+                msg -> post(() -> {
+                    if (callback != null) callback.onError(msg);
+                })
+        );
+    }
+
+    public void submitBugReport(String baseUrl, BugReportRequest report, BugReportCallback callback) {
+        final String urlSnapshot = AppPrefs.normalizeBaseUrl(baseUrl);
+        if (urlSnapshot.isEmpty() || !AppPrefs.isValidHttpUrl(urlSnapshot)) {
+            post(() -> {
+                if (callback != null) callback.onError(MSG_INVALID_URL);
+            });
+            return;
+        }
+        final String payloadJson = gson.toJson(report != null ? report : new BugReportRequest());
+        apiExecutor.execute(() -> {
+            String deviceId = credentialStore.getOrCreateDeviceId(urlSnapshot);
+            String deviceSecret = credentialStore.getDeviceSecret(urlSnapshot);
+            Request req = withDeviceHeaders(new Request.Builder()
+                    .url(urlSnapshot + "/api/v2/feedback/report")
+                    .post(RequestBody.create(payloadJson, MEDIA_TYPE_JSON)), deviceId, deviceSecret).build();
+            try (Response response = client.newCall(req).execute();
+                 ResponseBody body = response.body()) {
+                int code = response.code();
+                String bodyStr = body != null ? body.string() : "";
+                if (code < 200 || code >= 300) {
+                    String err = extractErrorMessage(code, bodyStr);
+                    post(() -> {
+                        if (callback != null) callback.onError(err);
+                    });
+                    return;
+                }
+                BugReportResponse parsed = gson.fromJson(bodyStr, BugReportResponse.class);
+                if (parsed == null) {
+                    post(() -> {
+                        if (callback != null) callback.onError(MSG_PARSE_ERROR);
+                    });
+                    return;
+                }
+                post(() -> {
+                    if (callback != null) callback.onSuccess(parsed);
+                });
+            } catch (IOException e) {
+                String err = mapNetworkException(e);
+                post(() -> {
+                    if (callback != null) callback.onError(err);
+                });
+            } catch (Exception e) {
+                post(() -> {
+                    if (callback != null) callback.onError(MSG_NETWORK_UNSTABLE);
+                });
+            }
+        });
     }
 
     private static Request.Builder withDeviceHeaders(Request.Builder builder, String deviceId, String deviceSecret) {

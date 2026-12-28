@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import re
 import sqlite3
 from contextlib import asynccontextmanager
@@ -48,7 +49,9 @@ from server.db import (
     get_idempotency_record,
     get_user_webhook_url,
     init_app_db,
+    insert_bug_report,
     issue_caregiver_session_direct,
+    list_bug_reports,
     list_recent_events,
     load_active_meds_flat,
     load_active_prescriptions,
@@ -62,9 +65,10 @@ from server.db import (
     slots_for_med,
     upsert_adherence_monotonic,
 )
-from server.demo_seed import seed_demo_elder
+from server.demo_seed import seed_demo_elder, seed_persona_for_device
 from server.events import broker
 from server.notifications import (
+    dispatch_bug_report_webhook_async,
     dispatch_webhook_async,
     resolve_effective_webhook_url,
     send_webhook_sync,
@@ -75,9 +79,11 @@ from server.schemas import (
     AdherenceSlotRequest,
     AdherenceSyncRequest,
     ApiError,
+    BugReportRequest,
     CaregiverPairRequest,
     ClinicMemoryPinRequest,
     DemoSimulateRequest,
+    LoadPersonaRequest,
     OverdueCheckRequest,
     PrescriptionCreateRequest,
     PrescriptionPreviewRequest,
@@ -1469,6 +1475,132 @@ def v2_demo_simulate(body: DemoSimulateRequest) -> dict[str, Any]:
         message_zh=summary,
     )
     return {"ok": True, "event": ev}
+
+
+@app.post("/api/v2/demo/load-persona")
+def v2_load_persona(
+    body: LoadPersonaRequest,
+    x_device_id: str | None = Header(default=None),
+    x_device_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    did, _ = _require_elder_device(x_device_id, x_device_secret, allow_auto_create=False)
+    with get_app_db(APP_DB_PATH, write=True) as app_con:
+        kb_con = open_kb_ro(DRUGS_DB_PATH)
+        try:
+            try:
+                res = seed_persona_for_device(app_con, kb_con, did, body.persona)
+            except ValueError as exc:
+                raise ApiError(400, "INVALID_PERSONA", str(exc))
+            u = app_con.execute("SELECT * FROM users WHERE device_id = ?", (did,)).fetchone()
+            profile = row_to_profile(u)
+            active_meds = load_active_meds_flat(app_con, did)
+            today_schedule = build_today_schedule(app_con, did)
+            safety = evaluate_safety(
+                kb_con,
+                draft_meds=[],
+                active_meds=active_meds,
+                allergies=profile["allergies"],
+                age=profile["age"],
+            )
+        finally:
+            kb_con.close()
+    return {
+        "ok": True,
+        "persona": res["persona"],
+        "message_zh": res["summary_zh"],
+        "profile": profile,
+        "today_schedule": today_schedule,
+        "safety_report": safety,
+    }
+
+
+_VALID_BUG_CATEGORIES = {"crash", "ocr", "pill_verify", "ui", "network", "other"}
+
+
+@app.post("/api/v2/feedback/report", status_code=201)
+def v2_submit_bug_report(
+    body: BugReportRequest,
+    x_device_id: str | None = Header(default=None),
+    x_device_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    description = (body.description or "").strip()
+    log_excerpt = (body.log_excerpt or "").strip()
+    if not description and not log_excerpt:
+        raise ApiError(400, "EMPTY_REPORT", "請填寫問題說明或附上錯誤紀錄。")
+
+    category = (body.category or "other").strip().lower()
+    if category not in _VALID_BUG_CATEGORIES:
+        category = "other"
+
+    resolved_did = "anonymous"
+    cand_did = (x_device_id or "").strip()
+    if cand_did and len(cand_did) <= 128:
+        try:
+            with get_app_db(APP_DB_PATH) as con:
+                row = con.execute("SELECT device_secret_hash FROM users WHERE device_id = ?", (cand_did,)).fetchone()
+                if row is not None and x_device_secret:
+                    if hashlib.sha256(x_device_secret.encode("utf-8")).hexdigest() == row["device_secret_hash"]:
+                        resolved_did = cand_did
+        except Exception:
+            resolved_did = "anonymous"
+
+    with get_app_db(APP_DB_PATH, write=True) as con:
+        saved = insert_bug_report(
+            con,
+            device_id=resolved_did,
+            reporter_name=body.reporter_name,
+            category=category,
+            screen_name=body.screen_name,
+            description=description,
+            app_version=body.app_version,
+            device_model=body.device_model,
+            android_sdk=body.android_sdk,
+            server_url=body.server_url,
+            log_excerpt=log_excerpt,
+        )
+
+    bug_hook_url = os.getenv("SMARTMED_BUG_WEBHOOK_URL", "").strip()
+    if bug_hook_url:
+        dispatch_bug_report_webhook_async(
+            bug_hook_url,
+            report_id=saved["id"],
+            reporter_name=body.reporter_name,
+            category=category,
+            screen_name=body.screen_name,
+            description=description,
+            app_version=body.app_version,
+            device_model=body.device_model,
+            android_sdk=body.android_sdk,
+            log_excerpt=log_excerpt,
+        )
+
+    return {
+        "ok": True,
+        "report_id": saved["id"],
+        "created_at": saved["created_at"],
+        "message_zh": f"已收到您的回報（單號 #{saved['id']}），感謝協助測試。",
+    }
+
+
+@app.get("/api/v2/feedback/reports")
+def v2_list_bug_reports(
+    limit: int = 50,
+    status: str | None = None,
+    category: str | None = None,
+    x_admin_token: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    admin_secret = os.getenv("SMARTMED_ADMIN_TOKEN", "").strip()
+    if admin_secret:
+        token = (x_admin_token or "").strip()
+        if not token and authorization and authorization.lower().startswith("bearer "):
+            token = authorization[7:].strip()
+        if token != admin_secret:
+            raise ApiError(401, "ADMIN_UNAUTHORIZED", "需要有效的管理金鑰才能查閱回報清單。")
+
+    with get_app_db(APP_DB_PATH) as con:
+        reports = list_bug_reports(con, limit=limit, status=status, category=category)
+    return {"total": len(reports), "reports": reports}
 
 
 # Mount static zero-build dashboard at /dashboard/

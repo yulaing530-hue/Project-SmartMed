@@ -163,6 +163,23 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     PRIMARY KEY (device_id, endpoint, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS idx_idem_expires ON idempotency_keys(expires_at);
+
+CREATE TABLE IF NOT EXISTS bug_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id TEXT NOT NULL,
+    reporter_name TEXT DEFAULT '',
+    category TEXT NOT NULL,
+    screen_name TEXT DEFAULT '',
+    description TEXT NOT NULL,
+    app_version TEXT DEFAULT '',
+    device_model TEXT DEFAULT '',
+    android_sdk TEXT DEFAULT '',
+    server_url TEXT DEFAULT '',
+    log_excerpt TEXT DEFAULT '',
+    status TEXT DEFAULT 'open',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_bug_reports_created ON bug_reports(id DESC);
 """
 
 # In-memory per-IP pairing failure tracker (simple single-worker rate limit)
@@ -774,3 +791,71 @@ def upsert_adherence_monotonic(
         (device_id, med_id, scheduled_date, slot_key, time_hhmm, status, 1 if verified_by_pill_check else 0, ts),
     )
     return True
+
+
+def insert_bug_report(
+    con: sqlite3.Connection,
+    *,
+    device_id: str,
+    reporter_name: str,
+    category: str,
+    screen_name: str,
+    description: str,
+    app_version: str,
+    device_model: str,
+    android_sdk: str,
+    server_url: str,
+    log_excerpt: str,
+) -> dict[str, Any]:
+    created_at = taipei_now_iso()
+    cur = con.execute(
+        """INSERT INTO bug_reports
+           (device_id, reporter_name, category, screen_name, description,
+            app_version, device_model, android_sdk, server_url, log_excerpt, status, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            device_id[:128],
+            reporter_name.strip()[:60],
+            category.strip()[:32],
+            screen_name.strip()[:80],
+            description.strip()[:2000],
+            app_version.strip()[:40],
+            device_model.strip()[:80],
+            android_sdk.strip()[:32],
+            server_url.strip()[:200],
+            log_excerpt.strip()[:4000],
+            "open",
+            created_at,
+        ),
+    )
+    return {"id": int(cur.lastrowid), "created_at": created_at, "status": "open"}
+
+
+def list_bug_reports(
+    con: sqlite3.Connection,
+    *,
+    limit: int = 50,
+    status: str | None = None,
+    category: str | None = None,
+) -> list[dict[str, Any]]:
+    safe_limit = max(1, min(int(limit), 200))
+    clauses: list[str] = []
+    params: list[Any] = []
+    if status:
+        clauses.append("status = ?")
+        params.append(status.strip()[:24])
+    if category:
+        clauses.append("category = ?")
+        params.append(category.strip()[:32])
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.append(safe_limit)
+    rows = con.execute(
+        f"""SELECT id, device_id, reporter_name, category, screen_name, description,
+                   app_version, device_model, android_sdk, server_url, log_excerpt, status, created_at
+            FROM bug_reports
+            {where_sql}
+            ORDER BY id DESC
+            LIMIT ?""",
+        params,
+    ).fetchall()
+    return [dict(r) for r in rows]

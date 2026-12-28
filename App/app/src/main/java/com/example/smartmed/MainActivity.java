@@ -29,6 +29,8 @@ import androidx.core.content.FileProvider;
 import com.example.smartmed.config.AppPrefs;
 import com.example.smartmed.model.AdherenceSlotRequest;
 import com.example.smartmed.model.AdherenceSyncItem;
+import com.example.smartmed.model.BugReportRequest;
+import com.example.smartmed.model.BugReportResponse;
 import com.example.smartmed.model.MedItem;
 import com.example.smartmed.model.ProfileDto;
 import com.example.smartmed.model.ReminderSlot;
@@ -38,6 +40,7 @@ import com.example.smartmed.model.ScanResponse;
 import com.example.smartmed.model.TodaySchedule;
 import com.example.smartmed.network.SmartMedApiClient;
 import com.example.smartmed.reminder.ReminderModule;
+import com.example.smartmed.util.CrashReportStore;
 import com.example.smartmed.util.DisplayTextSanitizer;
 import com.example.smartmed.util.ImagePreprocessor;
 import com.example.smartmed.util.TimingMapper;
@@ -75,6 +78,7 @@ public class MainActivity extends BaseActivity {
     private boolean isUploadingScan = false;
     private boolean isMarkingTaken = false;
     private boolean isSyncingOffline = false;
+    private boolean isCrashDialogShowing = false;
 
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
@@ -238,6 +242,60 @@ public class MainActivity extends BaseActivity {
         refreshGreeting();
         refreshTodayCard();
         syncWithCloud();
+        checkPendingCrashReport();
+    }
+
+    private void checkPendingCrashReport() {
+        if (isCrashDialogShowing || isFinishing() || isDestroyed()) {
+            return;
+        }
+        String crashLog = CrashReportStore.getPendingCrash(this);
+        if (TextUtils.isEmpty(crashLog)) {
+            return;
+        }
+        String crashTime = CrashReportStore.getPendingCrashTime(this);
+        isCrashDialogShowing = true;
+        new AlertDialog.Builder(this)
+                .setTitle("上次使用時發生異常")
+                .setMessage("系統已保留精簡錯誤紀錄"
+                        + (TextUtils.isEmpty(crashTime) ? "" : "（" + crashTime + "）")
+                        + "，是否一鍵回報給開發團隊協助修正？")
+                .setCancelable(false)
+                .setPositiveButton("一鍵回報", (d, w) -> {
+                    isCrashDialogShowing = false;
+                    BugReportRequest req = new BugReportRequest();
+                    req.category = "crash";
+                    req.screenName = "MainActivity";
+                    req.description = "應用程式發生未預期閃退（一鍵自動回報）";
+                    req.appVersion = "2.0.0";
+                    req.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
+                    req.androidSdk = Build.VERSION.RELEASE;
+                    req.serverUrl = appPrefs.getServerUrl();
+                    req.logExcerpt = crashLog;
+                    CrashReportStore.clearPendingCrash(MainActivity.this);
+                    apiClient.submitBugReport(appPrefs.getServerUrl(), req, new SmartMedApiClient.BugReportCallback() {
+                        @Override
+                        public void onSuccess(BugReportResponse response) {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            Toast.makeText(MainActivity.this, response.messageZh, Toast.LENGTH_LONG).show();
+                        }
+
+                        @Override
+                        public void onError(String error) {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            Toast.makeText(MainActivity.this, "回報傳送失敗，稍後可於設定頁手動回報。", Toast.LENGTH_LONG).show();
+                        }
+                    });
+                })
+                .setNegativeButton("略過", (d, w) -> {
+                    isCrashDialogShowing = false;
+                    CrashReportStore.clearPendingCrash(MainActivity.this);
+                })
+                .show();
     }
 
     @Override

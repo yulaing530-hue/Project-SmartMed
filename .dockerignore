@@ -6,6 +6,10 @@ tests
 tools
 venv
 .venv
+.venv-*
+datasets
+runs
+models
 __pycache__
 *.pyc
 meds.db

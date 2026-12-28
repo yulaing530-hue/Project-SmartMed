@@ -97,6 +97,22 @@ class OverdueCheckRequest(BaseModel):
     now_hhmm: str | None = None
 
 
+class LoadPersonaRequest(BaseModel):
+    persona: str = Field(default="wang_conflict", max_length=40)
+
+
+class BugReportRequest(BaseModel):
+    reporter_name: str = Field(default="", max_length=60)
+    category: str = Field(default="other", max_length=32)
+    screen_name: str = Field(default="", max_length=80)
+    description: str = Field(default="", max_length=2000)
+    app_version: str = Field(default="", max_length=40)
+    device_model: str = Field(default="", max_length=80)
+    android_sdk: str = Field(default="", max_length=32)
+    server_url: str = Field(default="", max_length=200)
+    log_excerpt: str = Field(default="", max_length=4000)
+
+
 class ApiError(Exception):
     def __init__(self, status_code: int, code: str, message_zh: str, details: dict[str, Any] | None = None):
         super().__init__(message_zh)
