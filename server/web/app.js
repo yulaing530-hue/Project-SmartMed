@@ -2699,7 +2699,11 @@
       return;
     }
     renderPrintClinicalSheet(lastOverviewData);
-    window.print();
+    if (window.AndroidPrint && typeof window.AndroidPrint.printPage === "function") {
+      window.AndroidPrint.printPage("智藥管家-看診用藥總表");
+    } else {
+      window.print();
+    }
   }
 
   function formatWaitSeconds(sec) {
@@ -3448,5 +3452,35 @@
       }
     }
     await Promise.all([tryLoadWarRoomOverview(), refreshLabMedBox()]);
+
+    // PWA Service Worker & install prompt (disabled inside Android WebView bridge)
+    const isEmbeddedApp = Boolean(window.AndroidPrint && typeof window.AndroidPrint.printPage === "function");
+    if (!isEmbeddedApp && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/dashboard/sw.js", { scope: "/dashboard/" }).catch(() => {});
+    }
+    const installBtn = document.getElementById("btn-install-pwa");
+    let deferredInstallPrompt = null;
+    if (!isEmbeddedApp && installBtn) {
+      window.addEventListener("beforeinstallprompt", (ev) => {
+        ev.preventDefault();
+        deferredInstallPrompt = ev;
+        installBtn.classList.remove("hidden");
+      });
+      installBtn.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        try {
+          await deferredInstallPrompt.userChoice;
+        } catch {
+          // ignore user dismissal errors
+        }
+        deferredInstallPrompt = null;
+        installBtn.classList.add("hidden");
+      });
+      window.addEventListener("appinstalled", () => {
+        deferredInstallPrompt = null;
+        installBtn.classList.add("hidden");
+      });
+    }
   });
 })();

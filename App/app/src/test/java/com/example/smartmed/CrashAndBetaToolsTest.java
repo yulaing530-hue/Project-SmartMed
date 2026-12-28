@@ -88,4 +88,18 @@ public class CrashAndBetaToolsTest {
                 AppPrefs.DEFAULT_SERVER_URL.startsWith("https://"));
         assertFalse(AppPrefs.DEFAULT_SERVER_URL.endsWith("/"));
     }
+
+    @Test
+    public void caregiverDashboardUrlHelpersEnforceSameOrigin() {
+        String base = "https://smartmed-api-319339701573.asia-east1.run.app";
+        assertEquals(base + "/dashboard/", CaregiverDashboardActivity.buildDashboardUrl(base + "///"));
+        assertEquals("", CaregiverDashboardActivity.buildDashboardUrl(""));
+        assertEquals("", CaregiverDashboardActivity.buildDashboardUrl("ftp://example.com"));
+
+        assertTrue(CaregiverDashboardActivity.isSameOriginUrl(base, base + "/dashboard/"));
+        assertTrue(CaregiverDashboardActivity.isSameOriginUrl(base, base + ":443/api/v2/health"));
+        assertFalse(CaregiverDashboardActivity.isSameOriginUrl(base, "http://smartmed-api-319339701573.asia-east1.run.app/dashboard/"));
+        assertFalse(CaregiverDashboardActivity.isSameOriginUrl(base, "https://evil.example.com/dashboard/"));
+        assertFalse(CaregiverDashboardActivity.isSameOriginUrl(base, "tel:0912345678"));
+    }
 }

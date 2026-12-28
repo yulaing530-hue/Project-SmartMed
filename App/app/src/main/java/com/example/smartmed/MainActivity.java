@@ -267,7 +267,7 @@ public class MainActivity extends BaseActivity {
                     req.category = "crash";
                     req.screenName = "MainActivity";
                     req.description = "應用程式發生未預期閃退（一鍵自動回報）";
-                    req.appVersion = "2.0.0";
+                    req.appVersion = "2.0.1";
                     req.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
                     req.androidSdk = Build.VERSION.RELEASE;
                     req.serverUrl = appPrefs.getServerUrl();

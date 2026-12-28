@@ -21,6 +21,7 @@ data/merged_groups.txt
 *.jpg
 *.jpeg
 *.png
+!server/web/icon-*.png
 *.pt
 *.onnx
 .impeccable

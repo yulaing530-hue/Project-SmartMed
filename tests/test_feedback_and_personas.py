@@ -155,6 +155,24 @@ class TestFeedbackAndPersonas(unittest.TestCase):
             self.assertEqual(r_auth.status_code, 200)
             self.assertEqual(r_auth.json()["total"], 2)
 
+    def test_pwa_manifest_sw_and_icons_served(self) -> None:
+        r_manifest = self.client.get("/dashboard/manifest.webmanifest")
+        self.assertEqual(r_manifest.status_code, 200)
+        manifest = r_manifest.json()
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["start_url"], "/dashboard/")
+        self.assertGreaterEqual(len(manifest["icons"]), 2)
+
+        r_sw = self.client.get("/dashboard/sw.js")
+        self.assertEqual(r_sw.status_code, 200)
+        self.assertIn("/api/", r_sw.text)
+        self.assertIn("/dashboard/", r_sw.text)
+
+        for icon_name in ("icon-192.png", "icon-512.png"):
+            r_icon = self.client.get(f"/dashboard/{icon_name}")
+            self.assertEqual(r_icon.status_code, 200)
+            self.assertTrue(r_icon.content.startswith(b"\x89PNG\r\n\x1a\n"))
+
 
 if __name__ == "__main__":
     unittest.main()

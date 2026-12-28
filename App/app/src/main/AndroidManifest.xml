@@ -71,6 +71,11 @@
             android:exported="false"
             android:label="多包自動建檔"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".CaregiverDashboardActivity"
+            android:exported="false"
+            android:label="家屬照護總覽"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <receiver
             android:name=".reminder.DoseReminderReceiver"

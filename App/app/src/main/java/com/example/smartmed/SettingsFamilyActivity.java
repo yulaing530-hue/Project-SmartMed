@@ -186,6 +186,15 @@ public class SettingsFamilyActivity extends BaseActivity {
                 appPrefs.setCaregiverNotifyEnabled(isChecked));
 
         btnGeneratePairingCode.setOnClickListener(v -> requestPairingCode());
+        Button btnOpenCaregiverDashboard = findViewById(R.id.btn_open_caregiver_dashboard);
+        btnOpenCaregiverDashboard.setOnClickListener(v -> {
+            String url = appPrefs.getServerUrl();
+            if (!AppPrefs.isValidHttpUrl(url)) {
+                Toast.makeText(this, "請先設定並儲存有效的雲端服務位址。", Toast.LENGTH_LONG).show();
+                return;
+            }
+            startActivity(new Intent(this, CaregiverDashboardActivity.class));
+        });
         btnCopyPairingCode.setOnClickListener(v -> copyPairingCodeToClipboard());
         btnSharePairingLink.setOnClickListener(v -> sharePairingLink());
         btnEditCaregiver.setOnClickListener(v -> showCaregiverDialog());
@@ -733,7 +742,7 @@ public class SettingsFamilyActivity extends BaseActivity {
             req.category = catKeys[idx];
             req.screenName = "SettingsFamilyActivity";
             req.description = desc.isEmpty() ? "使用者透過設定頁手動送出錯誤紀錄" : desc;
-            req.appVersion = "2.0.0";
+            req.appVersion = "2.0.1";
             req.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
             req.androidSdk = Build.VERSION.RELEASE;
             req.serverUrl = serverUrl;

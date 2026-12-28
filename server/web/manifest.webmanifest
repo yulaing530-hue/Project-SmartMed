@@ -1,0 +1,26 @@
+{
+  "name": "智藥管家｜家屬照護總覽",
+  "short_name": "智藥管家",
+  "description": "高齡跨院用藥安全與家屬即時照護總覽",
+  "start_url": "/dashboard/",
+  "scope": "/dashboard/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F4EDE0",
+  "theme_color": "#0F5230",
+  "lang": "zh-Hant-TW",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
