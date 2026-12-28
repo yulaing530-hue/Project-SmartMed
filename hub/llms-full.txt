@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2026-12-28 01:01 +08:00
-Git：main @ 462285d (fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI)
+生成時間：2026-12-28 12:23 +08:00
+Git：main @ 02acef8 (docs(architecture): 同步系統架構圖至 SmartMed 2.0 最新現況（33 支 API、23 張表、雙端正式版與 CI/Hub）)
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
@@ -9,7 +9,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 
 ## 1. 核心數據快照
 - API 端點數：33
-- 資料表數：21（drugs.db 12 張 + smartmed_app.db 9 張）
+- 資料表數：23（drugs.db 12 張 + smartmed_app.db 11 張）
 - TFDA 藥證：66,610；外觀紀錄：6,558
 - DDI 規則：63,144（Tier 1 中文精選 33；Tier 2 DDInter 2.0 63,111）
 - YOLO11s ONNX mAP50：93.2%
@@ -36,6 +36,14 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - **ADR-05｜server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。（原因：避免組員誤認現有原型為最終設計而綁死 UI 結構。）
 
 ## 4. 最近 AI 與組員交接紀錄
+- [2026-12-28 12:22 +08:00] yulaing530-hue（軌道：all）：[main@02acef8] docs(architecture): 同步系統架構圖至 SmartMed 2.0 最新現況（33 支 API、23 張表、雙端正式版與 CI/Hub）
+  - 修改檔案：docs/architecture.md
+- [2026-12-28 01:12 +08:00] yulaing530-hue（軌道：all）：[main@0e93fcb] test(qr): 補齊 QR 解碼多尺度白邊重試，消除 CI 偶發尋角失敗
+  - 修改檔案：tests/test_boost_features.py
+- [2026-12-28 01:09 +08:00] yulaing530-hue（軌道：all）：[main@3e01382] feat(hub): Discord 推送與 PR 通知自動附上中文改動白話摘要與中文變更規模
+  - 修改檔案：workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
+- [2026-12-28 01:01 +08:00] yulaing530-hue（軌道：android-app）：[main@d535168] feat(smartmed): add clinical A4 print summary, caregiver webhooks, QR pairing, Android widget/boot recovery, and 2.0.0 deployment hardening
+  - 修改檔案：.dockerignore, AGENTS.md, App/app/build.gradle, App/app/src/debug/res/xml/network_security_config.xml, App/app/src/main/AndroidManifest.xml, App/app/src/main/java/com/example/smartmed/AddPatientActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/MultiPacketEnrollActivity.java, App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/model/MultiPacketEnrollResponse.java, App/app/src/main/java/com/example/smartmed/model/PairingCodeResponse.java, App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/reminder/BootCompletedReceiver.java, App/app/src/main/java/com/example/smartmed/reminder/DoseReminderReceiver.java, App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java, App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetFormatter.java, App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetProvider.java, App/app/src/main/res/layout/activity_multi_packet_enroll.xml, App/app/src/main/res/layout/activity_pill_verify.xml, App/app/src/main/res/layout/activity_settings_family.xml, App/app/src/main/res/layout/widget_smartmed_today.xml, App/app/src/main/res/values/strings.xml, App/app/src/main/res/xml/network_security_config.xml, App/app/src/main/res/xml/smartmed_widget_info.xml, App/app/src/test/java/com/example/smartmed/SmartMedWidgetAndModelsTest.java, README.md, docs/api.md
 - [2026-12-27 23:51 +08:00] yulaing530-hue（軌道：all）：[main@462285d] fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI
   - 修改檔案：.github/workflows/ci.yml, AGENTS.md, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, server/db.py, server/vision/prescription_ocr.py, tests/test_ocr_and_security.py
 - [2026-12-27 23:33 +08:00] yulaing530-hue（軌道：ai-vision）：[main@d968aac] feat(eval,docs): add 5-layer ablation/conformal harness and v2 API/HTTPS deployment docs (T-014)
@@ -52,15 +60,6 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
   - 下一步：請 Frank 於實機／模擬器輸入伺服器網址驗收拍藥單、四層安全警示、409 過敏確認、6 位數配對碼、拍藥丸核對與 API 36 用藥通知；確認無誤後再 commit/push T-013（避開 App/.idea/*）並啟動 Stage 4C T-014。
 - [2026-12-27 21:54 +08:00] yulaing530-hue（軌道：all）：[main@d12ec84] chore(hub): sync AGENTS.md and hub state files
   - 修改檔案：AGENTS.md, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, hub/team-progress.json
-- [2026-12-27 21:17 +08:00] Frank（軌道：web-clinical）：更新 Hub 進度：T-001 已通過人工驗收（4/14 完成，29%）；Stage 4A 家屬 Web 改版與 G5-B 品牌標誌定稿，並對齊 T-014 範圍
-  - 測試：Python 離線測試 45/45 OK｜Hub Worker 測試 10/10 PASS
-  - 下一步：1. 啟動 T-013 Android 長輩端 v2 API 全流程與藥丸核對頁；2. 完成 T-014 5 層消融評測與正式 HTTPS 部署連線文件；3. 待組員驗收 T-003～T-005、T-008～T-012
-- [2026-12-27 21:18 +08:00] yulaing530-hue（軌道：all）：[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette
-  - 修改檔案：App/app/src/main/res/drawable/ic_launcher_background.xml, App/app/src/main/res/drawable/ic_launcher_foreground.xml, App/app/src/main/res/mipmap-hdpi/ic_launcher.webp, App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp, DESIGN.md, assets/brand/smartmed-favicon.svg, assets/brand/smartmed-mark.svg, prototype/index.html, server/web/index.html, workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
-- [2026-12-26 01:19 +08:00] yulaing530-hue（軌道：all）：[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar
-  - 修改檔案：App/app/src/main/res/drawable/ic_launcher_background.xml, App/app/src/main/res/drawable/ic_launcher_foreground.xml, App/app/src/main/res/mipmap-hdpi/ic_launcher.webp, App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp, DESIGN.md, assets/brand/smartmed-favicon.svg, assets/brand/smartmed-mark.svg, prototype/index.html, server/web/index.html, workers/smartmed-hub/src/index.js
-- [2026-12-26 00:47 +08:00] yulaing530-hue（軌道：all）：[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar
-  - 修改檔案：App/app/src/main/res/drawable/ic_launcher_background.xml, App/app/src/main/res/drawable/ic_launcher_foreground.xml, App/app/src/main/res/drawable/ic_launcher_monochrome.xml, App/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml, App/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml, App/app/src/main/res/mipmap-hdpi/ic_launcher.webp, App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher.webp, App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp, App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp, DESIGN.md, assets/brand/smartmed-favicon.svg, assets/brand/smartmed-mark-mono.svg, assets/brand/smartmed-mark.svg, prototype/index.html, server/web/index.html, server/web/styles.css, workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
 
 ## 5. 檔案重疊碰撞警告
 - [HIGH] `server/vision/pill_detector_onnx.py` → T-004(Frank)、T-009(Frank)、T-010(Frank)
@@ -196,16 +195,18 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - `kb_metadata` (5 rows)：source_key, source_name, source_url, version_tag, sha256, record_count, fetched_at, stale_after_days, reviewed_by
 - `nhi_drug_map` (80 rows)：nhi_code, license_no
 
-### data/smartmed_app.db（運行時 App 資料，0.29 MB，9 張表）
+### data/smartmed_app.db（運行時 App 資料，0.3 MB，11 張表）
 - `adherence_logs` (14 rows)：id, device_id, prescription_med_id, scheduled_date, slot_key, time_hhmm, status, verified_by_pill_check, recorded_at
+- `alert_dispatches` (0 rows)：device_id, dedup_key, dispatched_at
 - `audit_events` (62 rows)：id, device_id, event_type, payload_json, created_at
-- `caregiver_sessions` (12 rows)：id, device_id, token_hash, expires_at, revoked_at, created_at
+- `caregiver_sessions` (1 rows)：id, device_id, token_hash, expires_at, revoked_at, created_at
 - `clinic_drug_memory` (41 rows)：device_id, clinic_nhi_id, drug_key, license_no, updated_at, personal_embedding_json
+- `idempotency_keys` (0 rows)：device_id, endpoint, idempotency_key, request_hash, status_code, response_json, created_at, expires_at
 - `legacy_scans` (0 rows)：id, device_id, created_at, meds_json
-- `pairing_codes` (3 rows)：code_hash, device_id, expires_at, failed_attempts, consumed_at, created_at
+- `pairing_codes` (0 rows)：code_hash, device_id, expires_at, failed_attempts, consumed_at, created_at
 - `prescription_meds` (167 rows)：id, prescription_id, name, nhi_code, license_no, dosage_form, strength_mg, visual_hint, dose_per_time, unit, times_per_day, days, total, timing, is_prn, start_date, end_date, ingredients_json, match_json, appearance_json, reference_pill_json, risk_summary_json, appearance_candidates_json
 - `prescriptions` (26 rows)：id, device_id, hospital_name, clinic_nhi_id, department, visit_date, start_date, notice, deleted_at, created_at
-- `users` (25 rows)：device_id, device_secret_hash, elder_name, age, gender, allergies_json, caregiver_name, caregiver_phone, pharmacist_phone, created_at, updated_at
+- `users` (25 rows)：device_id, device_secret_hash, elder_name, age, gender, allergies_json, caregiver_name, caregiver_phone, pharmacist_phone, created_at, updated_at, caregiver_webhook_url
 
 ## 10. 共享資源與常用指令
 - [雲端與協作] 雲端團隊協作與 AI 同步中樞（Cloudflare Workers + D1 即時版）：`https://smartmed-hub.yoyo-labs.workers.dev/` — 正式即時協作平台：網頁點確認 0.1 秒同步 D1，llms-full.txt 與 JSON 動態產生

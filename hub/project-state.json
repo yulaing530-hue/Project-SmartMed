@@ -1,13 +1,13 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2026-12-28 01:01 +08:00",
+  "generated_at": "2026-12-28 12:23 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "main",
-    "commit": "462285d",
-    "commit_date": "2026-12-27T23:50:38+08:00",
-    "commit_msg": "fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI"
+    "commit": "02acef8",
+    "commit_date": "2026-12-28T12:21:40+08:00",
+    "commit_msg": "docs(architecture): 同步系統架構圖至 SmartMed 2.0 最新現況（33 支 API、23 張表、雙端正式版與 CI/Hub）"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
@@ -618,8 +618,8 @@
     "app": {
       "path": "data/smartmed_app.db",
       "label": "運行時 App 資料",
-      "size_mb": 0.29,
-      "table_count": 9,
+      "size_mb": 0.3,
+      "table_count": 11,
       "tables": [
         {
           "name": "adherence_logs",
@@ -673,6 +673,27 @@
           ]
         },
         {
+          "name": "alert_dispatches",
+          "rows": 0,
+          "columns": [
+            {
+              "name": "device_id",
+              "type": "TEXT",
+              "pk": true
+            },
+            {
+              "name": "dedup_key",
+              "type": "TEXT",
+              "pk": true
+            },
+            {
+              "name": "dispatched_at",
+              "type": "TEXT",
+              "pk": false
+            }
+          ]
+        },
+        {
           "name": "audit_events",
           "rows": 62,
           "columns": [
@@ -705,7 +726,7 @@
         },
         {
           "name": "caregiver_sessions",
-          "rows": 12,
+          "rows": 1,
           "columns": [
             {
               "name": "id",
@@ -776,6 +797,52 @@
           ]
         },
         {
+          "name": "idempotency_keys",
+          "rows": 0,
+          "columns": [
+            {
+              "name": "device_id",
+              "type": "TEXT",
+              "pk": true
+            },
+            {
+              "name": "endpoint",
+              "type": "TEXT",
+              "pk": true
+            },
+            {
+              "name": "idempotency_key",
+              "type": "TEXT",
+              "pk": true
+            },
+            {
+              "name": "request_hash",
+              "type": "TEXT",
+              "pk": false
+            },
+            {
+              "name": "status_code",
+              "type": "INTEGER",
+              "pk": false
+            },
+            {
+              "name": "response_json",
+              "type": "TEXT",
+              "pk": false
+            },
+            {
+              "name": "created_at",
+              "type": "TEXT",
+              "pk": false
+            },
+            {
+              "name": "expires_at",
+              "type": "TEXT",
+              "pk": false
+            }
+          ]
+        },
+        {
           "name": "legacy_scans",
           "rows": 0,
           "columns": [
@@ -803,7 +870,7 @@
         },
         {
           "name": "pairing_codes",
-          "rows": 3,
+          "rows": 0,
           "columns": [
             {
               "name": "code_hash",
@@ -1070,6 +1137,11 @@
             },
             {
               "name": "updated_at",
+              "type": "TEXT",
+              "pk": false
+            },
+            {
+              "name": "caregiver_webhook_url",
               "type": "TEXT",
               "pk": false
             }
@@ -1771,6 +1843,92 @@
   ],
   "handoffs": [
     {
+      "id": 17,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@02acef8] docs(architecture): 同步系統架構圖至 SmartMed 2.0 最新現況（33 支 API、23 張表、雙端正式版與 CI/Hub）",
+      "changed_files": [
+        "docs/architecture.md"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 12:22 +08:00"
+    },
+    {
+      "id": 16,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@0e93fcb] test(qr): 補齊 QR 解碼多尺度白邊重試，消除 CI 偶發尋角失敗",
+      "changed_files": [
+        "tests/test_boost_features.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 01:12 +08:00"
+    },
+    {
+      "id": 15,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@3e01382] feat(hub): Discord 推送與 PR 通知自動附上中文改動白話摘要與中文變更規模",
+      "changed_files": [
+        "workers/smartmed-hub/src/index.js",
+        "workers/smartmed-hub/test/worker.test.mjs"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 01:09 +08:00"
+    },
+    {
+      "id": 14,
+      "author": "yulaing530-hue",
+      "track": "android-app",
+      "task_id": "",
+      "summary": "[main@d535168] feat(smartmed): add clinical A4 print summary, caregiver webhooks, QR pairing, Android widget/boot recovery, and 2.0.0 deployment hardening",
+      "changed_files": [
+        ".dockerignore",
+        "AGENTS.md",
+        "App/app/build.gradle",
+        "App/app/src/debug/res/xml/network_security_config.xml",
+        "App/app/src/main/AndroidManifest.xml",
+        "App/app/src/main/java/com/example/smartmed/AddPatientActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryActivity.java",
+        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
+        "App/app/src/main/java/com/example/smartmed/MultiPacketEnrollActivity.java",
+        "App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",
+        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/model/MultiPacketEnrollResponse.java",
+        "App/app/src/main/java/com/example/smartmed/model/PairingCodeResponse.java",
+        "App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java",
+        "App/app/src/main/java/com/example/smartmed/reminder/BootCompletedReceiver.java",
+        "App/app/src/main/java/com/example/smartmed/reminder/DoseReminderReceiver.java",
+        "App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java",
+        "App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetFormatter.java",
+        "App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetProvider.java",
+        "App/app/src/main/res/layout/activity_multi_packet_enroll.xml",
+        "App/app/src/main/res/layout/activity_pill_verify.xml",
+        "App/app/src/main/res/layout/activity_settings_family.xml",
+        "App/app/src/main/res/layout/widget_smartmed_today.xml",
+        "App/app/src/main/res/values/strings.xml",
+        "App/app/src/main/res/xml/network_security_config.xml",
+        "App/app/src/main/res/xml/smartmed_widget_info.xml",
+        "App/app/src/test/java/com/example/smartmed/SmartMedWidgetAndModelsTest.java",
+        "README.md",
+        "docs/api.md"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 01:01 +08:00"
+    },
+    {
       "id": 13,
       "author": "yulaing530-hue",
       "track": "all",
@@ -2155,6 +2313,70 @@
   ],
   "activity_logs": [
     {
+      "id": 58,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@02acef8] docs(architecture): 同步系統架構圖至 SmartMed 2.0 最新現況（33 支 API、23 張表、雙端正式版與 CI/Hub）（1 檔）",
+      "created_at": "2026-12-28 12:22 +08:00"
+    },
+    {
+      "id": 57,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-28 12:22 +08:00"
+    },
+    {
+      "id": 56,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@0e93fcb] test(qr): 補齊 QR 解碼多尺度白邊重試，消除 CI 偶發尋角失敗（1 檔）",
+      "created_at": "2026-12-28 01:12 +08:00"
+    },
+    {
+      "id": 55,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-28 01:12 +08:00"
+    },
+    {
+      "id": 54,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@3e01382] feat(hub): Discord 推送與 PR 通知自動附上中文改動白話摘要與中文變更規模（2 檔）",
+      "created_at": "2026-12-28 01:09 +08:00"
+    },
+    {
+      "id": 53,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-28 01:09 +08:00"
+    },
+    {
+      "id": 52,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@d535168] feat(smartmed): add clinical A4 print summary, caregiver webhooks, QR pairing, Android widget/boot recovery, and 2.0.0 deployment hardening（30 檔）",
+      "created_at": "2026-12-28 01:01 +08:00"
+    },
+    {
+      "id": 51,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-28 01:01 +08:00"
+    },
+    {
       "id": 50,
       "actor": "yulaing530-hue",
       "action": "git_push",
@@ -2329,70 +2551,6 @@
       "target_id": "HUB",
       "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
       "created_at": "2026-12-25 23:33 +08:00"
-    },
-    {
-      "id": 28,
-      "actor": "Frank",
-      "action": "announcement",
-      "target_id": "GIT",
-      "detail": "全組統一改用 main 主幹開發（移除常駐分支 frank），大改動改開短分支 PR 測過即合並刪除",
-      "created_at": "2026-12-25 23:32 +08:00"
-    },
-    {
-      "id": 27,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "frank",
-      "detail": "[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)（12 檔） · ⚠️ 與 T-005 撞檔",
-      "created_at": "2026-12-25 23:21 +08:00"
-    },
-    {
-      "id": 26,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-25 23:21 +08:00"
-    },
-    {
-      "id": 25,
-      "actor": "Hub 2.1 升級",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "升級至 Hub 2.1.0（多分支 Git 事件同步、Discord 通知、雲端快照對齊 28 支 API／43 項測試，完整保留王品翔 T-001 退回修改與 T-002/006/007 驗收）",
-      "created_at": "2026-12-25 23:05 +08:00"
-    },
-    {
-      "id": 24,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-007",
-      "detail": "更新任務內容",
-      "created_at": "2026-12-25 22:50 +08:00"
-    },
-    {
-      "id": 23,
-      "actor": "王品翔",
-      "action": "human_confirm",
-      "target_id": "T-007",
-      "detail": "人工確認完成（2026-12-25 22:50）",
-      "created_at": "2026-12-25 22:50 +08:00"
-    },
-    {
-      "id": 22,
-      "actor": "王品翔",
-      "action": "update_task",
-      "target_id": "T-006",
-      "detail": "更新任務內容",
-      "created_at": "2026-12-25 22:49 +08:00"
-    },
-    {
-      "id": 21,
-      "actor": "王品翔",
-      "action": "human_confirm",
-      "target_id": "T-006",
-      "detail": "人工確認完成（2026-12-25 22:49）",
-      "created_at": "2026-12-25 22:49 +08:00"
     }
   ],
   "file_conflicts": [
@@ -2650,9 +2808,9 @@
   ],
   "metrics": {
     "route_count": 33,
-    "table_count": 21,
+    "table_count": 23,
     "drugs_table_count": 12,
-    "app_table_count": 9,
+    "app_table_count": 11,
     "drug_licenses": 66610,
     "drug_appearances": 6558,
     "ddi_curated": 33,
@@ -2667,7 +2825,7 @@
     "tasks_blocked": 0,
     "tasks_total": 14,
     "tasks_pct": 29,
-    "handoffs_count": 13,
+    "handoffs_count": 17,
     "conflicts_count": 3
   }
 }

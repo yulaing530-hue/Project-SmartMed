@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【Android 長輩端 App】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/android-app.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-28 01:01 +08:00 ｜ Git：main @ 462285d
+生成時間：2026-12-28 12:23 +08:00 ｜ Git：main @ 02acef8
 負責範圍：高齡無障礙介面、v2 API 串接、安全用藥提醒與藥丸核對頁
 
 ## 1. 本軌道未完成任務（1 項｜已確認完成 0 項）
@@ -11,15 +11,15 @@
   - 備註：已完成並推送至 origin/main（c57e1d4）：含 Android v2 全流程、PillVerifyActivity、API 36 通知、文案淨化，以及實機模擬器 E2E 發現之 2 項 UX 修正（409 過敏彈窗精簡限高捲動、核對完成自動捲動與收合重複按鈕）與首頁底部留白。assembleDebug + 28/28 JVM + 48/48 Python 測試全過，待人工驗收。
 
 ## 2. 相關 AI 交接紀錄
+- [2026-12-28 12:22 +08:00] yulaing530-hue：[main@02acef8] docs(architecture): 同步系統架構圖至 SmartMed 2.0 最新現況（33 支 API、23 張表、雙端正式版與 CI/Hub）
+- [2026-12-28 01:12 +08:00] yulaing530-hue：[main@0e93fcb] test(qr): 補齊 QR 解碼多尺度白邊重試，消除 CI 偶發尋角失敗
+- [2026-12-28 01:09 +08:00] yulaing530-hue：[main@3e01382] feat(hub): Discord 推送與 PR 通知自動附上中文改動白話摘要與中文變更規模
+- [2026-12-28 01:01 +08:00] yulaing530-hue：[main@d535168] feat(smartmed): add clinical A4 print summary, caregiver webhooks, QR pairing, Android widget/boot recovery, and 2.0.0 deployment hardening
 - [2026-12-27 23:51 +08:00] yulaing530-hue：[main@462285d] fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI
 - [2026-12-27 23:29 +08:00] yulaing530-hue：[main@c57e1d4] feat(app): integrate v2 APIs, PillVerifyActivity, API 36 notifications, and UX polish (T-013)
 - [2026-12-27 22:27 +08:00] Frank：完成 T-013 Android 長輩端 App v2 全流程整合（含 PillVerifyActivity、憑證序列化與 401 自癒、7 欄位 Profile 同步、離線服藥佇列自動回補、API 36 POST_NOTIFICATIONS 安全通知與全端文案淨化），保留於工作區待人工驗收。
   - 下一步：請 Frank 於實機／模擬器輸入伺服器網址驗收拍藥單、四層安全警示、409 過敏確認、6 位數配對碼、拍藥丸核對與 API 36 用藥通知；確認無誤後再 commit/push T-013（避開 App/.idea/*）並啟動 Stage 4C T-014。
 - [2026-12-27 21:54 +08:00] yulaing530-hue：[main@d12ec84] chore(hub): sync AGENTS.md and hub state files
-- [2026-12-27 21:18 +08:00] yulaing530-hue：[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette
-- [2026-12-26 01:19 +08:00] yulaing530-hue：[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar
-- [2026-12-26 00:47 +08:00] yulaing530-hue：[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar
-- [2026-12-25 23:38 +08:00] yulaing530-hue：[main@a1fb8c6] fix(hub): filter git-event conflict alerts to other owners' in_progress tasks (v2.2.1)
 
 ## 4. 已鎖定決策（ADR）
 - **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。
