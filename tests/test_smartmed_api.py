@@ -101,15 +101,18 @@ class TestNormalizationAndKB(unittest.TestCase):
 
         import tools.bootstrap_kb as bk
 
-        def row(lic: str, name: str, form: str, ing: str) -> dict[str, str]:
-            return {"許可證字號": lic, "英文品名": name, "中文品名": name, "劑型": form, "主成分略述": ing, "註銷狀態": ""}
+        def row(lic: str, name: str, form: str, ing: str, zh: str = "") -> dict[str, str]:
+            return {"許可證字號": lic, "英文品名": name, "中文品名": zh or name, "劑型": form, "主成分略述": ing, "註銷狀態": ""}
 
         rows = [
             # Same license number as the PANADOL seed row, but a different real product
             row("衛署藥製字第037563號", 'SAFELON CREAM "EVEREST"', "乳膏劑", "TESTCREAMINGREDIENT"),
-            row("衛署藥製字第020333號", 'VOREN ENTERIC COATED TABLETS (DICLOFENAC) "YUNG SHIN"', "腸溶錠", "DICLOFENAC SODIUM"),
+            row("衛署藥製字第020333號", 'VOREN ENTERIC COATED TABLETS (DICLOFENAC) "YUNG SHIN"', "腸溶錠", "DICLOFENAC SODIUM", '"永信" 非炎腸溶錠'),
             row("衛署藥製字第025524號", 'VOREN ENTERIC COATED TABLETS 50MG "YUNG SHIN"', "腸溶錠", "DICLOFENAC SODIUM"),
-            row("衛署藥製字第045305號", 'VOREN-K SUGAR COATED TABLETS 25MG "YUNG SHIN"', "糖衣錠", "DICLOFENAC POTASSIUM"),
+            row("衛署藥製字第045305號", 'VOREN-K SUGAR COATED TABLETS 25MG "YUNG SHIN"', "糖衣錠", "DICLOFENAC POTASSIUM", '"永信" 非炎鉀糖衣錠25毫克'),
+            row("測試藥字第000003號", "OTHERBRAND TABLETS 5MG", "錠劑", "MEQUITAZINE", "別牌錠5毫克"),
+            row("測試藥字第000001號", "AAMOX CAPSULES 500MG (AMOXICILLIN)", "膠囊劑", "AMOXICILLIN", "甲牌黴素膠囊500毫克"),
+            row("測試藥字第000002號", "BBMOX CAPSULES 500MG (AMOXICILLIN)", "膠囊劑", "AMOXICILLIN", "乙牌黴素膠囊500毫克"),
         ]
         rows += [row(f"測試字第{i:06d}號", f"FILLER {i}", "錠劑", "FILLERINE") for i in range(1000)]
         rows += [dict(r) for r in rows[-5:]]  # TFDA repeats some licenses on several rows
@@ -147,6 +150,31 @@ class TestNormalizationAndKB(unittest.TestCase):
             {c["license_no"] for c in res["appearance_candidates"]},
             {"衛署藥製字第020333號", "衛署藥製字第045305號"},
         )
+
+    def test_unconfirmed_license_does_not_show_one_brand_name(self) -> None:
+        con = open_kb_ro(self._build_official_db())
+        try:
+            voren = lookup_drug(con, "VOREN 25 MG", unit="錠")
+            amox = lookup_drug(con, "AMOXICILLIN 500", unit="顆")
+            by_ingredient = lookup_drug(con, "Primalan(mequitazine)", unit="錠")
+            confirmed = lookup_drug(con, "VOREN-K 25 MG", unit="錠", nhi_code="AC45305100")
+        finally:
+            con.close()
+        self.assertEqual(voren["name_zh"], "非炎")  # true for both 非炎腸溶錠 and 非炎鉀糖衣錠
+        self.assertEqual(len(amox["appearance_candidates"]), 2)
+        self.assertEqual(amox["name_zh"], "")  # two brands: the page shows the name printed on the bag
+        self.assertEqual(by_ingredient["ingredients"], ["MEQUITAZINE"])
+        self.assertEqual(by_ingredient["name_zh"], "")  # same ingredient, but not the brand on the prescription
+        self.assertIn("非炎鉀糖衣錠", confirmed["name_zh"])
+
+    def test_shared_chinese_drug_name(self) -> None:
+        from server.clinical.display_names import shared_chinese_drug_name
+
+        self.assertEqual(shared_chinese_drug_name(["伯基腸溶微粒膠囊"]), "伯基腸溶微粒膠囊")
+        self.assertEqual(shared_chinese_drug_name(["克他服寧糖衣錠25毫克", "克他服寧糖衣錠50毫克"]), "克他服寧糖衣錠")
+        self.assertEqual(shared_chinese_drug_name(["愛默士黴素膠囊", "愛默林膠囊"]), "")
+        self.assertEqual(shared_chinese_drug_name(["非炎腸溶錠", ""]), "")
+        self.assertEqual(shared_chinese_drug_name([]), "")
 
     def test_legacy_drugs_db_migration(self) -> None:
         legacy_db = Path(self.tmp.name) / "legacy_drugs.db"

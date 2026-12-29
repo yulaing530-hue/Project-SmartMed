@@ -615,12 +615,11 @@ class TestDisplayNamesAndNickname(unittest.TestCase):
         all_meds = [m for rx in ov["prescriptions"] for m in rx["meds"]]
         self.assertEqual(len(all_meds), 5)
         for m in all_meds:
-            self.assertTrue(m.get("name_zh"), f"Missing name_zh for {m['name']}")
+            self.assertEqual(m["display_name"], m["name_zh"] or m["name"])  # no Chinese name until the license is certain
             self.assertTrue(m.get("purpose_zh"), f"Missing purpose_zh for {m['name']}")
         amox = next(m for m in all_meds if "AMOXICILLIN" in m["name"].upper())
         self.assertIn("AMOXICILLIN", amox["ingredients"])
         self.assertNotIn("NAPROXEN", amox["ingredients"])
-        self.assertRegex(amox["name_zh"], "愛默士|阿莫西林")  # full TFDA database | seed database
         self.assertTrue(any(a.get("layer") == "L4_ALLERGY" for a in ov["safety_report"]["alerts"]))
 
         # 2) Test persona + elder & caregiver nickname PATCH routes
@@ -629,9 +628,9 @@ class TestDisplayNamesAndNickname(unittest.TestCase):
         self.assertEqual(r_lin.status_code, 200)
         sch_meds = [m for s in r_lin.json()["today_schedule"]["slots"] for m in s["meds"]]
         self.assertGreater(len(sch_meds), 0)
-        self.assertTrue(all(m.get("name_zh") and m.get("purpose_zh") for m in sch_meds))
+        self.assertTrue(all(m.get("display_name") and m.get("purpose_zh") for m in sch_meds))
         target_med_id = sch_meds[0]["med_id"]
-        default_zh = sch_meds[0]["name_zh"]
+        default_name = sch_meds[0]["display_name"]
 
         # Elder sets nickname
         r_nick = self.client.patch(
@@ -653,7 +652,7 @@ class TestDisplayNamesAndNickname(unittest.TestCase):
         self.assertEqual(self.client.post("/api/v2/caregiver/pair", json={"pairing_code": code}).status_code, 200)
         r_clr = self.client.patch(f"/api/v2/caregiver/meds/{target_med_id}/nickname", json={"nickname": ""})
         self.assertEqual(r_clr.status_code, 200)
-        self.assertEqual(r_clr.json()["display_name"], default_zh)
+        self.assertEqual(r_clr.json()["display_name"], default_name)
 
 
 if __name__ == "__main__":
