@@ -137,6 +137,28 @@ def clean_chinese_drug_name(raw_name_zh: str | None) -> str:
     return s if s else original
 
 
+_NAME_QUALIFIER_RE = re.compile(
+    r"鉀|鈉|錠|膠囊|糖衣|膜衣|腸溶|持續|緩釋|長效|微粒|軟膠|硬膠|咀嚼|口溶|口含|發泡|散|顆粒"
+)
+
+
+def shared_chinese_drug_name(raw_names: list[str]) -> str:
+    """Chinese name that is true for every candidate license, or "" when they are different brands.
+
+    Example: 非炎鉀糖衣錠 + 非炎腸溶錠 -> 非炎. The part cut off must be a salt or dosage form,
+    so two brands that only share their first characters are never merged.
+    """
+    names = [clean_chinese_drug_name(n) for n in raw_names]
+    if not names or not all(names):
+        return ""
+    shortest = min(names, key=len)
+    for size in range(len(shortest), 1, -1):
+        stem = shortest[:size]
+        if all(n.startswith(stem) and (n == stem or _NAME_QUALIFIER_RE.match(n[size:])) for n in names):
+            return stem
+    return ""
+
+
 def summarize_purpose_zh(indication: str | None = "", ingredients: list[str] | None = None) -> str:
     """Summarize TFDA indication text (or active ingredients fallback) into <=10-char plain zh-TW."""
     ind = unicodedata.normalize("NFKC", str(indication or "")).strip()

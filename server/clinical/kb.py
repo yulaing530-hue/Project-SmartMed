@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from server.clinical.display_names import shared_chinese_drug_name
 from server.clinical.normalization import (
     BRAND_ALIASES,
     extract_strength_mg,
@@ -753,6 +754,9 @@ def lookup_drug(
             tok_txt = " ".join(tokens[:2]) if tokens else (cjk_runs[0] if cjk_runs else raw_norm[:16])
             how_label = f"品牌優先比對 ({tok_txt})"
 
+    # Phase B below finds products by ingredient, so their names are not the name on the prescription
+    name_matched = bool(candidates_map)
+
     # Phase B: Expanded fallback with BRAND_ALIASES + ingredient table search
     if not candidates_map:
         score_tokens = search_tokens
@@ -788,6 +792,7 @@ def lookup_drug(
                 for r in rows:
                     candidates_map[r["license_no"]] = r
             if candidates_map:
+                name_matched = True
                 how_label = f"中文品名含 {cjk_runs[0]}"
 
     # Last fallback: alias ingredient direct lookup
@@ -884,6 +889,14 @@ def lookup_drug(
 
     primary = candidate_dicts[0] if candidate_dicts else None
     appearance_locked = len(candidate_dicts) == 1 and primary is not None
+    # Show a Chinese name only when it is true for the printed medicine. Another brand's name
+    # (several licenses still fit, or found by ingredient only) would not match the medicine bag.
+    if not name_matched:
+        name_zh = ""
+    elif appearance_locked and primary is not None:
+        name_zh = primary["name_zh"]
+    else:
+        name_zh = shared_chinese_drug_name([r["name_zh"] or "" for r in pool])
 
     # Representative appearance fallback across full matching pool (for multi-license drugs where TFDA InfoId=42 covers only a subset)
     if appearance_locked and primary is not None:
@@ -924,7 +937,7 @@ def lookup_drug(
         "ingredients": ingredients,
         "strength_mg": resolved_mg,
         "license_no": primary["license_no"] if appearance_locked else None,
-        "name_zh": primary["name_zh"] if primary else "",
+        "name_zh": name_zh,
         "dosage_form": primary["dosage_form"] if primary else "",
         "indication": primary["indication"] if primary else "",
         "appearance": chosen_appearance,
