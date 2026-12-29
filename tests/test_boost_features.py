@@ -550,6 +550,10 @@ class TestDisplayNamesAndNickname(unittest.TestCase):
         import server.main as sm
         from fastapi.testclient import TestClient
 
+        from server.clinical.kb import ensure_kb_ready
+
+        ensure_kb_ready()  # A clean clone has no data/drugs.db yet
+
         cls._orig_app_db = sm.APP_DB_PATH
         sm.APP_DB_PATH = cls._app_db
         init_app_db(cls._app_db)
@@ -587,6 +591,22 @@ class TestDisplayNamesAndNickname(unittest.TestCase):
         self.assertEqual(resolve_display_name("BOKEY 100MG", "伯基腸溶微粒膠囊", "心臟藥"), "心臟藥")
         self.assertEqual(resolve_display_name("BOKEY 100MG", "伯基腸溶微粒膠囊", ""), "伯基腸溶微粒膠囊")
 
+    def test_demo_pill_event_counts_match_the_schedule(self) -> None:
+        import math
+
+        ov = self.client.post("/api/v2/demo/seed").json()["overview"]
+        for slot in ov["today_schedule"]["slots"]:
+            if not slot["meds"]:
+                continue
+            with self.subTest(slot=slot["slot_key"]):
+                r = self.client.post("/api/v2/demo/simulate", json={"action": "pill_verify", "slot_key": slot["slot_key"]})
+                self.assertEqual(r.status_code, 200)
+                expected = sum(math.ceil(m["dose_per_time"]) for m in slot["meds"])
+                payload = r.json()["event"]["payload"]
+                self.assertEqual(payload["expected_count"], expected)
+                self.assertEqual(payload["detected_count"], expected + 1)
+                self.assertIn(f"應吃 {expected} 顆", payload["summary_zh"])
+
     def test_demo_and_personas_have_accurate_chinese_names_and_nickname_routes(self) -> None:
         # 1) Demo elder check: AMOXICILLIN 500 must NOT map to NAPROXEN anymore
         r_demo = self.client.post("/api/v2/demo/seed")
@@ -600,7 +620,7 @@ class TestDisplayNamesAndNickname(unittest.TestCase):
         amox = next(m for m in all_meds if "AMOXICILLIN" in m["name"].upper())
         self.assertIn("AMOXICILLIN", amox["ingredients"])
         self.assertNotIn("NAPROXEN", amox["ingredients"])
-        self.assertIn("愛默士", amox["name_zh"])
+        self.assertRegex(amox["name_zh"], "愛默士|阿莫西林")  # full TFDA database | seed database
         self.assertTrue(any(a.get("layer") == "L4_ALLERGY" for a in ov["safety_report"]["alerts"]))
 
         # 2) Test persona + elder & caregiver nickname PATCH routes

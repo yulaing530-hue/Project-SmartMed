@@ -1183,6 +1183,28 @@ select:focus {
   color: var(--action);
 }
 
+.slot-med-line.is-critical {
+  margin: 0 -6px;
+  padding: 6px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  background: var(--danger-bg);
+}
+
+.slot-med-line.is-critical .slot-med-name,
+.slot-med-icon.is-critical {
+  color: var(--danger-ink);
+}
+
+.slot-med-warning {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--danger);
+}
+
 .slot-med-name {
   word-break: break-word;
   font-weight: 700;

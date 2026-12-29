@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import math
 import os
 import re
 import sqlite3
@@ -1595,15 +1596,22 @@ def v2_demo_simulate(body: DemoSimulateRequest) -> dict[str, Any]:
         broker.publish_sync(DEMO_DEVICE_ID, ev)
         return {"ok": True, "event": ev, "schedule": sch}
     if body.action == "pill_verify":
-        summary = "【即時模擬】吃藥前核對攔截：中午應吃 3 顆，桌上偵測到 4 顆（多拿 1 顆）！"
+        with get_app_db(APP_DB_PATH) as con:
+            sch = build_today_schedule(con, DEMO_DEVICE_ID, td)
+        slot = next((s for s in sch["slots"] if s["slot_key"] == body.slot_key), None)
+        # A half tablet is still one piece on the table
+        expected = sum(math.ceil(float(m["dose_per_time"])) for m in (slot or {}).get("meds", []))
+        detected = expected + 1
+        slot_label = SLOT_LABELS_ZH.get(body.slot_key, body.slot_key)
+        summary = f"【即時模擬】吃藥前核對攔截：{slot_label}應吃 {expected} 顆，桌上偵測到 {detected} 顆（多拿 1 顆）！"
         ev = _publish_event(
             DEMO_DEVICE_ID,
             "pill_verified",
             {
                 "slot_key": body.slot_key,
                 "verdict": "COUNT_MISMATCH",
-                "expected_count": 3,
-                "detected_count": 4,
+                "expected_count": expected,
+                "detected_count": detected,
                 "summary_zh": summary,
             },
         )
