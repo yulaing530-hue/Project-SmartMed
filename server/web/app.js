@@ -715,6 +715,51 @@
   }
 
   // ---------- Shared Safety Alert Renderer ----------
+  // Prescription name -> name shown on the page, so alerts and drawers call a medicine the same thing
+  let medLabelByName = new Map();
+
+  function rememberMedLabels(meds) {
+    medLabelByName = new Map();
+    for (const m of meds || []) {
+      const raw = String((m && m.name) || "").trim();
+      const label = formatMedPrimaryName(m);
+      if (raw.length >= 3 && label !== raw) medLabelByName.set(raw, `${label}（${raw}）`);
+    }
+  }
+
+  function alertText(raw) {
+    const txt = String(raw || "");
+    const names = [...medLabelByName.keys()].sort((a, b) => b.length - a.length);
+    if (!names.length) return sanitizeDisplayText(txt);
+    const pattern = new RegExp(names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
+    return sanitizeDisplayText(txt.replace(pattern, (n) => medLabelByName.get(n)));
+  }
+
+  function alertTitle(alert) {
+    const med = (alert.involved_meds || [])[0];
+    if (alert.layer === "L4_ALLERGY" && alert.severity === "CRITICAL" && med) {
+      return `過敏藥警告：${alertText(med.med_name)}`;
+    }
+    return alertText(alert.title_zh);
+  }
+
+  // Critical alert for one medicine. Allergy alerts list only the first matching medicine, so also compare ingredients.
+  function findCriticalAlert(med, alerts) {
+    const hit = (alerts || []).filter((a) => {
+      if (a.severity !== "CRITICAL") return false;
+      if ((a.involved_meds || []).some((im) => im.med_name === med.name)) return true;
+      return a.layer === "L4_ALLERGY" && (a.ingredients || []).some((i) => (med.ingredients || []).includes(i));
+    });
+    return hit.find((a) => a.layer === "L4_ALLERGY") || hit[0] || null;
+  }
+
+  function criticalMedWarning(alert, isTaken) {
+    if (alert.layer === "L4_ALLERGY") {
+      return isTaken ? "過敏藥已服用，請立即聯絡醫師或藥師" : "過敏藥，先不要吃，先問藥師";
+    }
+    return isTaken ? "有危急用藥提醒，請聯絡藥師" : "有危急用藥提醒，先問藥師";
+  }
+
   function buildAlertElement(alert) {
     const sev = alert.severity || "MODERATE";
     const sevClass = sev.toLowerCase();
@@ -727,13 +772,13 @@
     if (layerText) {
       headChildren.push(el("span", { className: "layer-tag", text: layerText }));
     }
-    headChildren.push(el("span", { className: "alert-title", text: sanitizeDisplayText(alert.title_zh || "") }));
+    headChildren.push(el("span", { className: "alert-title", text: alertTitle(alert) }));
     box.appendChild(el("div", { className: "alert-head" }, headChildren));
 
-    if (alert.detail_zh) box.appendChild(el("p", { className: "alert-detail", text: sanitizeDisplayText(alert.detail_zh) }));
-    if (alert.action_zh) box.appendChild(el("p", { className: "alert-detail", text: `建議：${sanitizeDisplayText(alert.action_zh)}` }));
+    if (alert.detail_zh) box.appendChild(el("p", { className: "alert-detail", text: alertText(alert.detail_zh) }));
+    if (alert.action_zh) box.appendChild(el("p", { className: "alert-detail", text: `建議：${alertText(alert.action_zh)}` }));
     if (alert.pharmacist_script_zh) {
-      const scriptTxt = sanitizeDisplayText(alert.pharmacist_script_zh);
+      const scriptTxt = alertText(alert.pharmacist_script_zh);
       box.appendChild(
         el("div", { className: "alert-script-row" }, [
           el("div", { className: "alert-script-text", text: `可這樣問藥師：「${scriptTxt}」` }),
@@ -1011,6 +1056,7 @@
     updatePastDateNotice(true);
     renderPackSummary(currentScanDraft.meds);
     renderDraftSafetyExtras(data);
+    rememberMedLabels(currentScanDraft.meds);
     renderSafetySummary(document.getElementById("rx-safety-box"), data.safety_report);
     renderDraftMedsList(currentScanDraft.meds);
   }
@@ -2105,6 +2151,7 @@
 
     // Safety Hero Card + Detailed Alerts
     const sr = data.safety_report || {};
+    rememberMedLabels(rxs.flatMap((r) => r.meds || []));
     const overall = sr.overall_level || "CLEAR";
     const topAlert = document.getElementById("wr-top-alert");
     topAlert.className = "sheet top-alert-sheet " + (
@@ -2119,17 +2166,17 @@
     const firstAlert = alerts[0];
     document.getElementById("wr-top-alert-layer").textContent = firstAlert ? formatLayerZh(firstAlert.layer) : "";
     document.getElementById("wr-top-alert-title").textContent = firstAlert
-      ? sanitizeDisplayText(firstAlert.title_zh)
+      ? alertTitle(firstAlert)
       : "目前未發現跨院衝突或過敏風險";
     document.getElementById("wr-top-alert-desc").textContent = firstAlert
-      ? sanitizeDisplayText(firstAlert.detail_zh || firstAlert.action_zh || "請查看下方安全提醒明細。")
+      ? alertText(firstAlert.detail_zh || firstAlert.action_zh || "請查看下方安全提醒明細。")
       : "可持續追蹤今日四時段服藥進度與近期核對動態。";
     document.getElementById("wr-top-alert-meta").textContent = alerts.length
       ? `共 ${alerts.length} 項安全提醒`
       : "狀態正常";
 
     const copyTopBtn = document.getElementById("btn-copy-top-script");
-    topAlertScriptText = sanitizeDisplayText((firstAlert && firstAlert.pharmacist_script_zh) || "");
+    topAlertScriptText = alertText(firstAlert && firstAlert.pharmacist_script_zh);
     if (copyTopBtn) copyTopBtn.classList.toggle("hidden", !topAlertScriptText);
 
     const strip = document.getElementById("wr-summary-stats");
@@ -2157,7 +2204,7 @@
     renderLasaOverview(data.lasa_pairs || []);
     renderTimeline(rxs, sr, dateTxt);
     renderOverviewPrescriptions(rxs);
-    renderSlots(schedule);
+    renderSlots(schedule, sr.alerts || []);
     renderContactsCard(p);
     renderEvents(data.recent_events || []);
     refreshWebhookStatusUI();
@@ -2364,7 +2411,7 @@
     box.appendChild(table);
   }
 
-  function renderSlots(schedule) {
+  function renderSlots(schedule, alerts) {
     const pct = Number(schedule.adherence_pct || 0);
     document.getElementById("wr-adh-pct").textContent = `${pct}%`;
     const clampedPct = Math.min(100, Math.max(0, pct));
@@ -2425,7 +2472,10 @@
       if (s.meds && s.meds.length) {
         for (const m of s.meds) {
           const isTaken = m.status === "TAKEN";
-          const icon = isTaken
+          const critical = findCriticalAlert(m, alerts);
+          const icon = critical
+            ? svgIcon("M10 3.2L18 16.8H2L10 3.2zM10 8.4v3.8M10 14.4v.2", "slot-med-icon is-critical")
+            : isTaken
             ? svgIcon("M4.5 10.5l3.5 3.5 7.5-8", "slot-med-icon is-taken")
             : svgIcon("M10 4.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z", "slot-med-icon");
           const subParts = [];
@@ -2434,11 +2484,12 @@
           if (TIMING_LABEL_ZH[m.timing]) subParts.push(TIMING_LABEL_ZH[m.timing]);
           if (m.verified_by_pill_check) subParts.push("已拍照核對");
           medBox.appendChild(
-            el("div", { className: "slot-med-line" }, [
+            el("div", { className: critical ? "slot-med-line is-critical" : "slot-med-line" }, [
               el("div", { className: "slot-med-left" }, [
                 icon,
                 el("div", {}, [
                   el("span", { className: "slot-med-name", text: formatMedPrimaryName(m) }),
+                  critical ? el("span", { className: "slot-med-warning", text: criticalMedWarning(critical, isTaken) }) : null,
                   subParts.length ? el("span", { className: "slot-med-sub", text: subParts.join(" · ") }) : null,
                 ]),
               ]),
@@ -3411,7 +3462,7 @@
         await tryLoadWarRoomOverview(true, { connectStream: false });
         highlightDemoStep(2, "步驟 2 完成：已於照護動態即時推送危急處方攔截警示。");
       } else if (stepNum === 3) {
-        highlightDemoStep(3, "步驟 3／4：正在模擬吃藥前拍到 4 顆藥丸（應服 3 顆）異常攔截...");
+        highlightDemoStep(3, "步驟 3／4：正在模擬吃藥前多拿 1 顆藥丸的異常攔截...");
         await parseApiJson(
           await fetch("/api/v2/demo/simulate", {
             method: "POST",
