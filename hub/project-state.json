@@ -1,18 +1,18 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2027-01-01 11:58 +08:00",
+  "generated_at": "2027-01-01 12:03 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "main",
-    "commit": "abadce1",
-    "commit_date": "2027-01-01T10:44:31+08:00",
-    "commit_msg": "更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單"
+    "commit": "097927d",
+    "commit_date": "2027-01-01T11:59:13+08:00",
+    "commit_msg": "修復 T-004/T-008/T-010/T-013 退回項目：拒配錯藥、重訓抗花桌巾與排裝空格分割模型、修復藥袋判色與 Android 全端過敏藥警示（v2.0.4）"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
     "tagline": "高齡者跨院用藥安全與雙端即時照護平台",
-    "stage": "Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.3 上線，6/14 已人工確認，4 項依組員回饋修正中）",
+    "stage": "Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.4 上線，6/14 已人工確認，T-004 / T-008 / T-010 / T-013 已完成修正並重新部署，待組員複測）",
     "repo_url": "https://github.com/yulaing530-hue/Project-SmartMed",
     "pages_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
     "updated_by": "Frank / 自動同步"
@@ -1421,7 +1421,7 @@
       "cat": "1. 使用端",
       "title": "Android 長輩端 App",
       "status": "done",
-      "summary": "10 個 Activity（v2.0.3）：中文短名與自訂稱呼、過期藥單重啟、藥丸核對、內嵌家屬頁＋A4 黑白列印、桌面小工具、開機重排提醒、測試帳號切換與錯誤回報。",
+      "summary": "10 個 Activity（v2.0.4）：全介面危急過敏警示與防誤觸確認、中文短名與自訂稱呼、過期藥單重啟、藥丸核對、內嵌家屬頁＋A4 黑白列印、桌面小工具、開機重排提醒、測試帳號切換與錯誤回報。",
       "paths": [
         "App/app/src/main/java/com/example/smartmed/MainActivity.java",
         "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",
@@ -1615,7 +1615,7 @@
       "title": "Pill-Graph 2.0 Stage 4：正式雙端 UI 與評測文件",
       "status": "in_progress",
       "progress": 80,
-      "summary": "已完成家屬 Web 正式版＋PWA（T-012 含 PR #5 過敏抽屜修正）、Android v2.0.3（內嵌家屬頁／中文短名與自訂稱呼／過期藥單重啟／測試帳號與錯誤回報）、Cloud Run 永久 HTTPS、5 層消融與測試手冊（T-014）；目前 6/14 已人工確認，正依組員交叉測試意見修正 T-004 / T-008 / T-010 / T-013"
+      "summary": "已完成家屬 Web 正式版＋PWA（T-012 含 PR #5 過敏抽屜修正）、Android v2.0.4（全介面危急過敏警示與防誤觸確認視窗／內嵌家屬頁／中文短名與自訂稱呼／過期藥單重啟／測試帳號與錯誤回報）、Cloud Run 永久 HTTPS、5 層消融與測試手冊（T-014）；目前 6/14 已人工確認，T-004 / T-008 / T-010 / T-013 已修正並部署 Cloud Run api:2.0.5，待複測"
     }
   ],
   "tasks": [
@@ -1882,6 +1882,49 @@
     }
   ],
   "handoffs": [
+    {
+      "id": 33,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@097927d] 修復 T-004/T-008/T-010/T-013 退回項目：拒配錯藥、重訓抗花桌巾與排裝空格分割模型、修復藥袋判色與 Android 全端過敏藥警示（v2.0.4）",
+      "changed_files": [
+        "AGENTS.md",
+        "App/app/build.gradle",
+        "App/app/src/main/java/com/example/smartmed/HistoryActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryAdapter.java",
+        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
+        "App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/reminder/DoseReminderReceiver.java",
+        "App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java",
+        "App/app/src/main/java/com/example/smartmed/util/CriticalMedAlertHelper.java",
+        "App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetFormatter.java",
+        "App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetProvider.java",
+        "App/app/src/main/res/layout/activity_pill_verify.xml",
+        "App/app/src/test/java/com/example/smartmed/CriticalMedAlertHelperTest.java",
+        "App/app/src/test/java/com/example/smartmed/SmartMedWidgetAndModelsTest.java",
+        "hub/index.html",
+        "hub/llms-full.txt",
+        "hub/llms-track/ai-vision.txt",
+        "hub/llms-track/android-app.txt",
+        "hub/llms-track/backend-data.txt",
+        "hub/llms-track/web-clinical.txt",
+        "hub/llms.txt",
+        "hub/project-state.json",
+        "hub/sync-prompt.md",
+        "models/training_metrics_seg.json",
+        "server/vision/imprint_vlm.py",
+        "server/vision/pill_detector_onnx.py",
+        "server/vision/pill_verify.py",
+        "tests/test_smartmed_api.py",
+        "tools/download_models.py"
+      ],
+      "test_result": "",
+      "next_steps": "請注意與 T-004(Frank)、T-008(Frank)、T-010(Frank)、T-013(Android 組員) 修改重疊檔案，編輯前先協調。",
+      "blockers": "",
+      "created_at": "2027-01-01 11:59 +08:00"
+    },
     {
       "id": 32,
       "author": "yulaing530-hue",
@@ -2455,33 +2498,25 @@
       "next_steps": "請 Frank 於實機／模擬器輸入伺服器網址驗收拍藥單、四層安全警示、409 過敏確認、6 位數配對碼、拍藥丸核對與 API 36 用藥通知；確認無誤後再 commit/push T-013（避開 App/.idea/*）並啟動 Stage 4C T-014。",
       "blockers": "",
       "created_at": "2026-12-27 22:27 +08:00"
-    },
-    {
-      "id": 8,
-      "author": "yulaing530-hue",
-      "track": "all",
-      "task_id": "",
-      "summary": "[main@d12ec84] chore(hub): sync AGENTS.md and hub state files",
-      "changed_files": [
-        "AGENTS.md",
-        "hub/index.html",
-        "hub/llms-full.txt",
-        "hub/llms-track/ai-vision.txt",
-        "hub/llms-track/android-app.txt",
-        "hub/llms-track/backend-data.txt",
-        "hub/llms-track/web-clinical.txt",
-        "hub/llms.txt",
-        "hub/project-state.json",
-        "hub/sync-prompt.md",
-        "hub/team-progress.json"
-      ],
-      "test_result": "",
-      "next_steps": "",
-      "blockers": "",
-      "created_at": "2026-12-27 21:54 +08:00"
     }
   ],
   "activity_logs": [
+    {
+      "id": 104,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@097927d] 修復 T-004/T-008/T-010/T-013 退回項目：拒配錯藥、重訓抗花桌巾與排裝空格分割模型、修復藥袋判色與 Android 全端過敏藥警示（v2.0.4）（30 檔） · ⚠️ 與 T-004/T-008/T-010/T-013 撞檔",
+      "created_at": "2027-01-01 11:59 +08:00"
+    },
+    {
+      "id": 103,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2027-01-01 11:59 +08:00"
+    },
     {
       "id": 102,
       "actor": "yulaing530-hue",
@@ -2705,22 +2740,6 @@
       "target_id": "HUB",
       "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
       "created_at": "2026-12-28 23:53 +08:00"
-    },
-    {
-      "id": 74,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@8ebb0e4] 精簡黑白看診用藥總表、新增過期藥單測試支援（v2.0.2）與 App 測試手冊（20 檔）",
-      "created_at": "2026-12-28 23:41 +08:00"
-    },
-    {
-      "id": 73,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-28 23:41 +08:00"
     }
   ],
   "file_conflicts": [
@@ -2928,17 +2947,17 @@
     },
     {
       "category": "測試與安裝",
-      "title": "Android 測試版 APK 下載（SmartMed v2.0.3 Beta）",
+      "title": "Android 測試版 APK 下載（SmartMed v2.0.4 Beta）",
       "type": "link",
-      "url": "https://drive.google.com/file/d/1EgyGIzRYkoZ57ExDmYTJ5tSb2K_VB-b6/view?usp=drivesdk",
-      "desc": "組員實機測試包（含中文短名＋自訂稱呼、過期藥單從今天重啟、內嵌家屬頁、王阿公／林奶奶測試帳號切換與一鍵錯誤回報至 Hub）"
+      "url": "https://drive.google.com/file/d/1oQ9uRlHXsM9ueW0CWetN0XKaKUk28U0_/view?usp=drivesdk",
+      "desc": "組員實機測試包（含全介面危急過敏警示與防誤觸確認、中文短名＋自訂稱呼、過期藥單從今天重啟、內嵌家屬頁、王阿公／林奶奶測試帳號切換與一鍵錯誤回報至 Hub）"
     },
     {
       "category": "規格與文件",
       "title": "Android App 實機測試手冊",
       "type": "path",
       "value": "docs/app-testing-guide.md",
-      "desc": "給組員的 v2.0.3 測試帳號、過期藥單模擬、中文稱呼、看診總表列印與錯誤回報驗收清單"
+      "desc": "給組員的 v2.0.4 測試帳號、過期藥單模擬、中文稱呼、看診總表列印與錯誤回報驗收清單"
     },
     {
       "category": "規格與文件",

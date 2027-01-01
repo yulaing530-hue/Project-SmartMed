@@ -1,11 +1,11 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2027-01-01 11:58 +08:00
-Git：main @ abadce1 (更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單)
+生成時間：2027-01-01 12:03 +08:00
+Git：main @ 097927d (修復 T-004/T-008/T-010/T-013 退回項目：拒配錯藥、重訓抗花桌巾與排裝空格分割模型、修復藥袋判色與 Android 全端過敏藥警示（v2.0.4）)
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-目前階段：Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.3 上線，6/14 已人工確認，4 項依組員回饋修正中）
+目前階段：Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.4 上線，6/14 已人工確認，T-004 / T-008 / T-010 / T-013 已完成修正並重新部署，待組員複測）
 
 ## 1. 核心數據快照
 - API 端點數：39
@@ -36,6 +36,9 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - **ADR-05｜server/web/ 定位為測試原型模板**：server/web/ 已於 Stage 4 依 DESIGN.md 重構為正式版「藥房索引櫃」家屬 Web 儀表板與 PWA，取代早期測試原型。（原因：避免組員誤認現有原型為最終設計而綁死 UI 結構。）
 
 ## 4. 最近 AI 與組員交接紀錄
+- [2027-01-01 11:59 +08:00] yulaing530-hue（軌道：all）：[main@097927d] 修復 T-004/T-008/T-010/T-013 退回項目：拒配錯藥、重訓抗花桌巾與排裝空格分割模型、修復藥袋判色與 Android 全端過敏藥警示（v2.0.4）
+  - 修改檔案：AGENTS.md, App/app/build.gradle, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/HistoryAdapter.java, App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/reminder/DoseReminderReceiver.java, App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java, App/app/src/main/java/com/example/smartmed/util/CriticalMedAlertHelper.java, App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetFormatter.java, App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetProvider.java, App/app/src/main/res/layout/activity_pill_verify.xml, App/app/src/test/java/com/example/smartmed/CriticalMedAlertHelperTest.java, App/app/src/test/java/com/example/smartmed/SmartMedWidgetAndModelsTest.java, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, models/training_metrics_seg.json, server/vision/imprint_vlm.py, server/vision/pill_detector_onnx.py, server/vision/pill_verify.py, tests/test_smartmed_api.py, tools/download_models.py
+  - 下一步：請注意與 T-004(Frank)、T-008(Frank)、T-010(Frank)、T-013(Android 組員) 修改重疊檔案，編輯前先協調。
 - [2027-01-01 10:44 +08:00] yulaing530-hue（軌道：all）：[main@abadce1] 更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單
   - 修改檔案：AGENTS.md, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, hub/team-progress.json, tools/sync_hub.py
 - [2026-12-29 22:03 +08:00] 413630715（軌道：backend-data）：[main@8d3f166] Merge pull request #6 from yulaing530-hue/fix/unconfirmed-drug-name
@@ -62,8 +65,6 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
   - 卡點：先前藥板樣本預設 4 執行緒三輪平均 104–135 ms，效能穩定性待觀察。
 - [2026-12-28 23:53 +08:00] yulaing530-hue（軌道：all）：[main@8166540] 全端藥品改用中文短名＋白話用途並新增長輩自訂稱呼功能（v2.0.3）
   - 修改檔案：App/app/build.gradle, App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/HistoryAdapter.java, App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/MedCardAdapter.java, App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/model/MedItem.java, App/app/src/main/java/com/example/smartmed/model/PrescriptionCreateRequest.java, App/app/src/main/java/com/example/smartmed/model/TodaySchedule.java, App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetFormatter.java, App/app/src/main/res/layout/dialog_edit_med.xml, App/app/src/main/res/layout/item_history_card.xml, App/app/src/test/java/com/example/smartmed/MedDisplayNameTest.java, README.md, docs/api.md, docs/app-testing-guide.md, server/clinical/display_names.py, server/db.py, server/demo_seed.py, server/main.py, server/schemas.py, server/vision/pill_verify.py, server/web/app.js, server/web/index.html, tests/test_boost_features.py
-- [2026-12-28 23:41 +08:00] yulaing530-hue（軌道：all）：[main@8ebb0e4] 精簡黑白看診用藥總表、新增過期藥單測試支援（v2.0.2）與 App 測試手冊
-  - 修改檔案：App/app/build.gradle, App/app/src/main/java/com/example/smartmed/CaregiverDashboardActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/HistoryAdapter.java, App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/model/PrescriptionCreateRequest.java, App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/util/PrescriptionDateHelper.java, App/app/src/main/res/layout/activity_scan_result.xml, App/app/src/main/res/layout/item_history_card.xml, App/app/src/test/java/com/example/smartmed/PrescriptionDateHelperTest.java, README.md, docs/api.md, docs/app-testing-guide.md, server/main.py, server/web/app.js, server/web/styles.css, tests/test_boost_features.py
 
 ## 5. 檔案重疊碰撞警告
 - [HIGH] `server/vision/pill_detector_onnx.py` → T-004(Frank)、T-009(Frank)、T-010(Frank)
@@ -130,7 +131,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [done] 5. 資料庫與模型權重 / Stage 2 藥丸分割與特徵 ONNX 權重（Google Drive）：存放於 Google Drive SmartMed_Models（不進 Git）：pill_detector_seg.onnx（38.7 MB）與 pill_embedder.onnx（84.7 MB），乾淨 clone 後執行 python tools/download_models.py 下載至 models/ 並驗 SHA-256。｜路徑：models/pill_detector_seg.onnx, models/pill_embedder.onnx, models/training_metrics_seg.json, models/embedder_metrics.json, tools/download_models.py, data/pill_cache/
 - [done] 6. 資料工程與測試 / 匯入工具、訓練筆記與同步器：涵蓋 TFDA／DDInter 2.0 匯入、Colab 訓練筆記、離線評測、自動化測試與團隊 Hub 雙向同步腳本。｜路徑：tools/bootstrap_kb.py, tools/import_drugs.py, tools/add_base.py, tools/eval_pill_verify.py, tools/sync_hub.py, notebooks/SmartMed_YOLO11_Pill_Train.ipynb, tests/test_smartmed_api.py, tests/test_sync_hub.py
 - [done] 6. 團隊協作與 AI 同步 / Team & AI Sync Hub 2.0：Cloudflare Workers + D1 即時協作平台（v2.3.0）與遠端 MCP 2.0（11 支工具、AI 交接記憶、檔案碰撞雷達、測試錯誤回報永久保存、分軌道上下文）。｜路徑：hub/index.html, hub/team-progress.json, hub/project-state.json, hub/llms.txt, hub/llms-full.txt, hub/sync-prompt.md, hub/README.md, workers/smartmed-hub/src/index.js, workers/smartmed-hub/migrations/0001_init.sql, workers/smartmed-hub/migrations/0002_boost.sql, workers/smartmed-hub/test/worker.test.mjs, AGENTS.md
-- [done] 1. 使用端 / Android 長輩端 App：10 個 Activity（v2.0.3）：中文短名與自訂稱呼、過期藥單重啟、藥丸核對、內嵌家屬頁＋A4 黑白列印、桌面小工具、開機重排提醒、測試帳號切換與錯誤回報。｜路徑：App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java, App/app/src/main/java/com/example/smartmed/CaregiverDashboardActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/AddPatientActivity.java, App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java
+- [done] 1. 使用端 / Android 長輩端 App：10 個 Activity（v2.0.4）：全介面危急過敏警示與防誤觸確認、中文短名與自訂稱呼、過期藥單重啟、藥丸核對、內嵌家屬頁＋A4 黑白列印、桌面小工具、開機重排提醒、測試帳號切換與錯誤回報。｜路徑：App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java, App/app/src/main/java/com/example/smartmed/CaregiverDashboardActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/AddPatientActivity.java, App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java
 - [done] 1. 使用端 / 正式家屬 Web 儀表板（PWA）：「藥房索引櫃」正式版家屬照護介面與 PWA（含四時段抽屜過敏標示、黑白極簡 A4 看診用藥總表、長輩稱呼編輯與 SSE 即時同步）。｜路徑：server/web/index.html, server/web/app.js, server/web/styles.css, prototype/index.html
 - [done] 7. 文件與規格 / 產品、設計與 API 文件：集中維護產品定位、視覺規範、API 契約、團隊提案與 Markdown 架構圖。｜路徑：PRODUCT.md, DESIGN.md, App/DESIGN.md, docs/api.md, docs/api_v0.3_proposal.md, docs/smartmed_v2_team_proposal.md, docs/architecture.md, docs/architecture.html
 - [plan] 6. 下一階段規劃 / Pill-Graph 2.0 升級路線：Stage 1（P0 品牌查詢修正、10 碼健保碼、匈牙利指派）→ Stage 2（YOLO11s-seg + DINOv2-LoRA）→ Stage 3（Conformal Guard）→ Stage 4（正式雙端）。｜路徑：server/clinical/kb.py, server/vision/pill_verify.py, server/web/, App/
@@ -239,8 +240,8 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - [資料庫與腳本] 重新同步團隊平台與 AI 上下文檔：`python tools/sync_hub.py` — 更新 hub/project-state.json、llms.txt、llms-full.txt、sync-prompt.md 與 AGENTS.md
 - [規格與文件] 專案架構圖（Markdown）：`docs/architecture.md` — 7 大分類、7 張 Mermaid 圖表與 45 筆檔案速查表
 - [規格與文件] 團隊重構計畫書與分工：`docs/smartmed_v2_team_proposal.md` — 痛點分析、5 大亮點、分工契約與 3 分鐘雙螢幕 Demo 腳本
-- [測試與安裝] Android 測試版 APK 下載（SmartMed v2.0.3 Beta）：`https://drive.google.com/file/d/1EgyGIzRYkoZ57ExDmYTJ5tSb2K_VB-b6/view?usp=drivesdk` — 組員實機測試包（含中文短名＋自訂稱呼、過期藥單從今天重啟、內嵌家屬頁、王阿公／林奶奶測試帳號切換與一鍵錯誤回報至 Hub）
-- [規格與文件] Android App 實機測試手冊：`docs/app-testing-guide.md` — 給組員的 v2.0.3 測試帳號、過期藥單模擬、中文稱呼、看診總表列印與錯誤回報驗收清單
+- [測試與安裝] Android 測試版 APK 下載（SmartMed v2.0.4 Beta）：`https://drive.google.com/file/d/1oQ9uRlHXsM9ueW0CWetN0XKaKUk28U0_/view?usp=drivesdk` — 組員實機測試包（含全介面危急過敏警示與防誤觸確認、中文短名＋自訂稱呼、過期藥單從今天重啟、內嵌家屬頁、王阿公／林奶奶測試帳號切換與一鍵錯誤回報至 Hub）
+- [規格與文件] Android App 實機測試手冊：`docs/app-testing-guide.md` — 給組員的 v2.0.4 測試帳號、過期藥單模擬、中文稱呼、看診總表列印與錯誤回報驗收清單
 - [規格與文件] 產品定位與視覺系統規範：`PRODUCT.md · DESIGN.md · docs/api.md` — 產品原則、配色字級規範與 API 文件入口
 
 ## 11. Android 頁面跳轉圖

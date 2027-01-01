@@ -336,7 +336,7 @@ def build_modules_catalog() -> list[dict[str, Any]]:
             "cat": "1. 使用端",
             "title": "Android 長輩端 App",
             "status": "done",
-            "summary": "10 個 Activity（v2.0.3）：中文短名與自訂稱呼、過期藥單重啟、藥丸核對、內嵌家屬頁＋A4 黑白列印、桌面小工具、開機重排提醒、測試帳號切換與錯誤回報。",
+            "summary": "10 個 Activity（v2.0.4）：全介面危急過敏警示與防誤觸確認、中文短名與自訂稱呼、過期藥單重啟、藥丸核對、內嵌家屬頁＋A4 黑白列印、桌面小工具、開機重排提醒、測試帳號切換與錯誤回報。",
             "paths": [
                 "App/app/src/main/java/com/example/smartmed/MainActivity.java",
                 "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",

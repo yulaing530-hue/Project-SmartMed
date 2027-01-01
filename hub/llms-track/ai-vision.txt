@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【AI 與辨識核心】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/ai-vision.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2027-01-01 11:58 +08:00 ｜ Git：main @ abadce1
+生成時間：2027-01-01 12:03 +08:00 ｜ Git：main @ 097927d
 負責範圍：2D 藥單 OCR、三階段藥丸外觀核對、YOLO11s / DINOv2 訓練與評測
 
 ## 1. 本軌道未完成任務（5 項｜已確認完成 1 項）
@@ -27,6 +27,8 @@
   - 備註：已完成 4 大模組與 API 整合（GET /api/v2/pills/aruco-mat.png、POST /api/v2/pills/multi-packet-enroll）；imprint_local 採 2×2 拼圖單次 OCR＋中央 68% 內圈 rec-only，實拍 6 顆熱機總耗時 3038.7ms，#5 淡藍 GB 半錠判為 blue，#1/#6 觸發 flip=True，視覺去偏置修正 #3 落回 YELLOW。待人工驗收。
 
 ## 2. 相關 AI 交接紀錄
+- [2027-01-01 11:59 +08:00] yulaing530-hue：[main@097927d] 修復 T-004/T-008/T-010/T-013 退回項目：拒配錯藥、重訓抗花桌巾與排裝空格分割模型、修復藥袋判色與 Android 全端過敏藥警示（v2.0.4）
+  - 下一步：請注意與 T-004(Frank)、T-008(Frank)、T-010(Frank)、T-013(Android 組員) 修改重疊檔案，編輯前先協調。
 - [2027-01-01 10:44 +08:00] yulaing530-hue：[main@abadce1] 更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單
 - [2026-12-29 21:42 +08:00] 413630715：[main@5e826f9] Merge pull request #5 from yulaing530-hue/fix/web-allergy-warning
   - 下一步：請注意與 T-012(Frank) 修改重疊檔案，編輯前先協調。
@@ -39,7 +41,6 @@
 - [2026-12-29 19:33 +08:00] Codex（AI 交叉測試）：[main@8166540] T-003 交叉測試。指定 pill_detector.onnx 通過 SHA-256 校驗。實拍 6/6，含兩顆半錠，無漏框、重複框或誤框。組員已目視確認。無程式異動。
   - 下一步：建議其他組員在不同裝置複測 CPU 耗時，保留硬體與執行緒設定。
 - [2026-12-28 23:53 +08:00] yulaing530-hue：[main@8166540] 全端藥品改用中文短名＋白話用途並新增長輩自訂稱呼功能（v2.0.3）
-- [2026-12-28 23:41 +08:00] yulaing530-hue：[main@8ebb0e4] 精簡黑白看診用藥總表、新增過期藥單測試支援（v2.0.2）與 App 測試手冊
 
 ## 3. 本軌道檔案碰撞警告
 - `server/vision/pill_detector_onnx.py`：T-004(Frank)、T-009(Frank)、T-010(Frank)

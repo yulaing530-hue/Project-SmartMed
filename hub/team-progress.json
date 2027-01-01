@@ -2,7 +2,7 @@
   "project": {
     "name": "智藥管家 SmartMed 2.0",
     "tagline": "高齡者跨院用藥安全與雙端即時照護平台",
-    "stage": "Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.3 上線，6/14 已人工確認，4 項依組員回饋修正中）",
+    "stage": "Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.4 上線，6/14 已人工確認，T-004 / T-008 / T-010 / T-013 已完成修正並重新部署，待組員複測）",
     "repo_url": "https://github.com/yulaing530-hue/Project-SmartMed",
     "pages_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
     "updated_by": "Frank / 自動同步"
@@ -67,7 +67,7 @@
       "title": "Pill-Graph 2.0 Stage 4：正式雙端 UI 與評測文件",
       "status": "in_progress",
       "progress": 80,
-      "summary": "已完成家屬 Web 正式版＋PWA（T-012 含 PR #5 過敏抽屜修正）、Android v2.0.3（內嵌家屬頁／中文短名與自訂稱呼／過期藥單重啟／測試帳號與錯誤回報）、Cloud Run 永久 HTTPS、5 層消融與測試手冊（T-014）；目前 6/14 已人工確認，正依組員交叉測試意見修正 T-004 / T-008 / T-010 / T-013"
+      "summary": "已完成家屬 Web 正式版＋PWA（T-012 含 PR #5 過敏抽屜修正）、Android v2.0.4（全介面危急過敏警示與防誤觸確認視窗／內嵌家屬頁／中文短名與自訂稱呼／過期藥單重啟／測試帳號與錯誤回報）、Cloud Run 永久 HTTPS、5 層消融與測試手冊（T-014）；目前 6/14 已人工確認，T-004 / T-008 / T-010 / T-013 已修正並部署 Cloud Run api:2.0.5，待複測"
     }
   ],
   "tasks": [
@@ -448,17 +448,17 @@
     },
     {
       "category": "測試與安裝",
-      "title": "Android 測試版 APK 下載（SmartMed v2.0.3 Beta）",
+      "title": "Android 測試版 APK 下載（SmartMed v2.0.4 Beta）",
       "type": "link",
-      "url": "https://drive.google.com/file/d/1EgyGIzRYkoZ57ExDmYTJ5tSb2K_VB-b6/view?usp=drivesdk",
-      "desc": "組員實機測試包（含中文短名＋自訂稱呼、過期藥單從今天重啟、內嵌家屬頁、王阿公／林奶奶測試帳號切換與一鍵錯誤回報至 Hub）"
+      "url": "https://drive.google.com/file/d/1oQ9uRlHXsM9ueW0CWetN0XKaKUk28U0_/view?usp=drivesdk",
+      "desc": "組員實機測試包（含全介面危急過敏警示與防誤觸確認、中文短名＋自訂稱呼、過期藥單從今天重啟、內嵌家屬頁、王阿公／林奶奶測試帳號切換與一鍵錯誤回報至 Hub）"
     },
     {
       "category": "規格與文件",
       "title": "Android App 實機測試手冊",
       "type": "path",
       "value": "docs/app-testing-guide.md",
-      "desc": "給組員的 v2.0.3 測試帳號、過期藥單模擬、中文稱呼、看診總表列印與錯誤回報驗收清單"
+      "desc": "給組員的 v2.0.4 測試帳號、過期藥單模擬、中文稱呼、看診總表列印與錯誤回報驗收清單"
     },
     {
       "category": "規格與文件",

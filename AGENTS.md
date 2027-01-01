@@ -1,6 +1,6 @@
 # AGENTS.md — 智藥管家 SmartMed 2.0 團隊 AI 共同守則
 
-> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2027-01-01 11:58 +08:00）。
+> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2027-01-01 12:03 +08:00）。
 > 所有使用 Cursor / Claude Code / Codex / Antigravity / Copilot 的組員，AI 啟動後請一律先遵守本檔。
 
 ## 開工必讀（雲端 Hub 為單一真相來源）
@@ -12,7 +12,7 @@
 
 ## 專案關鍵現況
 
-- 階段：Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.3 上線，6/14 已人工確認，4 項依組員回饋修正中）
+- 階段：Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.4 上線，6/14 已人工確認，T-004 / T-008 / T-010 / T-013 已完成修正並重新部署，待組員複測）
 - 實測指標：39 支 API｜23 張資料表｜63,144 條 DDI 規則｜YOLO11s mAP50 = 93.2%｜79 項測試
 - 已人工確認任務：6 / 14（43%）· 4 項待人工確認
 
