@@ -742,7 +742,7 @@ public class SettingsFamilyActivity extends BaseActivity {
             req.category = catKeys[idx];
             req.screenName = "SettingsFamilyActivity";
             req.description = desc.isEmpty() ? "使用者透過設定頁手動送出錯誤紀錄" : desc;
-            req.appVersion = "2.0.3";
+            req.appVersion = "2.0.4";
             req.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
             req.androidSdk = Build.VERSION.RELEASE;
             req.serverUrl = serverUrl;

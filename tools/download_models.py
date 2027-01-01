@@ -28,7 +28,7 @@ GITHUB_RELEASE_BASE = "https://github.com/yulaing530-hue/Project-SmartMed/releas
 MODEL_MANIFEST: dict[str, dict[str, Any]] = {
     "pill_detector_seg.onnx": {
         "size": 40556990,
-        "sha256": "03e3ade4b66b2652694e5bfc602a7985e7c150b883882e375ca9e7df5e185cfb",
+        "sha256": "016da2b7783d07a4d7e6cf9108160ab502f126a454436956431938961d2bc7d7",
         "gdrive_id": "1KPi-U8CbiZDS85QUJdLE0wn-18iRwLet",
         "role": "YOLO11s-seg 藥丸實例分割偵測（Stage 2）",
         "default": True,

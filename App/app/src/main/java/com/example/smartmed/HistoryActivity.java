@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.smartmed.config.AppPrefs;
 import com.example.smartmed.model.PrescriptionRecord;
 import com.example.smartmed.model.ReminderSlot;
+import com.example.smartmed.model.SafetyReport;
 import com.example.smartmed.model.TodaySchedule;
 import com.example.smartmed.network.SmartMedApiClient;
 import com.example.smartmed.reminder.ReminderModule;
@@ -46,6 +47,7 @@ public class HistoryActivity extends BaseActivity {
 
     private final List<PrescriptionRecord> cachedCloudRecords = new ArrayList<>();
     private TodaySchedule cachedTodaySchedule;
+    private SafetyReport cachedSafetyReport;
     private boolean isReminderTab = false;
     private long deletingPrescriptionId = -1L;
     private long reactivatingPrescriptionId = -1L;
@@ -98,6 +100,8 @@ public class HistoryActivity extends BaseActivity {
 
         isReminderTab = getIntent().getBooleanExtra(EXTRA_OPEN_REMINDER_TAB, false);
         cachedTodaySchedule = loadTodaySafeCachedSchedule(appPrefs.getServerUrl());
+        cachedSafetyReport = appPrefs.getCachedSafetyReport(appPrefs.getServerUrl());
+        adapter.setSafetyReport(cachedSafetyReport);
 
         btnBack.setOnClickListener(v -> finish());
         btnRefresh.setOnClickListener(v -> refreshAllData());
@@ -191,13 +195,15 @@ public class HistoryActivity extends BaseActivity {
                 if (isFinishing() || isDestroyed()) {
                     return;
                 }
+                if (response != null && response.safetyReport != null) {
+                    cachedSafetyReport = response.safetyReport;
+                    appPrefs.saveCachedSafetyReport(serverUrl, response.safetyReport);
+                    adapter.setSafetyReport(cachedSafetyReport);
+                }
                 if (response != null && response.schedule != null) {
                     cachedTodaySchedule = response.schedule;
                     appPrefs.saveCachedSchedule(serverUrl, response.schedule);
-                    if (response.safetyReport != null) {
-                        appPrefs.saveCachedSafetyReport(serverUrl, response.safetyReport);
-                    }
-                    ReminderModule.scheduleSlotReminders(HistoryActivity.this, response.schedule);
+                    ReminderModule.scheduleSlotReminders(HistoryActivity.this, response.schedule, cachedSafetyReport);
                     if (isReminderTab) {
                         renderCurrentTab();
                     }
@@ -343,13 +349,15 @@ public class HistoryActivity extends BaseActivity {
                 }
                 reactivatingPrescriptionId = -1L;
                 adapter.setReactivatingRecordId(-1L);
+                if (response.safetyReport != null) {
+                    cachedSafetyReport = response.safetyReport;
+                    appPrefs.saveCachedSafetyReport(serverUrl, response.safetyReport);
+                    adapter.setSafetyReport(cachedSafetyReport);
+                }
                 if (response.todaySchedule != null) {
                     cachedTodaySchedule = response.todaySchedule;
                     appPrefs.saveCachedSchedule(serverUrl, response.todaySchedule);
-                    ReminderModule.scheduleSlotReminders(HistoryActivity.this, response.todaySchedule);
-                }
-                if (response.safetyReport != null) {
-                    appPrefs.saveCachedSafetyReport(serverUrl, response.safetyReport);
+                    ReminderModule.scheduleSlotReminders(HistoryActivity.this, response.todaySchedule, cachedSafetyReport);
                 }
                 SmartMedWidgetProvider.updateAllWidgets(HistoryActivity.this);
                 String msg = (response.messageZh != null && !response.messageZh.trim().isEmpty())

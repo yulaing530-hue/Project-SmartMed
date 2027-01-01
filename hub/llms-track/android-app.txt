@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【Android 長輩端 App】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/android-app.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2027-01-01 10:44 +08:00 ｜ Git：main @ 8d3f166
+生成時間：2027-01-01 11:58 +08:00 ｜ Git：main @ abadce1
 負責範圍：高齡無障礙介面、v2 API 串接、安全用藥提醒與藥丸核對頁
 
 ## 1. 本軌道未完成任務（1 項｜已確認完成 0 項）
@@ -11,6 +11,7 @@
   - 備註：[退回修改 - 王品翔] 程式碼檢查發現：危急的過敏藥只在首頁紅條顯示。需修正：1. 吃藥通知不可寫成「該吃藥」並直接列出過敏藥，要改成「先不要吃，先問藥師」；通知只列前 3 種藥，過敏藥不可被省略。2. 語音朗讀要先唸警告。3. 首頁本餐應服、時段卡片、拍照核對頁、桌面小工具都要標示。4. 一鍵標記已服藥前，若含過敏藥要先跳出確認。判斷方式可參考網頁 PR #5 的 findCriticalAlert。｜已完成並推送至 origin/main（c57e1d4）：含 Android v2 全流程、PillVerifyActivity、API 36 通知、文案淨化，以及實機模擬器 E2E 發現之 2 項 UX 修正（409 過敏彈窗精簡限高捲動、核對完成自動捲動與收合重複按鈕）與首頁底部留白。assembleDebug + 28/28 JVM + 48/48 Python 測試全過，待人工驗
 
 ## 2. 相關 AI 交接紀錄
+- [2027-01-01 10:44 +08:00] yulaing530-hue：[main@abadce1] 更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單
 - [2026-12-29 21:42 +08:00] 413630715：[main@5e826f9] Merge pull request #5 from yulaing530-hue/fix/web-allergy-warning
   - 下一步：請注意與 T-012(Frank) 修改重疊檔案，編輯前先協調。
 - [2026-12-29 21:36 +08:00] 413630715：[fix/web-allergy-warning@6da2300] fix(web): 四時段抽屜標示過敏藥，統一警告藥名與模擬顆數
@@ -20,7 +21,6 @@
 - [2026-12-28 14:52 +08:00] yulaing530-hue：[main@666826f] feat(caregiver): 實作 App 內嵌家屬照護總覽（含 A4 原生列印）與 Web PWA 桌面安裝（v2.0.1）
 - [2026-12-28 13:54 +08:00] yulaing530-hue：[main@d6d1848] feat(beta): 上線 Cloud Run 永久 HTTPS、新增測試帳號切換與 App 錯誤／閃退回報系統
 - [2026-12-28 12:23 +08:00] yulaing530-hue：[main@bfaf677] chore(hub): 同步最新資料表快照（23 張表、33 支 API、65 項測試）
-- [2026-12-28 12:22 +08:00] yulaing530-hue：[main@02acef8] docs(architecture): 同步系統架構圖至 SmartMed 2.0 最新現況（33 支 API、23 張表、雙端正式版與 CI/Hub）
 
 ## 4. 已鎖定決策（ADR）
 - **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（11 表）完全分離。

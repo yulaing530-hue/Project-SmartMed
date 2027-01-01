@@ -293,7 +293,8 @@ def _kmeans_dual_colors(
         is_two_tone = bool(sec_frac >= 0.22 and dist > 28.0)
         if is_two_tone:
             return dom_col, sec_col, True, [round(float(dom[0]), 1), round(float(dom[1]), 1), round(float(dom[2]), 1)]
-        return dom_col, None, False, [round(float(dom[0]), 1), round(float(dom[1]), 1), round(float(dom[2]), 1)]
+        # For single-tone pills, avoid letting a shadowed K-Means cluster pull white/yellow toward brown
+        return primary_col, None, False, primary_lab
     except Exception:
         return primary_col, None, False, primary_lab
 
@@ -410,10 +411,10 @@ def _estimate_pill_appearance_in_box(
     good = px[(px[:, 0] < 248) & (px[:, 0] > 30)]
     if len(good) >= 20:
         px = good
-    # Mild gray-world white-balance compensation from neutral local border
+    # Stronger gray-world white-balance compensation inside neutral white/gray paper packets (not colorful cloth)
     ab_shift = np.array([0.0, 0.0], dtype=np.float32)
-    if np.linalg.norm(bg_med[1:] - 128.0) < 12.0:
-        ab_shift = (bg_med[1:] - 128.0) * 0.5
+    if float(bg_med[0]) > 110.0 and np.linalg.norm(bg_med[1:] - 128.0) < 20.0:
+        ab_shift = (bg_med[1:] - 128.0) * 0.75
 
     primary_col, secondary_col, is_two_tone, lab_vec = _kmeans_dual_colors(px, ab_shift, classify_color)
 
@@ -436,7 +437,7 @@ def detect_pills_onnx(
     classify_shape: Callable[[float, float], str],
     color_labels_zh: dict[str, str],
     shape_labels_zh: dict[str, str],
-    conf_thr: float = 0.32,
+    conf_thr: float | None = None,
     iou_thr: float = 0.45,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]] | None:
     """Run YOLO11-seg or box-only ONNX pill detection; return None to fall back to OpenCV."""
@@ -446,6 +447,13 @@ def detect_pills_onnx(
         return None
     if sess is None:
         return None
+
+    if conf_thr is None:
+        raw_env_conf = os.environ.get("SMARTMED_YOLO_CONF", "").strip()
+        try:
+            conf_thr = float(raw_env_conf) if raw_env_conf else 0.45
+        except ValueError:
+            conf_thr = 0.45
 
     h, w = bgr.shape[:2]
     lb, scale, pad_x, pad_y = _letterbox(bgr, size=640)
@@ -463,8 +471,10 @@ def detect_pills_onnx(
 
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
     pills: list[dict[str, Any]] = []
-    for idx, d in enumerate(dets, start=1):
+    for d in dets:
         x1, y1, x2, y2 = d["bbox_px"]
+        if min(x2 - x1, y2 - y1) < 10:
+            continue
         app = _estimate_pill_appearance_in_box(
             lab,
             d["bbox_px"],
@@ -472,6 +482,9 @@ def detect_pills_onnx(
             classify_shape,
             inst_mask=d.get("mask_crop"),
         )
+        if float(app.get("rel_area", 0.0)) < 0.00035:
+            continue
+        idx = len(pills) + 1
         sec_col = app.get("secondary_color")
         pills.append(
             {

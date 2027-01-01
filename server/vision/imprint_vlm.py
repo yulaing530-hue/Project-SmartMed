@@ -78,7 +78,7 @@ def verify_imprints_with_vlm(
                 pidx = int(item.get("index"))
             except Exception:
                 continue
-            readable = bool(item.get("readable"))
+            readable = item.get("readable") is True
             conf = float(item.get("confidence") or 0.0)
             imp = item.get("imprint")
             matched = item.get("matched_candidate")

@@ -840,6 +840,128 @@ class TestPillVerifyOpenCV(unittest.TestCase):
         self.assertEqual(get_embedder_cache_prefix(use_onnx=True), "v3_lora_")
         self.assertEqual(get_embedder_cache_prefix(use_onnx=False), "v2_gray_")
 
+    def test_t004_red_single_pill_never_overall_match_and_string_false_vlm_rejected(self) -> None:
+        from unittest.mock import patch
+
+        from server.vision import pill_verify as pv
+
+        # ① Blue tablet vs single white tablet candidate with low DINOv2 sim=0.300 -> must NOT be MATCH
+        expected_one = [
+            {"id": 1, "name": "TEST1", "dose_per_time": 1.0, "unit": "錠", "appearance": {"color": "white", "shape": "round"}},
+        ]
+        blue_img = _make_pill_image([(320, 240, 38, (220, 120, 50))])
+        with patch.object(pv, "has_onnx_detector", return_value=False), \
+                patch.object(pv, "match_pills_with_dinov2", return_value={(1, 0): 0.300}), \
+                patch.object(pv, "is_vlm_enabled", return_value=False):
+            r_blue = pv.verify_pills_against_slot(blue_img, expected_one)
+        self.assertNotEqual(r_blue["verdict"], "MATCH")
+        self.assertEqual(r_blue["detected_pills"][0]["conformal_level"], "RED")
+        self.assertFalse(r_blue["detected_pills"][0]["in_current_slot"])
+        self.assertEqual(len(r_blue["missing_pills"]), 1)
+
+        # ② String "false" for VLM readable must be strictly rejected in both pill_verify & imprint_vlm
+        fake_vlm = {1: {"readable": "false", "imprint": "AB", "matched_candidate": "TEST1", "confidence": 0.98}}
+        with patch.object(pv, "has_onnx_detector", return_value=False), \
+                patch.object(pv, "match_pills_with_dinov2", return_value={(1, 0): 0.300}), \
+                patch.object(pv, "is_vlm_enabled", return_value=True), \
+                patch.object(pv, "verify_imprints_with_vlm", return_value=fake_vlm):
+            r_str = pv.verify_pills_against_slot(blue_img, expected_one)
+        self.assertNotEqual(r_str["verdict"], "MATCH")
+        self.assertEqual(r_str["detected_pills"][0]["conformal_level"], "RED")
+        self.assertIsNone(r_str["detected_pills"][0]["imprint_detected"])
+
+    def test_t004_paper_packet_opencv_rejects_glare_spot(self) -> None:
+        from unittest.mock import patch
+
+        from server.vision import pill_verify as pv
+
+        # Dark desk + bright translucent paper packet + 1 yellow pill + 1 blown-out specular glare blob
+        w, h = 640, 800
+        img = np.full((h, w, 3), (38, 35, 32), dtype=np.uint8)
+        cv2.rectangle(img, (80, 90), (560, 710), (186, 186, 184), -1)
+        # Yellow real pill
+        cv2.circle(img, (240, 320), 34, (48, 210, 228), -1, cv2.LINE_AA)
+        # White tablet with clear dark rim/shadow
+        cv2.circle(img, (405, 505), 40, (128, 128, 126), -1, cv2.LINE_AA)
+        cv2.circle(img, (400, 500), 36, (230, 230, 230), -1, cv2.LINE_AA)
+        # Soft blown-out glare reflection streak (no full shadow rim)
+        glare = np.zeros((h, w), dtype=np.float32)
+        cv2.circle(glare, (230, 560), 36, 1.0, -1)
+        glare = cv2.GaussianBlur(glare, (31, 31), 10)
+        img = np.clip(img.astype(np.float32) + glare[:, :, None] * 95.0, 0, 255).astype(np.uint8)
+        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
+        self.assertTrue(ok)
+        bgr = pv.decode_pill_image(buf.tobytes())
+        with patch.object(pv, "has_onnx_detector", return_value=False):
+            pills, meta = pv._segment_pills(bgr)
+        self.assertEqual(meta.get("mode"), "paper_packet")
+        self.assertEqual(len(pills), 2)
+
+    def test_t008_same_count_wrong_color_combos_rejected(self) -> None:
+        from unittest.mock import patch
+
+        from server.vision import pill_verify as pv
+
+        expected = [
+            {"id": 1, "name": "WHITE_A", "dose_per_time": 1.0, "unit": "錠", "appearance": {"color": "white", "shape": "round"}},
+            {"id": 2, "name": "WHITE_B", "dose_per_time": 1.0, "unit": "錠", "appearance": {"color": "white", "shape": "round"}},
+            {"id": 3, "name": "YELLOW_C", "dose_per_time": 1.0, "unit": "錠", "appearance": {"color": "yellow", "shape": "round"}},
+        ]
+        W = (235, 235, 235)
+        Y = (50, 220, 235)
+        B = (220, 120, 48)
+        wrong_cases = [
+            ("1W1B1Y", [(170, 240, 36, W), (320, 240, 36, B), (470, 240, 36, Y)]),
+            ("2W1B", [(170, 240, 36, W), (320, 240, 36, W), (470, 240, 36, B)]),
+            ("3W", [(170, 240, 36, W), (320, 240, 36, W), (470, 240, 36, W)]),
+        ]
+        with patch.object(pv, "has_onnx_detector", return_value=False):
+            for label, spec in wrong_cases:
+                with self.subTest(case=label):
+                    res = pv.verify_pills_against_slot(_make_pill_image(spec), expected)
+                    self.assertNotEqual(res["verdict"], "MATCH")
+                    self.assertEqual(res["verdict"], "COUNT_MISMATCH")
+                    self.assertTrue(any(p.get("in_current_slot") is False for p in res["detected_pills"]))
+                    self.assertGreaterEqual(len(res["missing_pills"]), 1)
+
+            # Control: correct 2W1Y must pass color/count check (LASA prompt is acceptable for 2 white round pills)
+            r_good = pv.verify_pills_against_slot(
+                _make_pill_image([(170, 240, 36, W), (320, 240, 36, W), (470, 240, 36, Y)]),
+                expected,
+            )
+            self.assertIn(r_good["verdict"], ("MATCH", "LOOKALIKE_CONFIRM_IMPRINT"))
+            self.assertEqual(r_good["missing_pills"], [])
+            self.assertTrue(all(p.get("in_current_slot") is True for p in r_good["detected_pills"]))
+
+    def test_t010_color_classification_packet_shadow_and_wb(self) -> None:
+        from server.vision.pill_detector_onnx import _estimate_pill_appearance_in_box, _kmeans_dual_colors
+        from server.vision.pill_verify import _classify_color_lab, _classify_shape
+
+        # Shadowed neutral white inside packet must NOT become brown
+        self.assertEqual(_classify_color_lab((115.0, 129.0, 130.0)), "white")
+        # Shadowed/pale yellow inside packet must NOT become brown
+        self.assertEqual(_classify_color_lab((145.0, 126.0, 152.0)), "yellow")
+        # Cool LED white stays white, pale blue stays blue
+        self.assertEqual(_classify_color_lab((215.0, 127.0, 123.5)), "white")
+        self.assertEqual(_classify_color_lab((190.0, 122.0, 119.0)), "blue")
+
+        # Single-tone white pill with shadowed corner keeps white via _kmeans_dual_colors
+        px = np.vstack([
+            np.tile(np.array([198.0, 128.0, 129.0], dtype=np.float32), (80, 1)),
+            np.tile(np.array([148.0, 130.0, 132.0], dtype=np.float32), (20, 1)),
+        ])
+        dom, sec, is_two, _ = _kmeans_dual_colors(px, np.array([0.0, 0.0], dtype=np.float32), _classify_color_lab)
+        self.assertFalse(is_two)
+        self.assertEqual(dom, "white")
+        self.assertIsNone(sec)
+
+        # Slightly cool-tinted white packet background around white pill -> compensated to white, not blue
+        bgr = np.full((120, 120, 3), (222, 205, 198), dtype=np.uint8)
+        cv2.circle(bgr, (60, 60), 34, (236, 224, 218), -1, cv2.LINE_AA)
+        lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+        app = _estimate_pill_appearance_in_box(lab, [18, 18, 102, 102], _classify_color_lab, _classify_shape)
+        self.assertEqual(app["color"], "white")
+
 
 class TestFastApiV2Integration(unittest.TestCase):
     def setUp(self) -> None:

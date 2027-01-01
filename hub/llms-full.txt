@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 完整 AI 上下文同步包（llms-full.txt）
 
-生成時間：2027-01-01 10:44 +08:00
-Git：main @ 8d3f166 (Merge pull request #6 from yulaing530-hue/fix/unconfirmed-drug-name)
+生成時間：2027-01-01 11:58 +08:00
+Git：main @ abadce1 (更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單)
 Repo：https://github.com/yulaing530-hue/Project-SmartMed
 雲端 Hub：https://smartmed-hub.yoyo-labs.workers.dev/
 遠端 MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
@@ -13,7 +13,7 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - TFDA 藥證：66,610；外觀紀錄：6,558
 - DDI 規則：63,144（Tier 1 中文精選 33；Tier 2 DDInter 2.0 63,111）
 - YOLO11s ONNX mAP50：93.2%
-- 單元測試數：75
+- 單元測試數：79
 - 已人工確認任務：6/14 (43%) · 4 項待人工確認
 
 ## 2. 團隊必守 AI 規則與禁區
@@ -36,6 +36,8 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
 - **ADR-05｜server/web/ 定位為測試原型模板**：server/web/ 已於 Stage 4 依 DESIGN.md 重構為正式版「藥房索引櫃」家屬 Web 儀表板與 PWA，取代早期測試原型。（原因：避免組員誤認現有原型為最終設計而綁死 UI 結構。）
 
 ## 4. 最近 AI 與組員交接紀錄
+- [2027-01-01 10:44 +08:00] yulaing530-hue（軌道：all）：[main@abadce1] 更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單
+  - 修改檔案：AGENTS.md, hub/index.html, hub/llms-full.txt, hub/llms-track/ai-vision.txt, hub/llms-track/android-app.txt, hub/llms-track/backend-data.txt, hub/llms-track/web-clinical.txt, hub/llms.txt, hub/project-state.json, hub/sync-prompt.md, hub/team-progress.json, tools/sync_hub.py
 - [2026-12-29 22:03 +08:00] 413630715（軌道：backend-data）：[main@8d3f166] Merge pull request #6 from yulaing530-hue/fix/unconfirmed-drug-name
   - 修改檔案：server/clinical/display_names.py, server/clinical/kb.py, tests/test_boost_features.py, tests/test_smartmed_api.py
 - [2026-12-29 22:01 +08:00] 413630715（軌道：backend-data）：[fix/unconfirmed-drug-name@2f067c6] fix(kb): 藥證未確定時不顯示特定廠牌中文名
@@ -62,8 +64,6 @@ Repo：https://github.com/yulaing530-hue/Project-SmartMed
   - 修改檔案：App/app/build.gradle, App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/HistoryAdapter.java, App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/MedCardAdapter.java, App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/model/MedItem.java, App/app/src/main/java/com/example/smartmed/model/PrescriptionCreateRequest.java, App/app/src/main/java/com/example/smartmed/model/TodaySchedule.java, App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetFormatter.java, App/app/src/main/res/layout/dialog_edit_med.xml, App/app/src/main/res/layout/item_history_card.xml, App/app/src/test/java/com/example/smartmed/MedDisplayNameTest.java, README.md, docs/api.md, docs/app-testing-guide.md, server/clinical/display_names.py, server/db.py, server/demo_seed.py, server/main.py, server/schemas.py, server/vision/pill_verify.py, server/web/app.js, server/web/index.html, tests/test_boost_features.py
 - [2026-12-28 23:41 +08:00] yulaing530-hue（軌道：all）：[main@8ebb0e4] 精簡黑白看診用藥總表、新增過期藥單測試支援（v2.0.2）與 App 測試手冊
   - 修改檔案：App/app/build.gradle, App/app/src/main/java/com/example/smartmed/CaregiverDashboardActivity.java, App/app/src/main/java/com/example/smartmed/HistoryActivity.java, App/app/src/main/java/com/example/smartmed/HistoryAdapter.java, App/app/src/main/java/com/example/smartmed/MainActivity.java, App/app/src/main/java/com/example/smartmed/ScanResultActivity.java, App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java, App/app/src/main/java/com/example/smartmed/model/PrescriptionCreateRequest.java, App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/util/PrescriptionDateHelper.java, App/app/src/main/res/layout/activity_scan_result.xml, App/app/src/main/res/layout/item_history_card.xml, App/app/src/test/java/com/example/smartmed/PrescriptionDateHelperTest.java, README.md, docs/api.md, docs/app-testing-guide.md, server/main.py, server/web/app.js, server/web/styles.css, tests/test_boost_features.py
-- [2026-12-28 15:15 +08:00] yulaing530-hue（軌道：backend-data）：[main@a1c2aed] fix(feedback): 修復錯誤回報通知並串接 Cloudflare Hub D1 永久保存與已修正勾選（Hub v2.3.0）
-  - 修改檔案：hub/index.html, server/main.py, server/notifications.py, tests/test_feedback_and_personas.py, workers/smartmed-hub/src/index.js, workers/smartmed-hub/test/worker.test.mjs
 
 ## 5. 檔案重疊碰撞警告
 - [HIGH] `server/vision/pill_detector_onnx.py` → T-004(Frank)、T-009(Frank)、T-010(Frank)

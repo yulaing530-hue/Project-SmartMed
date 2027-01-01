@@ -13,7 +13,10 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.smartmed.model.MedItem;
 import com.example.smartmed.model.PrescriptionRecord;
 import com.example.smartmed.model.ReminderSlot;
+import com.example.smartmed.model.SafetyAlert;
+import com.example.smartmed.model.SafetyReport;
 import com.example.smartmed.model.TodaySchedule;
+import com.example.smartmed.util.CriticalMedAlertHelper;
 import com.example.smartmed.util.DisplayTextSanitizer;
 import com.example.smartmed.util.PrescriptionDateHelper;
 import com.example.smartmed.util.TimingMapper;
@@ -44,9 +47,15 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
     private final List<TodaySchedule.ScheduleSlot> todaySlots = new ArrayList<>();
     private final List<ReminderSlot> fallbackSlots = new ArrayList<>();
     private final OnActionListener actionListener;
+    private SafetyReport safetyReport;
 
     public HistoryAdapter(OnActionListener actionListener) {
         this.actionListener = actionListener;
+    }
+
+    public void setSafetyReport(SafetyReport safetyReport) {
+        this.safetyReport = safetyReport;
+        notifyDataSetChanged();
     }
 
     public void setDeletingRecordId(long recordId) {
@@ -112,7 +121,14 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
         String title = !datePart.isEmpty() ? (hospital + "（" + datePart + "）") : hospital;
         holder.tvTitle.setText(title);
         boolean expired = PrescriptionDateHelper.isRecordExpired(rec, PrescriptionDateHelper.todayIso());
-        if (expired) {
+        List<CriticalMedAlertHelper.CriticalMedMatch> recCritical =
+                CriticalMedAlertHelper.findRecordCriticalMeds(rec, safetyReport);
+        if (!recCritical.isEmpty()) {
+            holder.tvStatusBadge.setVisibility(View.VISIBLE);
+            holder.tvStatusBadge.setText(CriticalMedAlertHelper.formatSlotBadgeWarning(recCritical));
+            holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_danger);
+            holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.danger_red));
+        } else if (expired) {
             holder.tvStatusBadge.setVisibility(View.VISIBLE);
             holder.tvStatusBadge.setText("已過期");
             holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_warn);
@@ -122,7 +138,12 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
         }
 
         StringBuilder body = new StringBuilder();
-        StringBuilder speech = new StringBuilder(hospital + "，這筆藥單共有 ");
+        String recWarnPrefix = CriticalMedAlertHelper.buildRecordSpeechWarningPrefix(rec, safetyReport);
+        StringBuilder speech = new StringBuilder();
+        if (!recWarnPrefix.isEmpty()) {
+            speech.append(recWarnPrefix);
+        }
+        speech.append(hospital).append("，這筆藥單共有 ");
         if (rec.meds == null || rec.meds.isEmpty()) {
             body.append("（此紀錄未包含藥品明細）");
             speech.append("零種藥。");
@@ -145,6 +166,10 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
                     body.append("\n  用途：").append(purpose);
                 } else if (m.hasDistinctOriginalName()) {
                     body.append("\n  藥袋原名：").append(m.name.trim());
+                }
+                SafetyAlert critAlert = CriticalMedAlertHelper.findCriticalAlert(m, safetyReport);
+                if (critAlert != null) {
+                    body.append("\n  【警告】").append(CriticalMedAlertHelper.formatMedWarningTag(critAlert, false));
                 }
 
                 speech.append(primaryName);
@@ -197,21 +222,34 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
         holder.btnArchive.setVisibility(View.GONE);
 
         String statusZh = TimingMapper.slotStatusToZh(slot.status);
+        List<CriticalMedAlertHelper.CriticalMedMatch> slotCritical =
+                CriticalMedAlertHelper.findSlotCriticalMeds(slot, safetyReport);
         holder.tvStatusBadge.setVisibility(View.VISIBLE);
-        holder.tvStatusBadge.setText(statusZh);
-        if ("COMPLETED".equalsIgnoreCase(slot.status)) {
-            holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_teal);
-            holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.success_green));
-        } else if ("EMPTY".equalsIgnoreCase(slot.status) || "UPCOMING".equalsIgnoreCase(slot.status)) {
-            holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_teal);
-            holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.text_secondary));
+        if (!slotCritical.isEmpty()) {
+            holder.tvStatusBadge.setText(CriticalMedAlertHelper.formatSlotBadgeWarning(slotCritical));
+            holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_danger);
+            holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.danger_red));
         } else {
-            holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_warn);
-            holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.warn_orange));
+            holder.tvStatusBadge.setText(statusZh);
+            if ("COMPLETED".equalsIgnoreCase(slot.status)) {
+                holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_teal);
+                holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.success_green));
+            } else if ("EMPTY".equalsIgnoreCase(slot.status) || "UPCOMING".equalsIgnoreCase(slot.status)) {
+                holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_teal);
+                holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.text_secondary));
+            } else {
+                holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_warn);
+                holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.warn_orange));
+            }
         }
 
         StringBuilder body = new StringBuilder();
-        StringBuilder speech = new StringBuilder(slotLabelZh + "，" + statusZh + "。");
+        String slotWarnPrefix = CriticalMedAlertHelper.buildSpeechWarningPrefix(slot, safetyReport);
+        StringBuilder speech = new StringBuilder();
+        if (!slotWarnPrefix.isEmpty()) {
+            speech.append(slotWarnPrefix);
+        }
+        speech.append(slotLabelZh).append("，").append(statusZh).append("。");
         if (slot.meds == null || slot.meds.isEmpty()) {
             body.append("本時段未排定藥品");
             speech.append("本時段未排定藥品。");
@@ -234,6 +272,11 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
                         .append(medStatusZh);
                 if (m.verifiedByPillCheck) {
                     body.append("・已完成藥丸核對");
+                }
+                SafetyAlert critAlert = CriticalMedAlertHelper.findCriticalAlert(m, safetyReport);
+                if (critAlert != null) {
+                    boolean taken = "TAKEN".equalsIgnoreCase(m.status);
+                    body.append("\n  【警告】").append(CriticalMedAlertHelper.formatMedWarningTag(critAlert, taken));
                 }
                 speech.append(medName);
                 if (!purpose.isEmpty()) {

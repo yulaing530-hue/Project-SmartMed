@@ -96,14 +96,19 @@ def _classify_color_lab(mean_lab: tuple[float, float, float]) -> str:
     L, a, b = mean_lab
     chroma = math.hypot(a - 128.0, b - 128.0)
     # Pale/light-blue pills should classify as blue, while cool-LED neutral white stays white
-    if (b < 122.0 and L > 135.0 and a <= 129.0 and (128.0 - b) >= 6.0) or (b < 116.0 and L > 125.0):
+    if (b < 120.5 and L > 135.0 and a <= 128.5 and (128.0 - b) >= 7.5) or (b < 115.0 and L > 115.0):
         return "blue"
-    # Neutral low-chroma bright pills are almost always white regardless of slight warm lamp cast
-    if chroma < 14.0 and L > 140.0:
+    # Neutral low-chroma pills (including shadowed tablets inside paper packets) stay white instead of brown
+    if chroma < 14.0 and L > 95.0:
         return "white"
+    # Low-contrast shadowed/pale yellow pills inside paper packets should not be absorbed into brown
+    if b >= 142.0 and a <= 132.0 and L >= 115.0:
+        return "green" if a < 112.0 else "yellow"
     for name, proto in _COLOR_PROTOTYPES_LAB.items():
         # Weight chroma slightly stronger than luminance to handle shadows
         d = math.sqrt((0.6 * (L - proto[0])) ** 2 + (1.4 * (a - proto[1])) ** 2 + (1.4 * (b - proto[2])) ** 2)
+        if name == "brown" and (a < 131.0 or L >= 165.0):
+            d += 35.0
         if d < best_dist:
             best_dist = d
             best_name = name
@@ -181,8 +186,22 @@ def _segment_pills_on_paper_packet(bgr: np.ndarray, lab: np.ndarray, roi_mask: n
         area = float(cv2.contourArea(cnt))
         if area < min_area or area > max_area:
             continue
+        hull = cv2.convexHull(cnt)
+        hull_area = max(1.0, float(cv2.contourArea(hull)))
+        if (area / hull_area) < 0.62:
+            continue
+        rect_c = cv2.minAreaRect(cnt)
+        rw_c, rh_c = rect_c[1]
+        if (max(rw_c, rh_c) / max(1.0, min(rw_c, rh_c))) > 3.5:
+            continue
         pm = np.zeros((h, w), dtype=np.uint8)
         cv2.drawContours(pm, [cnt], -1, 255, thickness=-1)
+        px_c = lab[pm > 0]
+        if len(px_c) > 20 and float(np.mean(px_c[:, 0] > 246.0)) > 0.65:
+            outer_c = cv2.bitwise_and(cv2.subtract(cv2.dilate(pm, kc, iterations=3), cv2.dilate(pm, kc, iterations=1)), roi_mask)
+            out_lc = lab[:, :, 0][outer_c > 0]
+            if len(out_lc) < 15 or (float(np.median(px_c[:, 0])) - float(np.median(out_lc))) < 25.0:
+                continue
         raw_masks.append(pm)
         occupied = cv2.bitwise_or(occupied, cv2.dilate(pm, kc, iterations=4))
 
@@ -238,6 +257,12 @@ def _segment_pills_on_paper_packet(bgr: np.ndarray, lab: np.ndarray, roi_mask: n
             ring_best = np.max(np.stack(max_ring_grad, axis=0), axis=0)
             edge_support = float(np.mean(ring_best > grad_thr))
             mean_ring_grad = float(np.mean(ring_best))
+            # Require at least 6/8 angular sectors to have clear edge support (rejects packet-fold glare arcs)
+            sectors_supported = sum(
+                1 for si in range(8) if float(np.max(ring_best[si * 6 : (si + 1) * 6])) > (grad_thr * 0.85)
+            )
+            if sectors_supported < 6:
+                continue
 
             # Compare interior brightness against immediate outside ring (real white tablets are brighter than shadow/paper)
             inner_mask = np.zeros((h, w), dtype=np.uint8)
@@ -252,9 +277,13 @@ def _segment_pills_on_paper_packet(bgr: np.ndarray, lab: np.ndarray, roi_mask: n
                 continue
             in_std = float(np.std(in_L))
             in_med = float(np.median(in_L))
+            out_p25 = float(np.percentile(out_L, 25))
             contrast_vs_paper = in_med - float(np.median(out_L))
+            glare_frac = float(np.mean(in_L >= 248.0))
+            if glare_frac > 0.55 and out_p25 > (in_med - 28.0):
+                continue
 
-            # Real white tablets on packet: bright (>205), smooth (std < 22), brighter than surrounding paper (>22), sharp rim
+            # Real white tablets on packet: bright (>200), smooth (std < 22), brighter than surrounding paper (>22), sharp rim
             if in_med < 200.0 or in_std > 22.0 or contrast_vs_paper < 22.0:
                 continue
             if edge_support < 0.50 or mean_ring_grad < 85.0:
@@ -939,14 +968,18 @@ def _color_cost(pill_color: str, cand_color: str, pill_lab: list[float] | None, 
         la = np.asarray(pill_lab, dtype=np.float32)
         lb = np.asarray(ref_lab, dtype=np.float32)
         d = float(np.linalg.norm((la - lb) * np.array([0.6, 1.3, 1.3])))
-        return max(-3.0, min(6.0, (d - 22.0) * 0.14))
+        return max(-3.0, min(9.5, (d - 22.0) * 0.18))
     if not cand_color or cand_color == "unknown" or not pill_color or pill_color == "unknown":
         return 0.6
     if pill_color == cand_color:
         return -2.5
     if frozenset({pill_color, cand_color}) in _SOFT_COLOR_PAIRS:
         return 2.2
-    return 5.5
+    return 9.5
+
+
+def _vlm_result_is_readable(vr: dict[str, Any] | None) -> bool:
+    return isinstance(vr, dict) and vr.get("readable") is True
 
 
 def _shape_cost(pill_shape: str, cand_shape: str, is_half: bool) -> float:
@@ -1155,7 +1188,7 @@ def verify_pills_against_slot(
         vlm_results = verify_imprints_with_vlm(vlm_inputs, unique_med_cands)
         for p in pills:
             vr = vlm_results.get(int(p["index"]))
-            if vr and vr.get("imprint"):
+            if _vlm_result_is_readable(vr) and vr.get("imprint"):
                 p["imprint_detected"] = vr["imprint"]
                 p["imprint_source"] = "vlm"
 
@@ -1163,7 +1196,7 @@ def verify_pills_against_slot(
     n_pills = len(pills)
     n_cands = len(all_cands)
     assigned_cand_cols: set[int] = set()
-    foreign_cost = 9.0
+    foreign_cost = 5.5
     cost: np.ndarray | None = None
     visual_cost: np.ndarray | None = None
     color_med_names: dict[tuple[str, bool], set[str]] = {}
@@ -1194,8 +1227,12 @@ def verify_pills_against_slot(
             p_is_half = bool(p["is_half_candidate"])
             p_axis = float(p.get("major_axis_px") or 1.0)
             p_mm = p.get("measured_mm")
-            vr = vlm_results.get(pidx) or {}
-            vlm_match_name = vr.get("matched_candidate") if float(vr.get("confidence", 0.0)) >= 0.75 else None
+            vr = vlm_results.get(pidx)
+            vlm_match_name = (
+                vr.get("matched_candidate")
+                if _vlm_result_is_readable(vr) and float(vr.get("confidence", 0.0)) >= 0.75
+                else None
+            )
 
             for c_idx, c in enumerate(all_cands):
                 c_is_half = bool(c["slot_is_half"])
@@ -1262,8 +1299,12 @@ def verify_pills_against_slot(
             if sim_val is not None:
                 p["dinov2_sim"] = round(float(sim_val), 3)
 
-            vr = vlm_results.get(pidx) or {}
-            vlm_hit = bool(vr.get("matched_candidate") == c["name"] and float(vr.get("confidence", 0.0)) >= 0.75)
+            vr = vlm_results.get(pidx)
+            vlm_hit = bool(
+                _vlm_result_is_readable(vr)
+                and vr.get("matched_candidate") == c["name"]
+                and float(vr.get("confidence", 0.0)) >= 0.75
+            )
 
             p["matched_label"] = c["name"]
             p["in_current_slot"] = c["in_current_slot"]
@@ -1302,8 +1343,12 @@ def verify_pills_against_slot(
     if use_conformal and visual_cost is not None and n_cands > 0:
         for r_idx, p in enumerate(pills):
             pidx = int(p["index"])
-            vr = vlm_results.get(pidx) or {}
-            vlm_match_name = vr.get("matched_candidate") if float(vr.get("confidence", 0.0)) >= 0.75 else None
+            vr = vlm_results.get(pidx)
+            vlm_match_name = (
+                vr.get("matched_candidate")
+                if _vlm_result_is_readable(vr) and float(vr.get("confidence", 0.0)) >= 0.75
+                else None
+            )
             cand_nc_scores: list[tuple[str, float, bool]] = []
             for c_idx, c in enumerate(all_cands):
                 imp_hit = bool(vlm_match_name and c["name"] == vlm_match_name)
@@ -1397,9 +1442,29 @@ def verify_pills_against_slot(
         tts = f"注意！這個時段應該吃 {expected_count} 顆，但桌上拍到 {detected_count} 顆，{diff_zh}。{extra_hint}"
     elif any(p.get("in_current_slot") is False for p in pills):
         verdict = "COUNT_MISMATCH"
-        extra_names = [p["matched_label"] or f"#{p['index']}" for p in pills if p.get("in_current_slot") is False]
-        summary = f"顆數相符，但疑混入非本餐藥品：{'、'.join(extra_names)}，請重新核對藥袋。"
-        tts = f"注意，雖然顆數一樣，但裡面可能有不是這個時段的藥：{'、'.join(extra_names)}。"
+        extra_names = [p["matched_label"] for p in pills if p.get("in_current_slot") is False and p.get("matched_label")]
+        foreign_cnt = sum(1 for p in pills if p.get("in_current_slot") is False and not p.get("matched_label"))
+        miss_names = [mp["name"] for mp in missing_pills if mp.get("name")]
+        detail_parts: list[str] = []
+        if extra_names:
+            detail_parts.append(f"疑混入非本餐藥品：{'、'.join(extra_names)}")
+        if foreign_cnt > 0:
+            detail_parts.append(f"有 {foreign_cnt} 顆藥丸外觀與本餐不符（疑為不明藥丸）")
+        if miss_names:
+            detail_parts.append(f"缺少應服藥品：{'、'.join(miss_names)}")
+        detail_txt = "；".join(detail_parts)
+        summary = f"顆數雖相符，但{detail_txt}，請重新核對藥袋。"
+        tts = f"注意，雖然顆數一樣，但{detail_txt}，請先核對藥袋不要急著吃。"
+    elif missing_pills:
+        verdict = "COUNT_MISMATCH"
+        miss_names = [mp["name"] for mp in missing_pills if mp.get("name")]
+        summary = f"藥品核對不符，缺少應服藥品：{'、'.join(miss_names)}，請重新核對藥袋。"
+        tts = f"注意，這包藥可能少了{'、'.join(miss_names)}，請先核對藥袋。"
+    elif use_conformal and any(p.get("conformal_level") == "RED" for p in pills):
+        red_idx = "、".join(f"#{p['index']}" for p in pills if p.get("conformal_level") == "RED")
+        verdict = "LOW_CONFIDENCE_RETRY"
+        summary = f"顆數雖相符，但第 {red_idx} 顆外觀比對異常（需人工複核），請核對藥袋或重新拍攝確認。"
+        tts = f"注意，雖然顆數一樣，但第 {red_idx} 顆看起來不太對，請先核對藥袋或重新拍一次。"
     elif flip_indices:
         verdict = "LOOKALIKE_FLIP_TO_VERIFY"
         idx_txt = "、".join(f"#{i}" for i in flip_indices)

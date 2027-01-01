@@ -41,6 +41,7 @@ import com.example.smartmed.model.TodaySchedule;
 import com.example.smartmed.network.SmartMedApiClient;
 import com.example.smartmed.reminder.ReminderModule;
 import com.example.smartmed.util.CrashReportStore;
+import com.example.smartmed.util.CriticalMedAlertHelper;
 import com.example.smartmed.util.DisplayTextSanitizer;
 import com.example.smartmed.util.ImagePreprocessor;
 import com.example.smartmed.util.TimingMapper;
@@ -267,7 +268,7 @@ public class MainActivity extends BaseActivity {
                     req.category = "crash";
                     req.screenName = "MainActivity";
                     req.description = "應用程式發生未預期閃退（一鍵自動回報）";
-                    req.appVersion = "2.0.3";
+                    req.appVersion = "2.0.4";
                     req.deviceModel = Build.MANUFACTURER + " " + Build.MODEL;
                     req.androidSdk = Build.VERSION.RELEASE;
                     req.serverUrl = appPrefs.getServerUrl();
@@ -418,14 +419,14 @@ public class MainActivity extends BaseActivity {
                         appPrefs.applyProfile(response.profile);
                         refreshGreeting();
                     }
-                    if (response.schedule != null) {
-                        currentSchedule = response.schedule;
-                        appPrefs.saveCachedSchedule(serverUrl, response.schedule);
-                        ReminderModule.scheduleSlotReminders(MainActivity.this, response.schedule);
-                    }
                     if (response.safetyReport != null) {
                         currentSafetyReport = response.safetyReport;
                         appPrefs.saveCachedSafetyReport(serverUrl, response.safetyReport);
+                    }
+                    if (response.schedule != null) {
+                        currentSchedule = response.schedule;
+                        appPrefs.saveCachedSchedule(serverUrl, response.schedule);
+                        ReminderModule.scheduleSlotReminders(MainActivity.this, response.schedule, currentSafetyReport);
                     }
                     refreshTodayCard();
                 }
@@ -503,20 +504,38 @@ public class MainActivity extends BaseActivity {
                 String slotLabel = !TextUtils.isEmpty(targetSlot.labelZh)
                         ? targetSlot.labelZh
                         : TimingMapper.slotKeyToLabelZh(targetSlot.slotKey);
+                List<CriticalMedAlertHelper.CriticalMedMatch> slotCritical =
+                        CriticalMedAlertHelper.findSlotCriticalMeds(targetSlot, currentSafetyReport);
                 StringBuilder sb = new StringBuilder();
                 sb.append("本餐應服｜").append(targetSlot.timeHhmm).append(" ").append(slotLabel);
+                if (!slotCritical.isEmpty()) {
+                    sb.append("【").append(CriticalMedAlertHelper.formatSlotBadgeWarning(slotCritical)).append("】");
+                }
                 for (TodaySchedule.SlotMedItem med : targetSlot.meds) {
                     String statusZh = TimingMapper.slotStatusToZh(med.status);
                     String purpose = med.getPurposeTag();
+                    SafetyAlert critAlert = CriticalMedAlertHelper.findCriticalAlert(med, currentSafetyReport);
+                    boolean isTaken = "TAKEN".equalsIgnoreCase(med.status);
                     sb.append("\n• ").append(med.getPrimaryDisplayName()).append("（");
                     if (!purpose.isEmpty()) {
                         sb.append(purpose).append("・");
                     }
                     sb.append(MedItem.formatNumber(med.dosePerTime))
                             .append(" ").append(med.getSafeUnit()).append("・").append(statusZh).append("）");
+                    if (critAlert != null) {
+                        sb.append("\n  【警告】").append(CriticalMedAlertHelper.formatMedWarningTag(critAlert, isTaken));
+                    }
                 }
                 tvNextMedSummary.setText(sb.toString());
+                if (!slotCritical.isEmpty()) {
+                    tvTodayProgress.setBackgroundResource(R.drawable.bg_banner_danger);
+                    tvTodayProgress.setTextColor(getColor(R.color.danger_red));
+                    tvNextMedSummary.setTextColor(getColor(R.color.danger_red));
+                } else {
+                    tvNextMedSummary.setTextColor(getColor(R.color.text_primary));
+                }
             } else {
+                tvNextMedSummary.setTextColor(getColor(R.color.text_primary));
                 tvNextMedSummary.setText("今日尚有待服藥項目，請點「拍藥丸核對」或「我的藥箱」查看。");
             }
             return;
@@ -598,6 +617,26 @@ public class MainActivity extends BaseActivity {
         final String dateStr = !TextUtils.isEmpty(currentSchedule.date)
                 ? currentSchedule.date
                 : new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+
+        List<CriticalMedAlertHelper.CriticalMedMatch> criticalPending =
+                CriticalMedAlertHelper.findUnattendedCriticalMeds(targetSlot, currentSafetyReport);
+        if (!criticalPending.isEmpty()) {
+            boolean hasAllergy = CriticalMedAlertHelper.hasAnyAllergy(criticalPending);
+            new AlertDialog.Builder(this)
+                    .setTitle(hasAllergy ? "含過敏藥，先不要吃！" : "有危急用藥提醒，先問藥師！")
+                    .setMessage(CriticalMedAlertHelper.buildMarkTakenConfirmMessage(targetSlot, currentSafetyReport))
+                    .setNegativeButton("先不要吃（取消）", null)
+                    .setPositiveButton("我已詢問藥師，仍標記已服藥", (d, w) ->
+                            performMarkNextDoseTaken(targetSlot, slotKey, dateStr))
+                    .show();
+            return;
+        }
+        performMarkNextDoseTaken(targetSlot, slotKey, dateStr);
+    }
+
+    private void performMarkNextDoseTaken(TodaySchedule.ScheduleSlot targetSlot,
+                                          String slotKey,
+                                          String dateStr) {
 
         String serverUrl = appPrefs.getServerUrl();
         if (!AppPrefs.isValidHttpUrl(serverUrl)) {
@@ -688,10 +727,18 @@ public class MainActivity extends BaseActivity {
         if (ttsHelper == null) {
             return;
         }
-        String text = tvElderGreeting.getText() + "。"
-                + tvTodayProgress.getText() + "。"
-                + tvNextMedSummary.getText();
-        ttsHelper.speak(text);
+        TodaySchedule.ScheduleSlot targetSlot = currentSchedule != null
+                ? findActiveOrNextPendingSlot(currentSchedule)
+                : null;
+        String warningPrefix = CriticalMedAlertHelper.buildSpeechWarningPrefix(targetSlot, currentSafetyReport);
+        StringBuilder sb = new StringBuilder();
+        if (!warningPrefix.isEmpty()) {
+            sb.append(warningPrefix);
+        }
+        sb.append(tvElderGreeting.getText()).append("。")
+                .append(tvTodayProgress.getText()).append("。")
+                .append(tvNextMedSummary.getText());
+        ttsHelper.speak(sb.toString());
     }
 
     private void refreshGreeting() {

@@ -1,12 +1,14 @@
 """Stage 2A: Train YOLO11s-seg pill instance segmentation model on RTX 4070.
 
 Builds datasets/smartmed_pills_seg/ from medical-pills (train/val isolated)
-plus 4-blind-spot synthetic augmentation in train ONLY:
+plus 6-blind-spot synthetic augmentation in train ONLY:
   - 300 Taiwan paper-packet + half-tablet scenes
+  - 160 semi-translucent frosted medication packet scenes (low-contrast white/yellow pills)
+  - 160 floral/plaid/wood cluttered tablecloth scenes with real pills
   - 120 macro close-up scenes (18%-65% frame width)
   - 120 shadowless studio & two-tone capsule scenes
-  - 250 hard negative images (rulers, bottle caps, text, empty packets)
-And 40 held-out hard negatives in hard_neg_eval/ for FPR measurement.
+  - 360 hard negative images (rulers, bottle caps, text, empty packets, floral cloth, empty blister cavities)
+And 60 held-out hard negatives in hard_neg_eval/ for FPR measurement.
 
 Run with:
   .venv-cuda\\Scripts\\python.exe tools/train_yolo_seg.py
@@ -292,8 +294,160 @@ def _synth_pill_sprite(rng: random.Random, crop: np.ndarray, mask: np.ndarray, t
     return sp, mk
 
 
+def _make_floral_tablecloth_bg(rng: random.Random, np_rng: np.random.Generator, size: int = 640) -> np.ndarray:
+    """Synthesize patterned floral / polka-dot / plaid tablecloth background to eliminate cloth false positives."""
+    base_palettes = [
+        (215, 225, 232),
+        (195, 212, 225),
+        (220, 205, 198),
+        (202, 220, 210),
+        (150, 175, 198),
+    ]
+    base = rng.choice(base_palettes)
+    canvas = np.full((size, size, 3), base, dtype=np.uint8)
+    style = rng.randint(0, 2)
+    if style == 0:
+        # Floral petal clusters & leaves
+        petal_cols = [(75, 95, 195), (90, 130, 210), (140, 105, 185), (185, 185, 235), (65, 145, 205), (90, 130, 90)]
+        step = rng.randint(68, 105)
+        for gy in range(step // 2, size + step, step):
+            for gx in range(step // 2, size + step, step):
+                cx = gx + rng.randint(-18, 18)
+                cy = gy + rng.randint(-18, 18)
+                pcol = rng.choice(petal_cols)
+                rad = rng.randint(10, 20)
+                n_petals = rng.randint(4, 6)
+                for pi in range(n_petals):
+                    ang = (2.0 * math.pi * pi / n_petals) + rng.uniform(-0.2, 0.2)
+                    px = int(cx + rad * 0.9 * math.cos(ang))
+                    py = int(cy + rad * 0.9 * math.sin(ang))
+                    cv2.circle(canvas, (px, py), max(5, int(rad * 0.62)), pcol, -1, cv2.LINE_AA)
+                cv2.circle(canvas, (cx, cy), max(4, int(rad * 0.38)), rng.choice([(80, 205, 235), (235, 235, 235)]), -1, cv2.LINE_AA)
+                if rng.random() < 0.7:
+                    lx = cx + rng.randint(-26, 26)
+                    ly = cy + rng.randint(-26, 26)
+                    cv2.ellipse(canvas, (lx, ly), (rng.randint(10, 18), rng.randint(5, 9)), rng.uniform(0, 180), 0, 360, (82, 130, 88), -1, cv2.LINE_AA)
+    elif style == 1:
+        # Polka-dot / round-motif fabric (classic pill-shaped false positive trigger!)
+        dot_cols = [(238, 236, 232), (80, 115, 195), (90, 165, 215), (120, 160, 120), (155, 120, 180)]
+        step = rng.randint(54, 96)
+        r_dot = rng.randint(12, 26)
+        dcol = rng.choice(dot_cols)
+        for gy in range(0, size + step, step):
+            offset = (step // 2) if ((gy // step) % 2 == 1) else 0
+            for gx in range(-step, size + step, step):
+                cv2.circle(canvas, (gx + offset, gy), r_dot, dcol, -1, cv2.LINE_AA)
+                if rng.random() < 0.4:
+                    cv2.circle(canvas, (gx + offset, gy), max(4, r_dot - 6), base, 2, cv2.LINE_AA)
+    else:
+        # Woven plaid / checkered tablecloth
+        stripe_col1 = (max(0, base[0] - rng.randint(35, 70)), max(0, base[1] - rng.randint(35, 70)), max(0, base[2] - rng.randint(35, 70)))
+        stripe_col2 = (min(255, base[0] + rng.randint(10, 25)), min(255, base[1] + rng.randint(10, 25)), min(255, base[2] + rng.randint(10, 25)))
+        step = rng.randint(48, 86)
+        thick = rng.randint(10, 24)
+        for pos in range(0, size, step):
+            cv2.rectangle(canvas, (pos, 0), (min(size, pos + thick), size), stripe_col1, -1)
+            cv2.rectangle(canvas, (0, pos), (size, min(size, pos + thick)), stripe_col2, -1)
+        canvas = cv2.GaussianBlur(canvas, (3, 3), 0)
+    # Add woven fabric grain
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    weave = (np.sin(xx * 0.9) + np.sin(yy * 0.9)) * rng.uniform(2.5, 5.5)
+    noisy = canvas.astype(np.float32) + weave[:, :, None] + np_rng.normal(0.0, 4.0, canvas.shape)
+    return np.clip(noisy, 0, 255).astype(np.uint8)
+
+
+def _make_empty_blister_bg(rng: random.Random, np_rng: np.random.Generator, size: int = 640) -> np.ndarray:
+    """Synthesize metallic/silver empty blister-pack cavities (punched-out holes) to stop false detections."""
+    bg_tone = rng.randint(25, 195)
+    canvas = np.full((size, size, 3), bg_tone, dtype=np.uint8)
+    # Blister card sheet
+    mx = rng.randint(40, 110)
+    my = rng.randint(55, 130)
+    x1, y1, x2, y2 = mx, my, size - mx, size - my
+    foil_base = rng.randint(155, 210)
+    sheet = np.full((y2 - y1, x2 - x1, 3), foil_base, dtype=np.float32)
+    yy, xx = np.mgrid[0 : sheet.shape[0], 0 : sheet.shape[1]].astype(np.float32)
+    sheen = np.sin((xx * 0.015 + yy * 0.011) + rng.uniform(0, 6.28)) * rng.uniform(14, 28)
+    sheet += sheen[:, :, None] + np_rng.normal(0, 3.0, sheet.shape)
+    canvas[y1:y2, x1:x2] = np.clip(sheet, 0, 255).astype(np.uint8)
+    cv2.rectangle(canvas, (x1, y1), (x2, y2), (110, 110, 115), 2)
+
+    cols = rng.randint(2, 5)
+    rows = rng.randint(2, 4)
+    cell_w = (x2 - x1 - 40) // cols
+    cell_h = (y2 - y1 - 40) // rows
+    for r in range(rows):
+        for c in range(cols):
+            cx = x1 + 20 + c * cell_w + cell_w // 2
+            cy = y1 + 20 + r * cell_h + cell_h // 2
+            rx = max(16, int(cell_w * rng.uniform(0.28, 0.38)))
+            ry = max(16, int(cell_h * rng.uniform(0.26, 0.38)))
+            # Empty concave cavity: rim + shadowed inner hollow + white specular arc
+            is_torn = rng.random() < 0.55
+            cavity_col = (rng.randint(60, 125),) * 3 if is_torn else (min(255, foil_base + 18),) * 3
+            cv2.ellipse(canvas, (cx, cy), (rx + 5, ry + 5), rng.uniform(-10, 10), 0, 360, (120, 120, 125), 3, cv2.LINE_AA)
+            cv2.ellipse(canvas, (cx, cy), (rx, ry), rng.uniform(-10, 10), 0, 360, cavity_col, -1, cv2.LINE_AA)
+            if is_torn:
+                # Torn foil flap
+                cv2.ellipse(canvas, (cx - rx // 4, cy), (max(6, rx // 2), max(6, ry // 2)), 20, 30, 190, (220, 222, 225), -1, cv2.LINE_AA)
+            cv2.ellipse(canvas, (cx, cy), (max(5, int(rx * 0.78)), max(5, int(ry * 0.78))), 0, 200, 330, (245, 245, 248), 2, cv2.LINE_AA)
+    return np.clip(canvas.astype(np.float32) + np_rng.normal(0, 3.0, canvas.shape), 0, 255).astype(np.uint8)
+
+
+def _apply_frosted_packet_overlay(canvas: np.ndarray, rect: tuple[int, int, int, int], rng: random.Random, np_rng: np.random.Generator) -> None:
+    """Apply semi-translucent frosted plastic/paper pouch haze over pills inside a packet."""
+    x1, y1, x2, y2 = rect
+    h, w = y2 - y1, x2 - x1
+    if h < 10 or w < 10:
+        return
+    alpha = rng.uniform(0.24, 0.46)
+    haze_tone = np.array([rng.randint(205, 238), rng.randint(212, 240), rng.randint(210, 242)], dtype=np.float32)
+    roi = canvas[y1:y2, x1:x2].astype(np.float32)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    fold = np.sin(xx * rng.uniform(0.02, 0.06) + yy * rng.uniform(0.015, 0.05)) * rng.uniform(6, 16)
+    haze = np.clip(haze_tone[None, None, :] + fold[:, :, None], 0, 255)
+    # Soft glare streak across pouch
+    angle = rng.uniform(-0.8, 0.8)
+    dist = np.abs((xx - w * rng.uniform(0.25, 0.75)) * math.cos(angle) + (yy - h * rng.uniform(0.25, 0.75)) * math.sin(angle))
+    glare = np.exp(-(dist ** 2) / (2.0 * (rng.uniform(18, 42) ** 2))) * rng.uniform(22, 55)
+    haze = np.clip(haze + glare[:, :, None], 0, 255)
+    blended = roi * (1.0 - alpha) + haze * alpha + np_rng.normal(0.0, 2.5, roi.shape)
+    canvas[y1:y2, x1:x2] = np.clip(blended, 0, 255).astype(np.uint8)
+
+
+def _make_orange_tablet_sprite(rng: random.Random, target_size: int) -> tuple[np.ndarray, np.ndarray]:
+    """Generate an orange/coral/brick-orange round or slightly oval tablet sprite (flat & gently shaded)."""
+    pad = 6
+    diam = max(22, target_size)
+    rx = diam // 2
+    ry = max(10, int(rx * rng.uniform(0.88, 1.0)))
+    w = rx * 2 + pad * 2
+    h = ry * 2 + pad * 2
+    mask = np.zeros((h, w), dtype=np.uint8)
+    cx, cy = w // 2, h // 2
+    cv2.ellipse(mask, (cx, cy), (rx, ry), 0, 0, 360, 255, -1)
+    orange_palette = [
+        (50, 120, 225),   # classic orange
+        (45, 110, 215),   # deeper orange
+        (58, 132, 232),   # bright orange
+        (65, 125, 218),   # coral orange
+        (48, 102, 200),   # brick orange
+    ]
+    base = np.array(rng.choice(orange_palette), dtype=np.float32)
+    sprite = np.full((h, w, 3), base, dtype=np.float32)
+    if rng.random() < 0.65:
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        nr = np.hypot((xx - cx) / max(1.0, float(rx)), (yy - cy) / max(1.0, float(ry)))
+        shade = np.clip(1.04 - 0.18 * (nr ** 2), 0.78, 1.04)
+        sprite *= shade[:, :, None]
+        glare = np.exp(-(((xx - cx + rx * 0.25) ** 2 + (yy - cy + ry * 0.28) ** 2) / (2.0 * (rx * 0.28) ** 2))) * rng.uniform(14.0, 32.0)
+        sprite += glare[:, :, None]
+    sprite = np.clip(sprite, 0, 255).astype(np.uint8)
+    return sprite, mask
+
+
 def _make_hard_negative_image(rng: random.Random, np_rng: np.random.Generator, kind: int, size: int = 640) -> np.ndarray:
-    """Synthesize hard negatives: TFDA rulers, bottle caps, clinic text, empty wrinkled packets."""
+    """Synthesize hard negatives: TFDA rulers, bottle caps, clinic text, empty packets, floral cloths, empty blisters."""
     if kind == 0:
         # Millimeter ruler strip with tick marks & numbers on light background
         canvas = np.full((size, size, 3), rng.randint(215, 248), dtype=np.uint8)
@@ -312,26 +466,29 @@ def _make_hard_negative_image(rng: random.Random, np_rng: np.random.Generator, k
         canvas = np.clip(canvas.astype(np.float32) + np_rng.normal(0, 3.0, canvas.shape), 0, 255).astype(np.uint8)
         return canvas
     if kind == 1:
-        # Ribbed orange or white bottle cap on dark/neutral desk
+        # Large ribbed dark/silver/royal-blue/forest-green bottle cap (avoid small flat orange circles that collide with orange tablets)
         bg = rng.randint(25, 190)
         canvas = np.full((size, size, 3), bg, dtype=np.uint8)
         n_caps = rng.randint(1, 2)
         for _ in range(n_caps):
-            cx = rng.randint(160, size - 160)
-            cy = rng.randint(160, size - 160)
-            rad = rng.randint(75, 145)
-            cap_col = rng.choice([(40, 125, 235), (235, 235, 235), (50, 110, 210), (220, 218, 212)])
+            cx = rng.randint(175, size - 175)
+            cy = rng.randint(175, size - 175)
+            rad = rng.randint(95, 155)
+            cap_col = rng.choice([(62, 65, 70), (168, 172, 178), (138, 72, 34), (58, 96, 52), (96, 52, 92)])
+            # Strong wide rim shadow to emphasize tall bottle-cap cylinder
+            cv2.circle(canvas, (cx + 10, cy + 12), rad + 4, (max(0, bg - 35),) * 3, -1, cv2.LINE_AA)
             cv2.circle(canvas, (cx, cy), rad, cap_col, -1, cv2.LINE_AA)
-            inner_col = tuple(max(0, c - 24) for c in cap_col)
-            cv2.circle(canvas, (cx, cy), int(rad * 0.84), inner_col, 4, cv2.LINE_AA)
+            inner_col = tuple(max(0, c - 28) for c in cap_col)
+            cv2.circle(canvas, (cx, cy), int(rad * 0.80), inner_col, 6, cv2.LINE_AA)
+            cv2.circle(canvas, (cx, cy), int(rad * 0.62), tuple(min(255, c + 12) for c in cap_col), 2, cv2.LINE_AA)
             # Ribbed notches around rim
-            for a_deg in range(0, 360, 10):
+            for a_deg in range(0, 360, 8):
                 ang = math.radians(a_deg)
-                x1 = int(cx + rad * 0.88 * math.cos(ang))
-                y1 = int(cy + rad * 0.88 * math.sin(ang))
+                x1 = int(cx + rad * 0.84 * math.cos(ang))
+                y1 = int(cy + rad * 0.84 * math.sin(ang))
                 x2 = int(cx + rad * 1.00 * math.cos(ang))
                 y2 = int(cy + rad * 1.00 * math.sin(ang))
-                cv2.line(canvas, (x1, y1), (x2, y2), inner_col, 2)
+                cv2.line(canvas, (x1, y1), (x2, y2), inner_col, 3)
         return np.clip(canvas.astype(np.float32) + np_rng.normal(0, 4.0, canvas.shape), 0, 255).astype(np.uint8)
     if kind == 2:
         # Printed clinic receipt text lines
@@ -353,9 +510,26 @@ def _make_hard_negative_image(rng: random.Random, np_rng: np.random.Generator, k
             if y > size - 30:
                 break
         return np.clip(canvas.astype(np.float32) + np_rng.normal(0, 3.0, canvas.shape), 0, 255).astype(np.uint8)
+    if kind == 4:
+        return _make_floral_tablecloth_bg(rng, np_rng, size=size)
+    if kind == 5:
+        return _make_empty_blister_bg(rng, np_rng, size=size)
     # Empty wrinkled paper packet with flash glare
     canvas, _ = _make_paper_packet_bg(rng, np_rng, size=size)
     return canvas
+
+
+def _safe_rmtree(path: Path) -> None:
+    import stat
+
+    def _on_err(func, p, _exc):
+        try:
+            Path(p).chmod(stat.S_IWRITE | stat.S_IREAD)
+        except OSError:
+            pass
+        func(p)
+
+    shutil.rmtree(path, onerror=_on_err)
 
 
 def build_seg_dataset(raw_root: Path) -> Path:
@@ -363,7 +537,7 @@ def build_seg_dataset(raw_root: Path) -> Path:
     np_rng = np.random.default_rng(42)
 
     if OUT_ROOT.exists():
-        shutil.rmtree(OUT_ROOT)
+        _safe_rmtree(OUT_ROOT)
     for split in ("train", "val"):
         (OUT_ROOT / "images" / split).mkdir(parents=True, exist_ok=True)
         (OUT_ROOT / "labels" / split).mkdir(parents=True, exist_ok=True)
@@ -420,8 +594,11 @@ def build_seg_dataset(raw_root: Path) -> Path:
         for _ in range(n_pills * 4):
             if len(placed) >= n_pills:
                 break
-            if rng.random() < 0.16:
+            r_pick = rng.random()
+            if r_pick < 0.16:
                 sp, mk = _make_two_tone_capsule_sprite(rng, rng.randint(68, 128))
+            elif r_pick < 0.31:
+                sp, mk = _make_orange_tablet_sprite(rng, rng.randint(52, 92))
             else:
                 src_im, src_mk = rng.choice(pill_bank)
                 sp, mk = _synth_pill_sprite(rng, src_im, src_mk, rng.randint(52, 108), half=(rng.random() < 0.30))
@@ -486,8 +663,11 @@ def build_seg_dataset(raw_root: Path) -> Path:
         for _ in range(n_pills * 5):
             if len(placed) >= n_pills:
                 break
-            if rng.random() < 0.65:
+            r_pick = rng.random()
+            if r_pick < 0.55:
                 sp, mk = _make_two_tone_capsule_sprite(rng, rng.randint(95, 220))
+            elif r_pick < 0.72:
+                sp, mk = _make_orange_tablet_sprite(rng, rng.randint(62, 120))
             else:
                 src_im, src_mk = rng.choice(pill_bank)
                 sp, mk = _synth_pill_sprite(rng, src_im, src_mk, rng.randint(85, 190), half=False)
@@ -508,18 +688,89 @@ def build_seg_dataset(raw_root: Path) -> Path:
             cv2.imwrite(str(OUT_ROOT / "images" / "train" / f"{stem}.jpg"), canvas, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
             (OUT_ROOT / "labels" / "train" / f"{stem}.txt").write_text("\n".join(labels), encoding="utf-8")
 
-    # 5. 250 Hard Negative training images (empty labels)
-    for si in range(250):
-        img = _make_hard_negative_image(rng, np_rng, kind=si % 4, size=640)
+    # 4b. 160 Semi-translucent frosted packet scenes with pills inside (train ONLY)
+    for si in range(160):
+        canvas, (rx1, ry1, rx2, ry2) = _make_paper_packet_bg(rng, np_rng, 640)
+        n_pills = rng.randint(2, 6)
+        placed = []
+        labels = []
+        for _ in range(n_pills * 4):
+            if len(placed) >= n_pills:
+                break
+            if rng.random() < 0.18:
+                sp, mk = _make_two_tone_capsule_sprite(rng, rng.randint(66, 122))
+            else:
+                src_im, src_mk = rng.choice(pill_bank)
+                sp, mk = _synth_pill_sprite(rng, src_im, src_mk, rng.randint(48, 102), half=(rng.random() < 0.28))
+            sh, sw = sp.shape[:2]
+            if sh < 18 or sw < 18 or (rx2 - rx1) <= sw + 8 or (ry2 - ry1) <= sh + 8:
+                continue
+            px = rng.randint(rx1, rx2 - sw)
+            py = rng.randint(ry1, ry2 - sh)
+            box = (px, py, px + sw, py + sh)
+            if any(not (box[2] + 8 < pb[0] or box[0] - 8 > pb[2] or box[3] + 8 < pb[1] or box[1] - 8 > pb[3]) for pb in placed):
+                continue
+            seg_line = _paste_sprite(canvas, sp, mk, px, py, shadow_strength=0.20)
+            if seg_line:
+                placed.append(box)
+                labels.append(seg_line)
+        if labels:
+            _apply_frosted_packet_overlay(canvas, (max(0, rx1 - 16), max(0, ry1 - 16), min(640, rx2 + 16), min(640, ry2 + 16)), rng, np_rng)
+            stem = f"syn_frosted_{si:04d}"
+            cv2.imwrite(str(OUT_ROOT / "images" / "train" / f"{stem}.jpg"), canvas, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+            (OUT_ROOT / "labels" / "train" / f"{stem}.txt").write_text("\n".join(labels), encoding="utf-8")
+
+    # 4c. 160 Cluttered floral/polka-dot/plaid tablecloth scenes with real pills (train ONLY)
+    for si in range(160):
+        canvas = _make_floral_tablecloth_bg(rng, np_rng, size=640)
+        n_pills = rng.randint(2, 5)
+        placed = []
+        labels = []
+        for _ in range(n_pills * 4):
+            if len(placed) >= n_pills:
+                break
+            r_pick = rng.random()
+            if r_pick < 0.22:
+                sp, mk = _make_two_tone_capsule_sprite(rng, rng.randint(72, 130))
+            elif r_pick < 0.37:
+                sp, mk = _make_orange_tablet_sprite(rng, rng.randint(56, 98))
+            else:
+                src_im, src_mk = rng.choice(pill_bank)
+                sp, mk = _synth_pill_sprite(rng, src_im, src_mk, rng.randint(52, 108), half=(rng.random() < 0.25))
+            sh, sw = sp.shape[:2]
+            if sh < 18 or sw < 18 or sw >= 560 or sh >= 560:
+                continue
+            px = rng.randint(28, 612 - sw)
+            py = rng.randint(28, 612 - sh)
+            box = (px, py, px + sw, py + sh)
+            if any(not (box[2] + 10 < pb[0] or box[0] - 10 > pb[2] or box[3] + 10 < pb[1] or box[1] - 10 > pb[3]) for pb in placed):
+                continue
+            seg_line = _paste_sprite(canvas, sp, mk, px, py, shadow_strength=0.32)
+            if seg_line:
+                placed.append(box)
+                labels.append(seg_line)
+        if labels:
+            stem = f"syn_cloth_{si:04d}"
+            cv2.imwrite(str(OUT_ROOT / "images" / "train" / f"{stem}.jpg"), canvas, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+            (OUT_ROOT / "labels" / "train" / f"{stem}.txt").write_text("\n".join(labels), encoding="utf-8")
+
+    # 5. 420 Hard Negative training images (60 each across 6 categories + 60 extra empty blister packs)
+    for si in range(360):
+        img = _make_hard_negative_image(rng, np_rng, kind=si % 6, size=640)
         stem = f"hard_neg_{si:04d}"
         cv2.imwrite(str(OUT_ROOT / "images" / "train" / f"{stem}.jpg"), img, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
         (OUT_ROOT / "labels" / "train" / f"{stem}.txt").write_text("", encoding="utf-8")
+    for si in range(60):
+        img = _make_hard_negative_image(rng, np_rng, kind=5, size=640)
+        stem = f"hard_neg_blister_extra_{si:04d}"
+        cv2.imwrite(str(OUT_ROOT / "images" / "train" / f"{stem}.jpg"), img, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+        (OUT_ROOT / "labels" / "train" / f"{stem}.txt").write_text("", encoding="utf-8")
 
-    # 6. 40 Held-out Hard Negatives for FPR evaluation (separate RNG seed)
+    # 6. 60 Held-out Hard Negatives for FPR evaluation (6 categories, separate RNG seed)
     eval_rng = random.Random(999)
     eval_np_rng = np.random.default_rng(999)
-    for si in range(40):
-        img = _make_hard_negative_image(eval_rng, eval_np_rng, kind=si % 4, size=640)
+    for si in range(60):
+        img = _make_hard_negative_image(eval_rng, eval_np_rng, kind=si % 6, size=640)
         cv2.imwrite(str(HARD_NEG_EVAL_DIR / f"neg_eval_{si:03d}.jpg"), img, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
 
     data_yaml = OUT_ROOT / "data.yaml"
@@ -529,7 +780,7 @@ def build_seg_dataset(raw_root: Path) -> Path:
     )
     n_train = len(list((OUT_ROOT / "images" / "train").glob("*")))
     n_val = len(list((OUT_ROOT / "images" / "val").glob("*")))
-    print(f"資料集建置完成：train={n_train}（含 250 張硬負樣本）, val={n_val}, hard_neg_eval=40", flush=True)
+    print(f"資料集建置完成：train={n_train}（含 420 張硬負樣本，其中空泡殼 120 張）, val={n_val}, hard_neg_eval=60", flush=True)
     return data_yaml
 
 
@@ -566,37 +817,51 @@ def eval_hard_negative_fpr(onnx_path: Path, eval_dir: Path, conf_thr: float = 0.
 
 
 def main() -> None:
+    import argparse
+
     import torch
     from ultralytics import YOLO
+
+    parser = argparse.ArgumentParser(description="Train/fine-tune YOLO11s-seg pill instance segmentation model")
+    parser.add_argument("--weights", default="yolo11s-seg.pt", help="Initial weights (.pt)")
+    parser.add_argument("--epochs", type=int, default=60, help="Training epochs")
+    parser.add_argument("--lr0", type=float, default=None, help="Optional initial learning rate override")
+    parser.add_argument("--close-mosaic", type=int, default=10, help="Disable mosaic for last N epochs")
+    parser.add_argument("--reuse-dataset", action="store_true", help="Reuse existing datasets/smartmed_pills_seg")
+    args = parser.parse_args()
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA 不可用，請確認使用 .venv-cuda 執行！")
     print(f"GPU: {torch.cuda.get_device_name(0)} ({torch.__version__})", flush=True)
 
     raw_root = ensure_medical_pills()
-    data_yaml = build_seg_dataset(raw_root)
+    data_yaml = (OUT_ROOT / "data.yaml") if (args.reuse_dataset and (OUT_ROOT / "data.yaml").is_file()) else build_seg_dataset(raw_root)
 
-    model = YOLO("yolo11s-seg.pt")
-    model.train(
-        data=str(data_yaml),
-        epochs=60,
-        imgsz=640,
-        batch=16,
-        device=0,
-        patience=15,
-        workers=4,
-        amp=True,
-        degrees=180.0,
-        flipud=0.5,
-        fliplr=0.5,
-        hsv_h=0.015,
-        hsv_s=0.3,
-        hsv_v=0.3,
-        mosaic=0.8,
-        project=str(RUNS_DIR),
-        name="smartmed_yolo11s_seg",
-        exist_ok=True,
-    )
+    model = YOLO(args.weights)
+    train_kwargs: dict[str, Any] = {
+        "data": str(data_yaml),
+        "epochs": args.epochs,
+        "imgsz": 640,
+        "batch": 16,
+        "device": 0,
+        "patience": 15,
+        "workers": 4,
+        "amp": True,
+        "degrees": 180.0,
+        "flipud": 0.5,
+        "fliplr": 0.5,
+        "hsv_h": 0.015,
+        "hsv_s": 0.3,
+        "hsv_v": 0.3,
+        "mosaic": 0.8,
+        "close_mosaic": args.close_mosaic,
+        "project": str(RUNS_DIR),
+        "name": "smartmed_yolo11s_seg",
+        "exist_ok": True,
+    }
+    if args.lr0 is not None:
+        train_kwargs["lr0"] = args.lr0
+    model.train(**train_kwargs)
 
     best_pt = RUNS_DIR / "smartmed_yolo11s_seg" / "weights" / "best.pt"
     best = YOLO(str(best_pt))
@@ -608,7 +873,8 @@ def main() -> None:
     shutil.copy2(str(exported), target_onnx)
     print(f"已匯出 ONNX -> {target_onnx} ({target_onnx.stat().st_size / (1024 * 1024):.1f} MB)", flush=True)
 
-    fpr, cpu_ms = eval_hard_negative_fpr(target_onnx, HARD_NEG_EVAL_DIR, conf_thr=0.32)
+    conf_thr = 0.45
+    fpr, cpu_ms = eval_hard_negative_fpr(target_onnx, HARD_NEG_EVAL_DIR, conf_thr=conf_thr)
     metrics = {
         "model": "yolo11s_seg_smartmed_pills",
         "box_mAP50": round(float(val_res.box.map50), 4),
@@ -617,6 +883,8 @@ def main() -> None:
         "mask_mAP50_95": round(float(val_res.seg.map), 4),
         "precision": round(float(val_res.box.mp), 4),
         "recall": round(float(val_res.box.mr), 4),
+        "hard_neg_eval_count": len(list(HARD_NEG_EVAL_DIR.glob("*.jpg"))),
+        "conf_thr": conf_thr,
         "hard_neg_fpr": fpr,
         "cpu_latency_ms": cpu_ms,
     }

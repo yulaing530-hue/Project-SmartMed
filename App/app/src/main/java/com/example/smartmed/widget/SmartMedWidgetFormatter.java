@@ -1,6 +1,8 @@
 package com.example.smartmed.widget;
 
+import com.example.smartmed.model.SafetyReport;
 import com.example.smartmed.model.TodaySchedule;
+import com.example.smartmed.util.CriticalMedAlertHelper;
 import com.example.smartmed.util.TimingMapper;
 
 import java.util.ArrayList;
@@ -20,6 +22,7 @@ public final class SmartMedWidgetFormatter {
         public final boolean allDone;
         public final boolean hasSchedule;
         public final String actionText;
+        public final boolean hasCriticalAlert;
 
         public WidgetState(String headerText,
                            String progressText,
@@ -29,6 +32,18 @@ public final class SmartMedWidgetFormatter {
                            boolean allDone,
                            boolean hasSchedule,
                            String actionText) {
+            this(headerText, progressText, nextSlotTitle, nextSlotDetail, nextSlotKey, allDone, hasSchedule, actionText, false);
+        }
+
+        public WidgetState(String headerText,
+                           String progressText,
+                           String nextSlotTitle,
+                           String nextSlotDetail,
+                           String nextSlotKey,
+                           boolean allDone,
+                           boolean hasSchedule,
+                           String actionText,
+                           boolean hasCriticalAlert) {
             this.headerText = headerText;
             this.progressText = progressText;
             this.nextSlotTitle = nextSlotTitle;
@@ -37,6 +52,7 @@ public final class SmartMedWidgetFormatter {
             this.allDone = allDone;
             this.hasSchedule = hasSchedule;
             this.actionText = actionText;
+            this.hasCriticalAlert = hasCriticalAlert;
         }
     }
 
@@ -44,6 +60,13 @@ public final class SmartMedWidgetFormatter {
     }
 
     public static WidgetState format(String elderName, TodaySchedule cachedSchedule, String todayDateStr) {
+        return format(elderName, cachedSchedule, null, todayDateStr);
+    }
+
+    public static WidgetState format(String elderName,
+                                     TodaySchedule cachedSchedule,
+                                     SafetyReport safetyReport,
+                                     String todayDateStr) {
         String cleanName = elderName != null ? elderName.trim() : "";
         String header = cleanName.isEmpty() ? "智藥管家｜今日用藥" : (cleanName + "・今日用藥");
 
@@ -56,7 +79,8 @@ public final class SmartMedWidgetFormatter {
                     "morning",
                     false,
                     false,
-                    "開啟智藥管家"
+                    "開啟智藥管家",
+                    false
             );
         }
 
@@ -89,7 +113,8 @@ public final class SmartMedWidgetFormatter {
                     "morning",
                     false,
                     false,
-                    "開啟智藥管家"
+                    "開啟智藥管家",
+                    false
             );
         }
 
@@ -102,7 +127,8 @@ public final class SmartMedWidgetFormatter {
                     "morning",
                     true,
                     true,
-                    "查看今日用藥"
+                    "查看今日用藥",
+                    false
             );
         }
 
@@ -110,6 +136,31 @@ public final class SmartMedWidgetFormatter {
                 ? nextSlot.labelZh.trim()
                 : TimingMapper.slotKeyToLabelZh(nextSlot.slotKey);
         String timeStr = nextSlot.timeHhmm != null ? nextSlot.timeHhmm.trim() : "";
+
+        List<CriticalMedAlertHelper.CriticalMedMatch> criticalMatches =
+                CriticalMedAlertHelper.findSlotCriticalMeds(nextSlot, safetyReport);
+        if (!criticalMatches.isEmpty()) {
+            boolean hasAllergy = CriticalMedAlertHelper.hasAnyAllergy(criticalMatches);
+            List<String> critNames = CriticalMedAlertHelper.uniqueDisplayNames(criticalMatches);
+            String nextTitle = (hasAllergy ? "【先不要吃】" : "【先問藥師】")
+                    + slotLabel + (timeStr.isEmpty() ? "" : (" " + timeStr))
+                    + (hasAllergy ? "・含過敏藥" : "・危急提醒");
+            String detail = (hasAllergy ? "含過敏藥：" : "危急提醒：")
+                    + String.join("、", critNames)
+                    + "。先不要吃，先問藥師！";
+            return new WidgetState(
+                    header,
+                    "今日進度 " + doneSlots + " / " + activeSlots + " 時段",
+                    nextTitle,
+                    detail,
+                    nextSlot.slotKey != null ? nextSlot.slotKey : "morning",
+                    false,
+                    true,
+                    "先問藥師／查看警示",
+                    true
+            );
+        }
+
         String nextTitle = "下一餐：" + slotLabel + (timeStr.isEmpty() ? "" : (" " + timeStr));
 
         List<String> names = new ArrayList<>();
@@ -143,7 +194,8 @@ public final class SmartMedWidgetFormatter {
                 nextSlot.slotKey != null ? nextSlot.slotKey : "morning",
                 false,
                 true,
-                "拍藥丸核對"
+                "拍藥丸核對",
+                false
         );
     }
 }

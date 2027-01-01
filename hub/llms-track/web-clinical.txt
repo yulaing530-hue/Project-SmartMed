@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【家屬 Web 與臨床規則】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/web-clinical.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2027-01-01 10:44 +08:00 ｜ Git：main @ 8d3f166
+生成時間：2027-01-01 11:58 +08:00 ｜ Git：main @ abadce1
 負責範圍：4 層臨床安全規則校對、正式家屬 Web 儀表板改版
 
 ## 1. 本軌道未完成任務（2 項｜已確認完成 1 項）
@@ -15,6 +15,7 @@
   - 備註：已完成 5 層消融開關與 eval_pill_verify.py（--ablation / --calibrate / Markdown / CSV 匯出）、docs/api.md（完整 28 支端點）、docs/deployment.md（Cloudflare Tunnel & Cloud Run HTTPS 穩定指南）與 README.md 更新；並已推送 T-013 UX 修正（c57e1d4）。離線 Python 測試 48/48 OK。
 
 ## 2. 相關 AI 交接紀錄
+- [2027-01-01 10:44 +08:00] yulaing530-hue：[main@abadce1] 更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單
 - [2026-12-29 21:42 +08:00] 413630715：[main@5e826f9] Merge pull request #5 from yulaing530-hue/fix/web-allergy-warning
   - 下一步：請注意與 T-012(Frank) 修改重疊檔案，編輯前先協調。
 - [2026-12-29 21:36 +08:00] 413630715：[fix/web-allergy-warning@6da2300] fix(web): 四時段抽屜標示過敏藥，統一警告藥名與模擬顆數
@@ -24,7 +25,6 @@
 - [2026-12-28 14:53 +08:00] yulaing530-hue：[main@f87d4b9] fix(pwa): 放行 server/web/icon-*.png 入版控，確保 CI 與乾淨 clone 皆含 PWA 圖示
 - [2026-12-28 14:52 +08:00] yulaing530-hue：[main@666826f] feat(caregiver): 實作 App 內嵌家屬照護總覽（含 A4 原生列印）與 Web PWA 桌面安裝（v2.0.1）
 - [2026-12-28 13:54 +08:00] yulaing530-hue：[main@d6d1848] feat(beta): 上線 Cloud Run 永久 HTTPS、新增測試帳號切換與 App 錯誤／閃退回報系統
-- [2026-12-28 12:23 +08:00] yulaing530-hue：[main@bfaf677] chore(hub): 同步最新資料表快照（23 張表、33 支 API、65 項測試）
 
 ## 3. 本軌道檔案碰撞警告
 - `server/vision/pill_verify.py`：T-004(Frank)、T-008(Frank)、T-011(Frank)、T-014(全組)

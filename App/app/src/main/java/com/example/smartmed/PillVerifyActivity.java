@@ -31,9 +31,12 @@ import com.example.smartmed.model.AdherenceSlotRequest;
 import com.example.smartmed.model.AdherenceSyncItem;
 import com.example.smartmed.model.LasaPair;
 import com.example.smartmed.model.PillVerifyResponse;
+import com.example.smartmed.model.SafetyAlert;
+import com.example.smartmed.model.SafetyReport;
 import com.example.smartmed.model.TodaySchedule;
 import com.example.smartmed.network.SmartMedApiClient;
 import com.example.smartmed.reminder.ReminderModule;
+import com.example.smartmed.util.CriticalMedAlertHelper;
 import com.example.smartmed.util.DisplayTextSanitizer;
 import com.example.smartmed.util.ImagePreprocessor;
 import com.example.smartmed.util.TimingMapper;
@@ -64,6 +67,7 @@ public class PillVerifyActivity extends BaseActivity {
 
     private String selectedSlotKey = "morning";
     private TodaySchedule currentSchedule;
+    private SafetyReport currentSafetyReport;
     private PillVerifyResponse latestResponse;
     private Bitmap latestAnnotatedBitmap;
     private File rawPhotoFile;
@@ -73,7 +77,7 @@ public class PillVerifyActivity extends BaseActivity {
     private MaterialButton btnSlotMorning, btnSlotNoon, btnSlotEvening, btnSlotBedtime;
     private MaterialButton btnCamera, btnGallery, btnFlipRetake, btnPrimaryAction, btnSecondaryAction;
     private NestedScrollView scrollVerifyBody;
-    private TextView tvExpectedHeader, tvExpectedSummary;
+    private TextView tvVerifyCriticalBanner, tvExpectedHeader, tvExpectedSummary;
     private LinearLayout layoutLoading, layoutResult, layoutVerdictBanner, layoutFlipBanner, layoutMissingPills, layoutBottomActions;
     private TextView tvLoadingStatus, tvVerdictTitle, tvVerdictCounts, tvVerdictSummary, tvFlipMessage;
     private TextView tvLookalikeBanner, tvMissingBody, tvDetectedHeader;
@@ -138,6 +142,7 @@ public class PillVerifyActivity extends BaseActivity {
         btnSlotEvening = findViewById(R.id.btn_slot_evening);
         btnSlotBedtime = findViewById(R.id.btn_slot_bedtime);
 
+        tvVerifyCriticalBanner = findViewById(R.id.tv_verify_critical_banner);
         tvExpectedHeader = findViewById(R.id.tv_expected_header);
         tvExpectedSummary = findViewById(R.id.tv_expected_summary);
         btnCamera = findViewById(R.id.btn_verify_camera);
@@ -223,6 +228,7 @@ public class PillVerifyActivity extends BaseActivity {
     private void loadInitialScheduleAndRender() {
         String serverUrl = appPrefs.getServerUrl();
         TodaySchedule cached = appPrefs.getCachedSchedule(serverUrl);
+        currentSafetyReport = appPrefs.getCachedSafetyReport(serverUrl);
         String todayStr = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
         currentSchedule = (cached != null)
                 ? (todayStr.equals(cached.date) ? cached : TodaySchedule.resetForDate(cached, todayStr))
@@ -247,13 +253,14 @@ public class PillVerifyActivity extends BaseActivity {
                 if (isFinishing() || isDestroyed()) {
                     return;
                 }
+                if (response != null && response.safetyReport != null) {
+                    currentSafetyReport = response.safetyReport;
+                    appPrefs.saveCachedSafetyReport(serverUrl, response.safetyReport);
+                }
                 if (response != null && response.schedule != null) {
                     currentSchedule = response.schedule;
                     appPrefs.saveCachedSchedule(serverUrl, response.schedule);
-                    if (response.safetyReport != null) {
-                        appPrefs.saveCachedSafetyReport(serverUrl, response.safetyReport);
-                    }
-                    ReminderModule.scheduleSlotReminders(PillVerifyActivity.this, response.schedule);
+                    ReminderModule.scheduleSlotReminders(PillVerifyActivity.this, response.schedule, currentSafetyReport);
                     renderExpectedPills();
                 }
             }
@@ -297,19 +304,41 @@ public class PillVerifyActivity extends BaseActivity {
     private void renderExpectedPills() {
         tvExpectedHeader.setText(TimingMapper.slotKeyToLabelZh(selectedSlotKey) + "應服藥品");
         if (currentSchedule == null) {
+            if (tvVerifyCriticalBanner != null) {
+                tvVerifyCriticalBanner.setVisibility(View.GONE);
+            }
             tvExpectedSummary.setText("目前尚未取得本餐藥單，您仍可直接拍照核對藥丸。");
             return;
         }
         TodaySchedule.ScheduleSlot slot = currentSchedule.findSlot(selectedSlotKey);
         if (slot == null || slot.meds == null || slot.meds.isEmpty()) {
+            if (tvVerifyCriticalBanner != null) {
+                tvVerifyCriticalBanner.setVisibility(View.GONE);
+            }
             tvExpectedSummary.setText("此時段目前沒有排定固定服藥項目；若要核對其他餐次，請點上方時段切換。");
             return;
+        }
+        List<CriticalMedAlertHelper.CriticalMedMatch> slotCritical =
+                CriticalMedAlertHelper.findSlotCriticalMeds(slot, currentSafetyReport);
+        if (tvVerifyCriticalBanner != null) {
+            if (!slotCritical.isEmpty()) {
+                boolean hasAllergy = CriticalMedAlertHelper.hasAnyAllergy(slotCritical);
+                String names = String.join("、", CriticalMedAlertHelper.uniqueDisplayNames(slotCritical));
+                tvVerifyCriticalBanner.setText(hasAllergy
+                        ? ("本餐含過敏藥（" + names + "），先不要吃，先問藥師！")
+                        : ("本餐有危急用藥提醒（" + names + "），請先問藥師再服用！"));
+                tvVerifyCriticalBanner.setVisibility(View.VISIBLE);
+            } else {
+                tvVerifyCriticalBanner.setVisibility(View.GONE);
+            }
         }
         StringBuilder sb = new StringBuilder();
         sb.append("共有 ").append(slot.totalCount).append(" 項藥品（目前狀態：")
                 .append(TimingMapper.slotStatusToZh(slot.status)).append("）");
         for (TodaySchedule.SlotMedItem med : slot.meds) {
             String purpose = med.getPurposeTag();
+            SafetyAlert critAlert = CriticalMedAlertHelper.findCriticalAlert(med, currentSafetyReport);
+            boolean taken = "TAKEN".equalsIgnoreCase(med.status);
             sb.append("\n• ").append(med.getPrimaryDisplayName());
             if (!purpose.isEmpty()) {
                 sb.append("（").append(purpose).append("）");
@@ -320,6 +349,9 @@ public class PillVerifyActivity extends BaseActivity {
             String hint = buildAppearanceSummary(med);
             if (!hint.isEmpty()) {
                 sb.append("\n  外觀：").append(hint);
+            }
+            if (critAlert != null) {
+                sb.append("\n  【警告】").append(CriticalMedAlertHelper.formatMedWarningTag(critAlert, taken));
             }
         }
         tvExpectedSummary.setText(sb.toString());
@@ -609,7 +641,10 @@ public class PillVerifyActivity extends BaseActivity {
         List<PillVerifyResponse.DetectedPill> detected = res.detectedPills != null
                 ? res.detectedPills
                 : new ArrayList<>();
-        pillAdapter.submitList(detected);
+        TodaySchedule.ScheduleSlot currentSlot = currentSchedule != null
+                ? currentSchedule.findSlot(selectedSlotKey)
+                : null;
+        pillAdapter.submitList(detected, currentSlot, currentSafetyReport);
         tvDetectedHeader.setVisibility(detected.isEmpty() ? View.GONE : View.VISIBLE);
 
         configureBottomActions(verdictKey);
@@ -709,6 +744,28 @@ public class PillVerifyActivity extends BaseActivity {
         if (isSubmittingAdherence) {
             return;
         }
+        TodaySchedule.ScheduleSlot slot = currentSchedule != null
+                ? currentSchedule.findSlot(selectedSlotKey)
+                : null;
+        List<CriticalMedAlertHelper.CriticalMedMatch> criticalPending =
+                CriticalMedAlertHelper.findUnattendedCriticalMeds(slot, currentSafetyReport);
+        if (!criticalPending.isEmpty()) {
+            boolean hasAllergy = CriticalMedAlertHelper.hasAnyAllergy(criticalPending);
+            new AlertDialog.Builder(this)
+                    .setTitle(hasAllergy ? "含過敏藥，先不要吃！" : "有危急用藥提醒，先問藥師！")
+                    .setMessage(CriticalMedAlertHelper.buildMarkTakenConfirmMessage(slot, currentSafetyReport))
+                    .setNegativeButton("先不要吃（取消）", null)
+                    .setPositiveButton("我已詢問藥師，仍標記已服藥", (d, w) -> performSubmitVerifiedAdherence())
+                    .show();
+            return;
+        }
+        performSubmitVerifiedAdherence();
+    }
+
+    private void performSubmitVerifiedAdherence() {
+        if (isSubmittingAdherence) {
+            return;
+        }
         String serverUrl = appPrefs.getServerUrl();
         if (!AppPrefs.isValidHttpUrl(serverUrl)) {
             Toast.makeText(this, "尚未設定連線位址，無法儲存服藥紀錄。", Toast.LENGTH_LONG).show();
@@ -736,7 +793,7 @@ public class PillVerifyActivity extends BaseActivity {
                 btnPrimaryAction.setEnabled(true);
                 btnSecondaryAction.setEnabled(true);
                 appPrefs.saveCachedSchedule(serverUrl, schedule);
-                ReminderModule.scheduleSlotReminders(PillVerifyActivity.this, schedule);
+                ReminderModule.scheduleSlotReminders(PillVerifyActivity.this, schedule, currentSafetyReport);
                 Toast.makeText(PillVerifyActivity.this, "已完成核對並標記本時段已服藥！", Toast.LENGTH_SHORT).show();
                 if (appPrefs.isVoiceReminderEnabled() && ttsHelper != null) {
                     ttsHelper.speak("核對完成，已為您標記本時段已服藥。");
@@ -823,28 +880,58 @@ public class PillVerifyActivity extends BaseActivity {
         if (ttsHelper == null) {
             return;
         }
+        TodaySchedule.ScheduleSlot slot = currentSchedule != null
+                ? currentSchedule.findSlot(selectedSlotKey)
+                : null;
+        String warningPrefix = CriticalMedAlertHelper.buildSpeechWarningPrefix(slot, currentSafetyReport);
         if (latestResponse != null) {
             String raw = !TextUtils.isEmpty(latestResponse.ttsScript)
                     ? latestResponse.ttsScript
                     : latestResponse.summaryZh;
             String cleaned = DisplayTextSanitizer.sanitize(raw);
             if (!cleaned.isEmpty()) {
-                ttsHelper.speak(cleaned);
+                ttsHelper.speak(warningPrefix.isEmpty() ? cleaned : (warningPrefix + cleaned));
                 return;
             }
         }
-        ttsHelper.speak(tvExpectedHeader.getText() + "。" + tvExpectedSummary.getText());
+        String baseText = tvExpectedHeader.getText() + "。" + tvExpectedSummary.getText();
+        ttsHelper.speak(warningPrefix.isEmpty() ? baseText : (warningPrefix + baseText));
     }
 
     private static final class DetectedPillAdapter extends RecyclerView.Adapter<DetectedPillAdapter.PillVH> {
         private final List<PillVerifyResponse.DetectedPill> items = new ArrayList<>();
+        private TodaySchedule.ScheduleSlot currentSlot;
+        private SafetyReport safetyReport;
 
-        void submitList(List<PillVerifyResponse.DetectedPill> newItems) {
+        void submitList(List<PillVerifyResponse.DetectedPill> newItems,
+                        TodaySchedule.ScheduleSlot slot,
+                        SafetyReport report) {
             items.clear();
             if (newItems != null) {
                 items.addAll(newItems);
             }
+            this.currentSlot = slot;
+            this.safetyReport = report;
             notifyDataSetChanged();
+        }
+
+        private SafetyAlert findAlertForMatchedLabel(String matchedLabel) {
+            if (TextUtils.isEmpty(matchedLabel) || safetyReport == null) {
+                return null;
+            }
+            String target = matchedLabel.trim();
+            if (currentSlot != null && currentSlot.meds != null) {
+                for (TodaySchedule.SlotMedItem med : currentSlot.meds) {
+                    if (med == null) {
+                        continue;
+                    }
+                    if (target.equalsIgnoreCase(med.getPrimaryDisplayName())
+                            || (med.name != null && target.equalsIgnoreCase(med.name.trim()))) {
+                        return CriticalMedAlertHelper.findCriticalAlert(med, safetyReport);
+                    }
+                }
+            }
+            return CriticalMedAlertHelper.findCriticalAlert(target, null, safetyReport);
         }
 
         @NonNull
@@ -864,20 +951,27 @@ public class PillVerifyActivity extends BaseActivity {
                     : "未在藥箱中找到";
             holder.tvTitle.setText("#" + idx + " " + label);
 
-            String levelZh = DisplayTextSanitizer.formatConformalLevelZh(pill.conformalLevel);
-            holder.tvStatusBadge.setText(levelZh);
-            String levelKey = pill.conformalLevel != null
-                    ? pill.conformalLevel.trim().toUpperCase(Locale.ROOT)
-                    : "";
-            if ("GREEN".equals(levelKey)) {
-                holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_teal);
-                holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.success_green));
-            } else if ("YELLOW".equals(levelKey)) {
-                holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_warn);
-                holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.warn_orange));
-            } else {
+            SafetyAlert critAlert = findAlertForMatchedLabel(pill.matchedLabel);
+            if (critAlert != null) {
+                holder.tvStatusBadge.setText(CriticalMedAlertHelper.isAllergyAlert(critAlert) ? "過敏藥・勿服" : "危急提醒");
                 holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_danger);
                 holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.danger_red));
+            } else {
+                String levelZh = DisplayTextSanitizer.formatConformalLevelZh(pill.conformalLevel);
+                holder.tvStatusBadge.setText(levelZh);
+                String levelKey = pill.conformalLevel != null
+                        ? pill.conformalLevel.trim().toUpperCase(Locale.ROOT)
+                        : "";
+                if ("GREEN".equals(levelKey)) {
+                    holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_teal);
+                    holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.success_green));
+                } else if ("YELLOW".equals(levelKey)) {
+                    holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_warn);
+                    holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.warn_orange));
+                } else {
+                    holder.tvStatusBadge.setBackgroundResource(R.drawable.bg_banner_danger);
+                    holder.tvStatusBadge.setTextColor(holder.itemView.getContext().getColor(R.color.danger_red));
+                }
             }
 
             if (pill.inCurrentSlot) {
@@ -913,7 +1007,11 @@ public class PillVerifyActivity extends BaseActivity {
             }
 
             StringBuilder reasonSb = new StringBuilder();
+            if (critAlert != null) {
+                reasonSb.append("【警告】").append(CriticalMedAlertHelper.formatMedWarningTag(critAlert, false));
+            }
             if (!TextUtils.isEmpty(pill.slotNoteZh)) {
+                if (reasonSb.length() > 0) reasonSb.append("；");
                 reasonSb.append(DisplayTextSanitizer.sanitize(pill.slotNoteZh));
             }
             if (!TextUtils.isEmpty(pill.matchReason)) {
@@ -921,6 +1019,9 @@ public class PillVerifyActivity extends BaseActivity {
                 reasonSb.append(DisplayTextSanitizer.sanitize(pill.matchReason));
             }
             holder.tvReason.setText(reasonSb.toString());
+            holder.tvReason.setTextColor(holder.itemView.getContext().getColor(
+                    critAlert != null ? R.color.danger_red : R.color.text_secondary
+            ));
             holder.tvReason.setVisibility(reasonSb.length() > 0 ? View.VISIBLE : View.GONE);
 
             byte[] cropBytes = DisplayTextSanitizer.decodeBase64Image(pill.cropBase64);

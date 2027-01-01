@@ -14,6 +14,7 @@ import com.example.smartmed.MainActivity;
 import com.example.smartmed.PillVerifyActivity;
 import com.example.smartmed.R;
 import com.example.smartmed.config.AppPrefs;
+import com.example.smartmed.model.SafetyReport;
 import com.example.smartmed.model.TodaySchedule;
 
 import java.text.SimpleDateFormat;
@@ -68,11 +69,14 @@ public class SmartMedWidgetProvider extends AppWidgetProvider {
         final SmartMedWidgetFormatter.WidgetState state;
         try {
             AppPrefs prefs = new AppPrefs(context);
+            String serverUrl = prefs.getServerUrl();
             String todayStr = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-            TodaySchedule cached = prefs.getCachedSchedule(prefs.getServerUrl());
+            TodaySchedule cached = prefs.getCachedSchedule(serverUrl);
+            SafetyReport safetyReport = prefs.getCachedSafetyReport(serverUrl);
             state = SmartMedWidgetFormatter.format(
                     prefs.getElderName(),
                     cached,
+                    safetyReport,
                     todayStr
             );
         } catch (IllegalStateException ignored) {
@@ -85,6 +89,15 @@ public class SmartMedWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_next_slot_title, state.nextSlotTitle);
         views.setTextViewText(R.id.widget_next_slot_detail, state.nextSlotDetail);
         views.setTextViewText(R.id.widget_btn_verify, state.actionText);
+        if (state.hasCriticalAlert) {
+            views.setTextColor(R.id.widget_next_slot_title, context.getColor(R.color.danger_red));
+            views.setTextColor(R.id.widget_next_slot_detail, context.getColor(R.color.danger_red));
+            views.setInt(R.id.widget_btn_verify, "setBackgroundColor", context.getColor(R.color.danger_red));
+        } else {
+            views.setTextColor(R.id.widget_next_slot_title, context.getColor(R.color.text_primary));
+            views.setTextColor(R.id.widget_next_slot_detail, context.getColor(R.color.text_secondary));
+            views.setInt(R.id.widget_btn_verify, "setBackgroundColor", context.getColor(R.color.success_green));
+        }
 
         Intent openHome = new Intent(context, MainActivity.class);
         openHome.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -96,7 +109,7 @@ public class SmartMedWidgetProvider extends AppWidgetProvider {
         );
         views.setOnClickPendingIntent(R.id.widget_root, homePending);
 
-        if (state.hasSchedule && !state.allDone) {
+        if (state.hasSchedule && !state.allDone && !state.hasCriticalAlert) {
             Intent openVerify = new Intent(context, PillVerifyActivity.class);
             openVerify.putExtra(PillVerifyActivity.EXTRA_SLOT_KEY, state.nextSlotKey);
             openVerify.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);

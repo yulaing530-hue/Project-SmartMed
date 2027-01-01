@@ -1,13 +1,13 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2027-01-01 10:44 +08:00",
+  "generated_at": "2027-01-01 11:58 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "main",
-    "commit": "8d3f166",
-    "commit_date": "2026-12-29T22:02:45+08:00",
-    "commit_msg": "Merge pull request #6 from yulaing530-hue/fix/unconfirmed-drug-name"
+    "commit": "abadce1",
+    "commit_date": "2027-01-01T10:44:31+08:00",
+    "commit_msg": "更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
@@ -1243,7 +1243,7 @@
       }
     ]
   },
-  "test_count": 75,
+  "test_count": 79,
   "modules": [
     {
       "id": "api",
@@ -1883,6 +1883,31 @@
   ],
   "handoffs": [
     {
+      "id": 32,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@abadce1] 更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單",
+      "changed_files": [
+        "AGENTS.md",
+        "hub/index.html",
+        "hub/llms-full.txt",
+        "hub/llms-track/ai-vision.txt",
+        "hub/llms-track/android-app.txt",
+        "hub/llms-track/backend-data.txt",
+        "hub/llms-track/web-clinical.txt",
+        "hub/llms.txt",
+        "hub/project-state.json",
+        "hub/sync-prompt.md",
+        "hub/team-progress.json",
+        "tools/sync_hub.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2027-01-01 10:44 +08:00"
+    },
+    {
       "id": 31,
       "author": "413630715",
       "track": "backend-data",
@@ -2454,21 +2479,25 @@
       "next_steps": "",
       "blockers": "",
       "created_at": "2026-12-27 21:54 +08:00"
-    },
-    {
-      "id": 7,
-      "author": "Frank",
-      "track": "web-clinical",
-      "task_id": "",
-      "summary": "更新 Hub 進度：T-001 已通過人工驗收（4/14 完成，29%）；Stage 4A 家屬 Web 改版與 G5-B 品牌標誌定稿，並對齊 T-014 範圍",
-      "changed_files": [],
-      "test_result": "Python 離線測試 45/45 OK｜Hub Worker 測試 10/10 PASS",
-      "next_steps": "1. 啟動 T-013 Android 長輩端 v2 API 全流程與藥丸核對頁；2. 完成 T-014 5 層消融評測與正式 HTTPS 部署連線文件；3. 待組員驗收 T-003～T-005、T-008～T-012",
-      "blockers": "",
-      "created_at": "2026-12-27 21:17 +08:00"
     }
   ],
   "activity_logs": [
+    {
+      "id": 102,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@abadce1] 更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單（12 檔）",
+      "created_at": "2027-01-01 10:44 +08:00"
+    },
+    {
+      "id": 101,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2027-01-01 10:44 +08:00"
+    },
     {
       "id": 100,
       "actor": "王品翔",
@@ -2692,22 +2721,6 @@
       "target_id": "HUB",
       "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
       "created_at": "2026-12-28 23:41 +08:00"
-    },
-    {
-      "id": 72,
-      "actor": "林宥良",
-      "action": "bug_resolved",
-      "target_id": "#1",
-      "detail": "已標記測試回報 #1 為已修正",
-      "created_at": "2026-12-28 15:20 +08:00"
-    },
-    {
-      "id": 71,
-      "actor": "林宥良",
-      "action": "bug_resolved",
-      "target_id": "#2",
-      "detail": "已標記測試回報 #2 為已修正",
-      "created_at": "2026-12-28 15:20 +08:00"
     }
   ],
   "file_conflicts": [
@@ -2994,7 +3007,7 @@
     "ddi_curated": 33,
     "ddi_external": 63111,
     "ddi_total": 63144,
-    "test_count": 75,
+    "test_count": 79,
     "android_activity_count": 10,
     "yolo_map50": 93.2,
     "tasks_done": 6,

@@ -1,7 +1,10 @@
 package com.example.smartmed;
 
+import com.example.smartmed.model.InvolvedMed;
 import com.example.smartmed.model.MultiPacketEnrollResponse;
 import com.example.smartmed.model.PairingCodeResponse;
+import com.example.smartmed.model.SafetyAlert;
+import com.example.smartmed.model.SafetyReport;
 import com.example.smartmed.model.TodaySchedule;
 import com.example.smartmed.widget.SmartMedWidgetFormatter;
 import com.google.gson.Gson;
@@ -123,5 +126,46 @@ public class SmartMedWidgetAndModelsTest {
         assertEquals("VOREN 25MG", mpr.assignments.get(0).medName);
         assertEquals("黃色", mpr.assignments.get(0).fingerprint.colorZh);
         assertEquals(Double.valueOf(7.8), mpr.assignments.get(0).fingerprint.measuredMm);
+    }
+
+    @Test
+    public void widgetFormatter_flagsCriticalAllergyEvenWhenBeyondTopThree() {
+        TodaySchedule sched = new TodaySchedule();
+        sched.date = "2026-12-27";
+        TodaySchedule.ScheduleSlot evening = new TodaySchedule.ScheduleSlot();
+        evening.slotKey = "evening";
+        evening.labelZh = "晚餐時段";
+        evening.timeHhmm = "18:00";
+        evening.status = "DUE";
+        TodaySchedule.SlotMedItem m1 = new TodaySchedule.SlotMedItem();
+        m1.name = "A";
+        TodaySchedule.SlotMedItem m2 = new TodaySchedule.SlotMedItem();
+        m2.name = "B";
+        TodaySchedule.SlotMedItem m3 = new TodaySchedule.SlotMedItem();
+        m3.name = "C";
+        TodaySchedule.SlotMedItem amox = new TodaySchedule.SlotMedItem();
+        amox.name = "AMOXICILLIN 500";
+        amox.nameZh = "阿莫西林膠囊";
+        amox.ingredients = Collections.singletonList("AMOXICILLIN");
+        evening.meds = Arrays.asList(m1, m2, m3, amox);
+        evening.totalCount = 4;
+        sched.slots = Collections.singletonList(evening);
+
+        SafetyReport report = new SafetyReport();
+        SafetyAlert alert = new SafetyAlert();
+        alert.layer = "L4_ALLERGY";
+        alert.severity = "CRITICAL";
+        InvolvedMed im = new InvolvedMed();
+        im.medName = "AMOXICILLIN_OTHER";
+        alert.involvedMeds = Collections.singletonList(im);
+        alert.ingredients = Collections.singletonList("AMOXICILLIN");
+        report.alerts = Collections.singletonList(alert);
+
+        SmartMedWidgetFormatter.WidgetState st =
+                SmartMedWidgetFormatter.format("王阿公", sched, report, "2026-12-27");
+        assertTrue(st.hasCriticalAlert);
+        assertTrue(st.nextSlotTitle.contains("先不要吃"));
+        assertTrue(st.nextSlotDetail.contains("阿莫西林膠囊"));
+        assertEquals("先問藥師／查看警示", st.actionText);
     }
 }

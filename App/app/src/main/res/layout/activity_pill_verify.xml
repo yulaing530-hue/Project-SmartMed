@@ -157,6 +157,21 @@
                 </LinearLayout>
             </HorizontalScrollView>
 
+            <!-- 本餐危急／過敏藥高對比警示條 -->
+            <TextView
+                android:id="@+id/tv_verify_critical_banner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/bg_banner_danger"
+                android:padding="14dp"
+                android:text=""
+                android:textColor="@color/danger_red"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:lineSpacingExtra="4dp"
+                android:visibility="gone" />
+
             <!-- 本餐應服藥品預覽卡 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"

@@ -18,7 +18,9 @@ import com.example.smartmed.R;
 import com.example.smartmed.config.AppPrefs;
 import com.example.smartmed.model.MedItem;
 import com.example.smartmed.model.ReminderSlot;
+import com.example.smartmed.model.SafetyReport;
 import com.example.smartmed.model.TodaySchedule;
+import com.example.smartmed.util.CriticalMedAlertHelper;
 import com.example.smartmed.util.TimingMapper;
 import com.example.smartmed.widget.SmartMedWidgetProvider;
 
@@ -204,6 +206,15 @@ public final class ReminderModule {
         if (context == null) {
             return;
         }
+        AppPrefs prefs = new AppPrefs(context);
+        SafetyReport safetyReport = prefs.getCachedSafetyReport(prefs.getServerUrl());
+        scheduleSlotReminders(context, schedule, safetyReport);
+    }
+
+    public static void scheduleSlotReminders(Context context, TodaySchedule schedule, SafetyReport safetyReport) {
+        if (context == null) {
+            return;
+        }
         SmartMedWidgetProvider.updateAllWidgets(context);
         cancelAllSlotReminders(context);
         AppPrefs prefs = new AppPrefs(context);
@@ -229,13 +240,16 @@ public final class ReminderModule {
             String slotLabel = slot.labelZh != null && !slot.labelZh.trim().isEmpty()
                     ? slot.labelZh.trim()
                     : TimingMapper.slotKeyToLabelZh(slot.slotKey);
-            String summary = buildSlotMedSummary(slot);
+            CriticalMedAlertHelper.NotificationCopy copy =
+                    CriticalMedAlertHelper.buildNotificationCopy(slot, slotLabel, safetyReport);
 
             Intent intent = new Intent(context, DoseReminderReceiver.class);
             intent.putExtra(DoseReminderReceiver.EXTRA_SLOT_KEY, slot.slotKey);
             intent.putExtra(DoseReminderReceiver.EXTRA_SLOT_LABEL, slotLabel);
             intent.putExtra(DoseReminderReceiver.EXTRA_TIME_HHMM, slot.timeHhmm);
-            intent.putExtra(DoseReminderReceiver.EXTRA_MED_SUMMARY, summary);
+            intent.putExtra(DoseReminderReceiver.EXTRA_MED_SUMMARY, copy.body);
+            intent.putExtra(DoseReminderReceiver.EXTRA_NOTIFICATION_TITLE, copy.title);
+            intent.putExtra(DoseReminderReceiver.EXTRA_HAS_CRITICAL, copy.hasCritical);
             intent.putExtra(DoseReminderReceiver.EXTRA_NOTIFICATION_ID, requestCode);
 
             PendingIntent pi = PendingIntent.getBroadcast(
@@ -268,7 +282,8 @@ public final class ReminderModule {
         TodaySchedule effective = todayStr.equals(cached.date)
                 ? cached
                 : TodaySchedule.resetForDate(cached, todayStr);
-        scheduleSlotReminders(context, effective);
+        SafetyReport safetyReport = prefs.getCachedSafetyReport(prefs.getServerUrl());
+        scheduleSlotReminders(context, effective, safetyReport);
     }
 
     /**
@@ -279,6 +294,17 @@ public final class ReminderModule {
                                                       String slotLabel,
                                                       String timeHhmm,
                                                       String medSummary,
+                                                      int notificationId) {
+        rescheduleSingleSlotForNextDay(context, slotKey, slotLabel, timeHhmm, null, medSummary, false, notificationId);
+    }
+
+    public static void rescheduleSingleSlotForNextDay(Context context,
+                                                      String slotKey,
+                                                      String slotLabel,
+                                                      String timeHhmm,
+                                                      String notificationTitle,
+                                                      String medSummary,
+                                                      boolean hasCritical,
                                                       int notificationId) {
         if (context == null) {
             return;
@@ -299,6 +325,10 @@ public final class ReminderModule {
         intent.putExtra(DoseReminderReceiver.EXTRA_SLOT_LABEL, slotLabel);
         intent.putExtra(DoseReminderReceiver.EXTRA_TIME_HHMM, timeHhmm);
         intent.putExtra(DoseReminderReceiver.EXTRA_MED_SUMMARY, medSummary);
+        if (notificationTitle != null) {
+            intent.putExtra(DoseReminderReceiver.EXTRA_NOTIFICATION_TITLE, notificationTitle);
+        }
+        intent.putExtra(DoseReminderReceiver.EXTRA_HAS_CRITICAL, hasCritical);
         intent.putExtra(DoseReminderReceiver.EXTRA_NOTIFICATION_ID, requestCode);
 
         PendingIntent pi = PendingIntent.getBroadcast(
@@ -355,26 +385,10 @@ public final class ReminderModule {
         return 1005;
     }
 
-    private static String buildSlotMedSummary(TodaySchedule.ScheduleSlot slot) {
-        if (slot.meds == null || slot.meds.isEmpty()) {
-            return "本時段共有 " + slot.totalCount + " 種藥品，請依藥袋指示服藥。";
-        }
-        List<String> names = new ArrayList<>();
-        for (TodaySchedule.SlotMedItem med : slot.meds) {
-            if (med != null && med.name != null && !med.name.trim().isEmpty()) {
-                names.add(med.name.trim());
-            }
-            if (names.size() >= 3) {
-                break;
-            }
-        }
-        if (names.isEmpty()) {
-            return "本時段共有 " + slot.totalCount + " 種藥品，請依藥袋指示服藥。";
-        }
-        String joined = String.join("、", names);
-        if (slot.totalCount > names.size()) {
-            return "本時段應服 " + slot.totalCount + " 種藥品：" + joined + " 等，請核對後再服藥。";
-        }
-        return "本時段應服：" + joined + "，請核對後搭配溫開水服藥。";
+    public static String buildSlotMedSummary(TodaySchedule.ScheduleSlot slot, SafetyReport safetyReport) {
+        String slotLabel = (slot != null && slot.labelZh != null && !slot.labelZh.trim().isEmpty())
+                ? slot.labelZh.trim()
+                : TimingMapper.slotKeyToLabelZh(slot != null ? slot.slotKey : null);
+        return CriticalMedAlertHelper.buildNotificationCopy(slot, slotLabel, safetyReport).body;
     }
 }
