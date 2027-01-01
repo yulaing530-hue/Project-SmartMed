@@ -1,6 +1,6 @@
 # AGENTS.md — 智藥管家 SmartMed 2.0 團隊 AI 共同守則
 
-> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2026-12-28 12:23 +08:00）。
+> 本檔由 `tools/sync_hub.py` 自動同步產生（最後更新：2027-01-01 10:44 +08:00）。
 > 所有使用 Cursor / Claude Code / Codex / Antigravity / Copilot 的組員，AI 啟動後請一律先遵守本檔。
 
 ## 開工必讀（雲端 Hub 為單一真相來源）
@@ -12,9 +12,9 @@
 
 ## 專案關鍵現況
 
-- 階段：Pill-Graph 2.0 Stage 4 進行中（家屬 Web 改版＋品牌視覺定稿，待人工驗收）
-- 實測指標：33 支 API｜23 張資料表｜63,144 條 DDI 規則｜YOLO11s mAP50 = 93.2%｜65 項測試
-- 已人工確認任務：4 / 14（29%）· 10 項待人工確認
+- 階段：Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.3 上線，6/14 已人工確認，4 項依組員回饋修正中）
+- 實測指標：39 支 API｜23 張資料表｜63,144 條 DDI 規則｜YOLO11s mAP50 = 93.2%｜75 項測試
+- 已人工確認任務：6 / 14（43%）· 4 項待人工確認
 
 ## 硬性規範與禁區
 
@@ -31,11 +31,11 @@
 
 ## 已鎖定架構決策（ADR）
 
-- **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。
+- **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（11 表）完全分離。
 - **ADR-02 Closed-Set 個人藥箱核對＋三階段混合辨識**：不做全台 15,000 選 1，而是依當餐藥單做 K 選 K 核對（YOLO11s ONNX → DINOv2-small → 選配 VLM），低信心誠實拒答。
 - **ADR-03 雙層 DDI 規則優先序（零重複告警）**：Tier 1 精選 33 條中文高危規則永遠優先於 Tier 2 DDInter 2.0 63,111 條外源規則。
 - **ADR-04 終端 UI 嚴禁暴露工程術語**：所有給長輩與家屬看的 App / Web 介面不得出現模型名、演算法名詞（如 ONNX、YOLO11、DINOv2、SSE、2D OCR）或資料庫欄位。
-- **ADR-05 server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。
+- **ADR-05 server/web/ 定位為測試原型模板**：server/web/ 已於 Stage 4 依 DESIGN.md 重構為正式版「藥房索引櫃」家屬 Web 儀表板與 PWA，取代早期測試原型。
 
 ## 常用命令（PowerShell）
 

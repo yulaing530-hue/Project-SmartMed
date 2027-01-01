@@ -1,44 +1,40 @@
 # 智藥管家 SmartMed 2.0 — 【家屬 Web 與臨床規則】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/web-clinical.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2026-12-28 12:23 +08:00 ｜ Git：main @ 02acef8
+生成時間：2027-01-01 10:44 +08:00 ｜ Git：main @ 8d3f166
 負責範圍：4 層臨床安全規則校對、正式家屬 Web 儀表板改版
 
-## 1. 本軌道未完成任務（3 項｜已確認完成 0 項）
-- [T-005] (P1 / 待人工確認 / 負責：Frank) 建立雲端團隊協作與 AI 同步中樞（Team & AI Sync Hub）
-  - 檔案：hub/index.html, hub/team-progress.json, tools/sync_hub.py, AGENTS.md
-  - 驗收：支援 GitHub Pages 自動部署、分角色 AI 開工 Prompt、llms.txt / llms-full.txt 同步與互動架構圖
-  - 備註：已完成並支援本機雙擊免伺服器開啟。
+## 1. 本軌道未完成任務（2 項｜已確認完成 1 項）
 - [T-012] (P1 / 待人工確認 / 負責：Frank) 正式改版家屬 Web 戰情室（汰換測試原型）
   - 檔案：server/web/index.html, server/web/app.js, server/web/styles.css, DESIGN.md
   - 驗收：桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語
-  - 備註：已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構、藥箱封存、診所慣用外觀記憶、手動輸入藥單草稿、自訂過敏、直撥聯絡、倒數 6 位數配對碼、問藥師話術複製、跨院時間軸、燈箱與正式上線穩定度強化；Edge CDP 13/13 E2E 與 1440×900 / 390×844 雙斷點驗證通過。待人工驗收。
+  - 備註：12/29:退回的三個問題已由 PR #5 修正，73 項測試通過。｜[退回修改 - 王品翔] 版面、即時更新、用語都符合標準。需修正：1. 對盤尼西林過敏的展示案例，晚餐仍照常列出阿莫西林膠囊，沒有警告。請在四時段抽屜標紅，並寫「先問藥師」。2. 安全提醒寫 AMOXICILLIN，抽屜寫「阿莫西林膠囊」，名稱請統一，家屬才知道是同一顆。3. 模擬通知寫「中午應吃 3 顆」，午餐實際列出 4 種藥。｜已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構、藥箱封存、診所慣用外觀記憶、手動輸入藥單草稿、自訂過敏、直撥聯絡、倒數 6 位數配對碼、問藥師話術複製、跨院時間軸、燈箱與正式上線穩定度強化；Edge CDP 13/13 E2E 與 1440×900 / 390×844 雙斷點驗證通過。待人工驗收。
 - [T-014] (P2 / 待人工確認 / 負責：全組) 5 層消融評測腳本與正式 HTTPS 部署連線文件
   - 檔案：server/vision/pill_verify.py, tools/eval_pill_verify.py, tests/test_eval_harness.py, docs/api.md, docs/deployment.md, README.md
   - 驗收：eval_pill_verify.py 支援 5 層消融 (A)→(E) 與 Conformal --calibrate 匯出表格，並更新 README.md、docs/api.md（28 支端點）與正式 HTTPS 部署連線指南
   - 備註：已完成 5 層消融開關與 eval_pill_verify.py（--ablation / --calibrate / Markdown / CSV 匯出）、docs/api.md（完整 28 支端點）、docs/deployment.md（Cloudflare Tunnel & Cloud Run HTTPS 穩定指南）與 README.md 更新；並已推送 T-013 UX 修正（c57e1d4）。離線 Python 測試 48/48 OK。
 
 ## 2. 相關 AI 交接紀錄
-- [2026-12-28 12:22 +08:00] yulaing530-hue：[main@02acef8] docs(architecture): 同步系統架構圖至 SmartMed 2.0 最新現況（33 支 API、23 張表、雙端正式版與 CI/Hub）
-- [2026-12-28 01:12 +08:00] yulaing530-hue：[main@0e93fcb] test(qr): 補齊 QR 解碼多尺度白邊重試，消除 CI 偶發尋角失敗
-- [2026-12-28 01:09 +08:00] yulaing530-hue：[main@3e01382] feat(hub): Discord 推送與 PR 通知自動附上中文改動白話摘要與中文變更規模
-- [2026-12-27 23:51 +08:00] yulaing530-hue：[main@462285d] fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI
-- [2026-12-27 23:32 +08:00] Frank：完成 Stage 4C T-014（5 層消融評測與 Split Conformal 校準腳本、28 支完整 API 文件、正式 HTTPS 部署連線指南與 README 更新），同時完成並推送 T-013 UX 瑕疵修正（c57e1d4）。
-  - 下一步：全專案 Stage 1–4 已全數開發完成，待團隊於雲端 Hub 逐項人工驗收 T-003～T-005 與 T-008～T-014。
-- [2026-12-27 21:54 +08:00] yulaing530-hue：[main@d12ec84] chore(hub): sync AGENTS.md and hub state files
-- [2026-12-27 21:17 +08:00] Frank：更新 Hub 進度：T-001 已通過人工驗收（4/14 完成，29%）；Stage 4A 家屬 Web 改版與 G5-B 品牌標誌定稿，並對齊 T-014 範圍
-  - 下一步：1. 啟動 T-013 Android 長輩端 v2 API 全流程與藥丸核對頁；2. 完成 T-014 5 層消融評測與正式 HTTPS 部署連線文件；3. 待組員驗收 T-003～T-005、T-008～T-012
-- [2026-12-27 21:18 +08:00] yulaing530-hue：[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette
+- [2026-12-29 21:42 +08:00] 413630715：[main@5e826f9] Merge pull request #5 from yulaing530-hue/fix/web-allergy-warning
+  - 下一步：請注意與 T-012(Frank) 修改重疊檔案，編輯前先協調。
+- [2026-12-29 21:36 +08:00] 413630715：[fix/web-allergy-warning@6da2300] fix(web): 四時段抽屜標示過敏藥，統一警告藥名與模擬顆數
+  - 下一步：請注意與 T-012(Frank) 修改重疊檔案，編輯前先協調。
+- [2026-12-28 23:53 +08:00] yulaing530-hue：[main@8166540] 全端藥品改用中文短名＋白話用途並新增長輩自訂稱呼功能（v2.0.3）
+- [2026-12-28 23:41 +08:00] yulaing530-hue：[main@8ebb0e4] 精簡黑白看診用藥總表、新增過期藥單測試支援（v2.0.2）與 App 測試手冊
+- [2026-12-28 14:53 +08:00] yulaing530-hue：[main@f87d4b9] fix(pwa): 放行 server/web/icon-*.png 入版控，確保 CI 與乾淨 clone 皆含 PWA 圖示
+- [2026-12-28 14:52 +08:00] yulaing530-hue：[main@666826f] feat(caregiver): 實作 App 內嵌家屬照護總覽（含 A4 原生列印）與 Web PWA 桌面安裝（v2.0.1）
+- [2026-12-28 13:54 +08:00] yulaing530-hue：[main@d6d1848] feat(beta): 上線 Cloud Run 永久 HTTPS、新增測試帳號切換與 App 錯誤／閃退回報系統
+- [2026-12-28 12:23 +08:00] yulaing530-hue：[main@bfaf677] chore(hub): 同步最新資料表快照（23 張表、33 支 API、65 項測試）
 
 ## 3. 本軌道檔案碰撞警告
 - `server/vision/pill_verify.py`：T-004(Frank)、T-008(Frank)、T-011(Frank)、T-014(全組)
 
 ## 4. 已鎖定決策（ADR）
-- **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。
+- **ADR-01 雙 SQLite 資料庫分離**：靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（11 表）完全分離。
 - **ADR-02 Closed-Set 個人藥箱核對＋三階段混合辨識**：不做全台 15,000 選 1，而是依當餐藥單做 K 選 K 核對（YOLO11s ONNX → DINOv2-small → 選配 VLM），低信心誠實拒答。
 - **ADR-03 雙層 DDI 規則優先序（零重複告警）**：Tier 1 精選 33 條中文高危規則永遠優先於 Tier 2 DDInter 2.0 63,111 條外源規則。
 - **ADR-04 終端 UI 嚴禁暴露工程術語**：所有給長輩與家屬看的 App / Web 介面不得出現模型名、演算法名詞（如 ONNX、YOLO11、DINOv2、SSE、2D OCR）或資料庫欄位。
-- **ADR-05 server/web/ 定位為測試原型模板**：目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。
+- **ADR-05 server/web/ 定位為測試原型模板**：server/web/ 已於 Stage 4 依 DESIGN.md 重構為正式版「藥房索引櫃」家屬 Web 儀表板與 PWA，取代早期測試原型。
 
 ## 5. 必守規則與禁區
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。

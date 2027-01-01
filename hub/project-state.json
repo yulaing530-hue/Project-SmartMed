@@ -1,18 +1,18 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2026-12-28 12:23 +08:00",
+  "generated_at": "2027-01-01 10:44 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "main",
-    "commit": "02acef8",
-    "commit_date": "2026-12-28T12:21:40+08:00",
-    "commit_msg": "docs(architecture): 同步系統架構圖至 SmartMed 2.0 最新現況（33 支 API、23 張表、雙端正式版與 CI/Hub）"
+    "commit": "8d3f166",
+    "commit_date": "2026-12-29T22:02:45+08:00",
+    "commit_msg": "Merge pull request #6 from yulaing530-hue/fix/unconfirmed-drug-name"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
     "tagline": "高齡者跨院用藥安全與雙端即時照護平台",
-    "stage": "Pill-Graph 2.0 Stage 4 進行中（家屬 Web 改版＋品牌視覺定稿，待人工驗收）",
+    "stage": "Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.3 上線，6/14 已人工確認，4 項依組員回饋修正中）",
     "repo_url": "https://github.com/yulaing530-hue/Project-SmartMed",
     "pages_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
     "updated_by": "Frank / 自動同步"
@@ -105,8 +105,23 @@
     },
     {
       "method": "POST",
+      "path": "/api/v2/prescriptions/{prescription_id}/reactivate",
+      "group": "藥單掃描與管理"
+    },
+    {
+      "method": "POST",
       "path": "/api/v2/clinic-memory",
       "group": "診所記憶與藥丸核對"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v2/prescriptions/meds/{med_id}/nickname",
+      "group": "藥單掃描與管理"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v2/caregiver/meds/{med_id}/nickname",
+      "group": "家屬協作與即時串流"
     },
     {
       "method": "POST",
@@ -182,6 +197,21 @@
       "method": "POST",
       "path": "/api/v2/demo/simulate",
       "group": "Demo 展示輔助"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/demo/load-persona",
+      "group": "Demo 展示輔助"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/feedback/report",
+      "group": "其他"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/feedback/reports",
+      "group": "其他"
     }
   ],
   "databases": {
@@ -1161,6 +1191,7 @@
     "activities": [
       "AddPatientActivity",
       "BaseActivity",
+      "CaregiverDashboardActivity",
       "DrugDetailActivity",
       "HistoryActivity",
       "MainActivity",
@@ -1205,17 +1236,21 @@
       {
         "from": "SettingsFamilyActivity",
         "to": "AddPatientActivity"
+      },
+      {
+        "from": "SettingsFamilyActivity",
+        "to": "CaregiverDashboardActivity"
       }
     ]
   },
-  "test_count": 65,
+  "test_count": 75,
   "modules": [
     {
       "id": "api",
       "cat": "2. 後端 API 與事件層",
       "title": "FastAPI 核心與 SSE 推播",
       "status": "done",
-      "summary": "26 支端點，串接藥單掃描、安全檢查、藥丸核對、排程與家屬即時通知。",
+      "summary": "39 支端點，串接藥單掃描、中文藥名正規化、安全檢查、藥丸核對、排程、家屬即時通知、QR 配對與 Beta 回報。",
       "paths": [
         "server/main.py",
         "server/events.py",
@@ -1223,6 +1258,8 @@
         "server/schemas.py",
         "server/config.py",
         "server/demo_seed.py",
+        "server/notifications.py",
+        "server/qr_code.py",
         "server/Dockerfile",
         "server/requirements.txt"
       ],
@@ -1242,7 +1279,8 @@
       "paths": [
         "server/clinical/safety_engine.py",
         "server/clinical/kb.py",
-        "server/clinical/normalization.py"
+        "server/clinical/normalization.py",
+        "server/clinical/display_names.py"
       ],
       "relations": [
         "drugs.db",
@@ -1302,7 +1340,7 @@
       "cat": "5. 資料庫與模型權重",
       "title": "運行時資料庫 smartmed_app.db",
       "status": "done",
-      "summary": "9 張表：保存使用者設定、處方、診所記憶、依從紀錄、家屬配對連線與稽核事件。",
+      "summary": "11 張表：保存使用者設定、處方（含中文短名／用途／自訂稱呼）、診所記憶、依從紀錄、家屬配對連線、Webhook 通知、錯誤回報與稽核事件。",
       "paths": [
         "data/smartmed_app.db"
       ],
@@ -1358,7 +1396,7 @@
       "cat": "6. 團隊協作與 AI 同步",
       "title": "Team & AI Sync Hub 2.0",
       "status": "done",
-      "summary": "Cloudflare Workers + D1 即時協作平台與遠端 MCP 2.0（11 支工具、AI 交接記憶、檔案碰撞雷達、分軌道上下文）。",
+      "summary": "Cloudflare Workers + D1 即時協作平台（v2.3.0）與遠端 MCP 2.0（11 支工具、AI 交接記憶、檔案碰撞雷達、測試錯誤回報永久保存、分軌道上下文）。",
       "paths": [
         "hub/index.html",
         "hub/team-progress.json",
@@ -1382,13 +1420,15 @@
       "id": "android",
       "cat": "1. 使用端",
       "title": "Android 長輩端 App",
-      "status": "proto",
-      "summary": "7 個 Activity 頁面、語音播報、提醒模組與圖片前處理；尚未完整接通 v2 藥丸核對頁。",
+      "status": "done",
+      "summary": "10 個 Activity（v2.0.3）：中文短名與自訂稱呼、過期藥單重啟、藥丸核對、內嵌家屬頁＋A4 黑白列印、桌面小工具、開機重排提醒、測試帳號切換與錯誤回報。",
       "paths": [
         "App/app/src/main/java/com/example/smartmed/MainActivity.java",
         "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",
         "App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java",
         "App/app/src/main/java/com/example/smartmed/HistoryActivity.java",
+        "App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/CaregiverDashboardActivity.java",
         "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java",
         "App/app/src/main/java/com/example/smartmed/AddPatientActivity.java",
         "App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java",
@@ -1401,9 +1441,9 @@
     {
       "id": "web-proto",
       "cat": "1. 使用端",
-      "title": "家屬 Web 儀表板原型",
-      "status": "proto",
-      "summary": "目前作為功能驗證與測試原型／模板（含藥單掃描與藥丸放大核對證據 UI），正式版待 Stage 4 重構。",
+      "title": "正式家屬 Web 儀表板（PWA）",
+      "status": "done",
+      "summary": "「藥房索引櫃」正式版家屬照護介面與 PWA（含四時段抽屜過敏標示、黑白極簡 A4 看診用藥總表、長輩稱呼編輯與 SSE 即時同步）。",
       "paths": [
         "server/web/index.html",
         "server/web/app.js",
@@ -1480,7 +1520,7 @@
       "id": "backend-data",
       "name": "後端 API 與資料庫",
       "owner": "後端與資料庫組員（B）",
-      "scope": "FastAPI 26 支端點、雙 SQLite 資料庫、TFDA + DDInter 2.0 知識庫、SSE"
+      "scope": "FastAPI 39 支端點、雙 SQLite 資料庫（23 表）、TFDA + DDInter 2.0 知識庫、Cloud Run HTTPS 與 SSE"
     },
     {
       "id": "web-clinical",
@@ -1501,9 +1541,9 @@
       "name": "AI 與辨識核心",
       "owner": "Frank（AI / 後端核心）",
       "total": 6,
-      "done": 0,
-      "pending_review": 6,
-      "in_progress": 0,
+      "done": 1,
+      "pending_review": 2,
+      "in_progress": 3,
       "todo": 0,
       "blocked": 0
     },
@@ -1523,8 +1563,8 @@
       "name": "家屬 Web 與臨床規則",
       "owner": "臨床安全與前端組員（D）",
       "total": 3,
-      "done": 0,
-      "pending_review": 3,
+      "done": 1,
+      "pending_review": 2,
       "in_progress": 0,
       "todo": 0,
       "blocked": 0
@@ -1535,8 +1575,8 @@
       "owner": "Android 組員",
       "total": 1,
       "done": 0,
-      "pending_review": 1,
-      "in_progress": 0,
+      "pending_review": 0,
+      "in_progress": 1,
       "todo": 0,
       "blocked": 0
     }
@@ -1574,8 +1614,8 @@
       "id": "stage-4",
       "title": "Pill-Graph 2.0 Stage 4：正式雙端 UI 與評測文件",
       "status": "in_progress",
-      "progress": 50,
-      "summary": "已完成正式版家屬 Web 儀表板「藥房索引櫃」（T-012 待人工驗收）與品牌標誌 G5-B 定稿（Android / Web / Hub Discord 頭像）；待續 Android v2 全流程（T-013）與 5 層消融／正式 HTTPS 部署連線文件（T-014）"
+      "progress": 80,
+      "summary": "已完成家屬 Web 正式版＋PWA（T-012 含 PR #5 過敏抽屜修正）、Android v2.0.3（內嵌家屬頁／中文短名與自訂稱呼／過期藥單重啟／測試帳號與錯誤回報）、Cloud Run 永久 HTTPS、5 層消融與測試手冊（T-014）；目前 6/14 已人工確認，正依組員交叉測試意見修正 T-004 / T-008 / T-010 / T-013"
     }
   ],
   "tasks": [
@@ -1621,10 +1661,10 @@
       "title": "Colab T4 訓練 YOLO11s 藥丸偵測並匯出 ONNX",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "pending_review",
-      "human_verified": false,
-      "verified_by": "",
-      "verified_at": "",
+      "status": "done",
+      "human_verified": true,
+      "verified_by": "鄭光洲",
+      "verified_at": "2026-12-29 20:04",
       "priority": "P0",
       "files": [
         "models/pill_detector.onnx",
@@ -1632,14 +1672,14 @@
         "notebooks/SmartMed_YOLO11_Pill_Train.ipynb"
       ],
       "acceptance": "mAP50 ≥ 90%，CPU 單張推論 < 100ms，實拍 6 顆藥包精準 6/6",
-      "notes": "mAP50=93.2%，6 顆藥包 CPU 推論 68.7ms。"
+      "notes": "mAP50=93.2%，6 顆藥包 CPU 推論 68.7ms。\n[Codex 交叉測試 @8166540] 組員已目視確認實拍 6/6，無漏框、重複框或誤框。Ryzen 5 7535HS 預設 4 執行緒暖機後平均 86.43 ms，10/10 低於 100 ms。先前藥板測試曾超時，建議跨裝置複測。mAP50 沿用訓練紀錄。"
     },
     {
       "id": "T-004",
       "title": "串接三階段混合藥丸核對管線與放大比對證據",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "pending_review",
+      "status": "in_progress",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1651,17 +1691,17 @@
         "server/vision/imprint_vlm.py"
       ],
       "acceptance": "支援 YOLO11s ONNX + OpenCV fallback + DINOv2-small + 選配 Gemini 2.5 Flash 刻字核對",
-      "notes": "已附 per-pill 160x160 截圖與 TFDA 參考圖並排。"
+      "notes": "[退回修改 - 鄭光洲] 請 Frank 修正三項問題並補回歸測試。① 合成藍錠對白錠參考圖，相似度 0.300，單顆 RED 但整體 MATCH，請與 T-008 一併排查。② 模擬刻字回應 readable 為字串 \"false\" 時，程式誤採信刻字，單顆從 RED 變 GREEN。③ 六顆實拍照在 OpenCV 備援下將藥包反光誤判為第七顆。修正後請重新送驗。｜已附 per-pill 160x160 截圖與 TFDA 參考圖並排。"
     },
     {
       "id": "T-005",
       "title": "建立雲端團隊協作與 AI 同步中樞（Team & AI Sync Hub）",
       "track": "web-clinical",
       "owner": "Frank",
-      "status": "pending_review",
-      "human_verified": false,
-      "verified_by": "",
-      "verified_at": "",
+      "status": "done",
+      "human_verified": true,
+      "verified_by": "林宥良",
+      "verified_at": "2026-12-29 18:54",
       "priority": "P1",
       "files": [
         "hub/index.html",
@@ -1711,7 +1751,7 @@
       "title": "修正多顆同藥 slot 與加入匈牙利最佳指派",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "pending_review",
+      "status": "in_progress",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1721,7 +1761,7 @@
         "server/requirements.txt"
       ],
       "acceptance": "dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot",
-      "notes": "已實作顆次級槽位展開、scipy linear_sum_assignment 全域指派、UNKNOWN_FOREIGN 與 missing_pills；補 scipy>=1.13.0。實拍 #5 淡藍 GB 半錠已於 Stage 3 相對色差修正判為 blue。待人工驗收。"
+      "notes": "[退回修改 - 鄭光洲] 請 Frank 修正同顆數錯藥誤放行。離線合成測試預期兩白一黃，輸入一白一藍一黃、兩白一藍或三白，OpenCV 與 YOLO11s 均回傳 MATCH。請在外觀明顯衝突時拒絕強配，標記未知與缺藥或要求複核，補齊三組回歸測試後再送驗。｜已實作顆次級槽位展開、scipy linear_sum_assignment 全域指派、UNKNOWN_FOREIGN 與 missing_pills；補 scipy>=1.13.0。實拍 #5 淡藍 GB 半錠已於 Stage 3 相對色差修正判為 blue。待人工驗收。"
     },
     {
       "id": "T-009",
@@ -1745,7 +1785,7 @@
       "title": "訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "pending_review",
+      "status": "in_progress",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1759,7 +1799,7 @@
         "models/embedder_metrics.json"
       ],
       "acceptance": "改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規",
-      "notes": "已於本機 RTX 4070 8GB（.venv-cuda / torch 2.11.0+cu128）完成雙模型訓練並匯出 ONNX：YOLO11s-seg box_mAP50=0.9612, mask_mAP50=0.9501, precision=0.9425, recall=0.9640, hard_neg_fpr=0.0, cpu=138.37ms；DINOv2-LoRA (ePillID 816 train / 144 unseen val) Top-1 0.4157→0.7687 (+35.3%), Top-5 0.6870→0.9374, 白/中性藥 margin -0.0172→+0.0845, onnx_max_abs_diff=0.0, cpu=220.35ms。待人工驗收。"
+      "notes": "[退回修改 - 王品翔] 3 張實拍（共 10 顆）：找到 9 顆，漏 1 顆，多抓 9 個。花桌巾和排裝空格被當成藥丸，與硬負樣本誤判率 0% 的紀錄不符。藥袋內的白色、黃色藥丸被判成棕色或藍色。｜已於本機 RTX 4070 8GB（.venv-cuda / torch 2.11.0+cu128）完成雙模型訓練並匯出 ONNX：YOLO11s-seg box_mAP50=0.9612, mask_mAP50=0.9501, precision=0.9425, recall=0.9640, hard_neg_fpr=0.0, cpu=138.37ms；DINOv2-LoRA (ePillID 816 train / 144 unseen val) Top-1 0.4157→0.7687 (+35.3%), Top-5 0.6870→0.9374, 白/中性藥 margin -0.0172→"
     },
     {
       "id": "T-011",
@@ -1800,14 +1840,14 @@
         "DESIGN.md"
       ],
       "acceptance": "桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語",
-      "notes": "已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構、藥箱封存、診所慣用外觀記憶、手動輸入藥單草稿、自訂過敏、直撥聯絡、倒數 6 位數配對碼、問藥師話術複製、跨院時間軸、燈箱與正式上線穩定度強化；Edge CDP 13/13 E2E 與 1440×900 / 390×844 雙斷點驗證通過。待人工驗收。"
+      "notes": "12/29:退回的三個問題已由 PR #5 修正，73 項測試通過。｜[退回修改 - 王品翔] 版面、即時更新、用語都符合標準。需修正：1. 對盤尼西林過敏的展示案例，晚餐仍照常列出阿莫西林膠囊，沒有警告。請在四時段抽屜標紅，並寫「先問藥師」。2. 安全提醒寫 AMOXICILLIN，抽屜寫「阿莫西林膠囊」，名稱請統一，家屬才知道是同一顆。3. 模擬通知寫「中午應吃 3 顆」，午餐實際列出 4 種藥。｜已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構、藥箱封存、診所慣用外觀記憶、手動輸入藥單草稿、自訂過敏、直撥聯絡、倒數 6 位數配對碼、問藥師話術複製、跨院時間軸、燈箱與正式上線穩定度強化；Edge CDP 13/13 E2E 與 1440×900 / 390×844 雙斷點驗證通過。待人工驗收。"
     },
     {
       "id": "T-013",
       "title": "Android 長輩端接通 v2 API 與藥丸核對流程",
       "track": "android-app",
       "owner": "Android 組員",
-      "status": "pending_review",
+      "status": "in_progress",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1817,7 +1857,7 @@
         "App/app/src/main/java/com/example/smartmed/MainActivity.java"
       ],
       "acceptance": "保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知",
-      "notes": "已完成並推送至 origin/main（c57e1d4）：含 Android v2 全流程、PillVerifyActivity、API 36 通知、文案淨化，以及實機模擬器 E2E 發現之 2 項 UX 修正（409 過敏彈窗精簡限高捲動、核對完成自動捲動與收合重複按鈕）與首頁底部留白。assembleDebug + 28/28 JVM + 48/48 Python 測試全過，待人工驗收。"
+      "notes": "[退回修改 - 王品翔] 程式碼檢查發現：危急的過敏藥只在首頁紅條顯示。需修正：1. 吃藥通知不可寫成「該吃藥」並直接列出過敏藥，要改成「先不要吃，先問藥師」；通知只列前 3 種藥，過敏藥不可被省略。2. 語音朗讀要先唸警告。3. 首頁本餐應服、時段卡片、拍照核對頁、桌面小工具都要標示。4. 一鍵標記已服藥前，若含過敏藥要先跳出確認。判斷方式可參考網頁 PR #5 的 findCriticalAlert。｜已完成並推送至 origin/main（c57e1d4）：含 Android v2 全流程、PillVerifyActivity、API 36 通知、文案淨化，以及實機模擬器 E2E 發現之 2 項 UX 修正（409 過敏彈窗精簡限高捲動、核對完成自動捲動與收合重複按鈕）與首頁底部留白。assembleDebug + 28/28 JVM + 48/48 Python 測試全過，待人工驗"
     },
     {
       "id": "T-014",
@@ -1842,6 +1882,306 @@
     }
   ],
   "handoffs": [
+    {
+      "id": 31,
+      "author": "413630715",
+      "track": "backend-data",
+      "task_id": "",
+      "summary": "[main@8d3f166] Merge pull request #6 from yulaing530-hue/fix/unconfirmed-drug-name",
+      "changed_files": [
+        "server/clinical/display_names.py",
+        "server/clinical/kb.py",
+        "tests/test_boost_features.py",
+        "tests/test_smartmed_api.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-29 22:03 +08:00"
+    },
+    {
+      "id": 30,
+      "author": "413630715",
+      "track": "backend-data",
+      "task_id": "",
+      "summary": "[fix/unconfirmed-drug-name@2f067c6] fix(kb): 藥證未確定時不顯示特定廠牌中文名",
+      "changed_files": [
+        "server/clinical/display_names.py",
+        "server/clinical/kb.py",
+        "tests/test_boost_features.py",
+        "tests/test_smartmed_api.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-29 22:01 +08:00"
+    },
+    {
+      "id": 29,
+      "author": "413630715",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@5e826f9] Merge pull request #5 from yulaing530-hue/fix/web-allergy-warning",
+      "changed_files": [
+        "server/main.py",
+        "server/web/app.js",
+        "server/web/index.html",
+        "server/web/styles.css",
+        "tests/test_boost_features.py"
+      ],
+      "test_result": "",
+      "next_steps": "請注意與 T-012(Frank) 修改重疊檔案，編輯前先協調。",
+      "blockers": "",
+      "created_at": "2026-12-29 21:42 +08:00"
+    },
+    {
+      "id": 28,
+      "author": "413630715",
+      "track": "all",
+      "task_id": "",
+      "summary": "[fix/web-allergy-warning@6da2300] fix(web): 四時段抽屜標示過敏藥，統一警告藥名與模擬顆數",
+      "changed_files": [
+        "server/main.py",
+        "server/web/app.js",
+        "server/web/index.html",
+        "server/web/styles.css",
+        "tests/test_boost_features.py"
+      ],
+      "test_result": "",
+      "next_steps": "請注意與 T-012(Frank) 修改重疊檔案，編輯前先協調。",
+      "blockers": "",
+      "created_at": "2026-12-29 21:36 +08:00"
+    },
+    {
+      "id": 27,
+      "author": "鄭光洲",
+      "track": "ai-vision",
+      "task_id": "T-004",
+      "summary": "[main@8166540] T-004 AI 交叉測試未通過，已退回 Frank。合成藍錠對單一白錠候選，相似度 0.300，單顆 RED 但整體 MATCH。模擬刻字回應誤採信字串 \"false\"。OpenCV 備援另有反光誤框。",
+      "changed_files": [],
+      "test_result": "TestPillVerifyOpenCV 11/11 通過。實拍 YOLO11s 6/6，OpenCV 7 框（第 4 框為反光，已提示顆數不符）。DINOv2-small LoRA、TFDA 參考圖及 160×160 截圖可用。模擬 AB、TEST1、信心 0.98，readable 從布林 false 改成字串 \"false\" 後，單顆從 RED 變 GREEN。",
+      "next_steps": "請 Frank 與 T-008 一併檢查整體判定，單顆有未解決警示時要求複核。刻字僅接受布林 true，改善反光排除，補三組回歸測試後重新送驗。",
+      "blockers": "Gemini 2.5 Flash 僅模擬回應。放大比對使用回傳欄位重建，未測正式 App／Web 端到端操作。未上傳照片或修改程式。",
+      "created_at": "2026-12-29 20:46 +08:00"
+    },
+    {
+      "id": 26,
+      "author": "鄭光洲",
+      "track": "ai-vision",
+      "task_id": "T-008",
+      "summary": "[main@8166540] T-008 AI 交叉測試未通過，已退回 Frank。合成圓錠預期兩白一黃，實際一白一藍一黃、兩白一藍、三白，OpenCV 與 YOLO11s 均誤回 MATCH。藍錠未列入藥箱。",
+      "changed_files": [],
+      "test_result": "關閉 DINOv2、VLM 與本機刻字辨識。TestPillVerifyOpenCV 11/11 通過。同藥兩錠、1.5 錠展開、缺藥基本案例、多出未知藥及已知跨餐藥攔截正常。實拍淡藍半錠辨色正確。",
+      "next_steps": "請 Frank 檢查 pill_verify.py 的配對與最終判定。明顯衝突時應拒絕配對、提示未知與缺藥或要求複核。補三組回歸測試並確認正確組合仍可通過後再送驗。",
+      "blockers": "一白一藍一黃案例中，藍錠配白錠成本約 2.55，低於未知成本 9，缺藥清單為空。另一次靠左排列的白黃兩錠合成圖，OpenCV 漏偵測黃錠，多報缺藥。",
+      "created_at": "2026-12-29 20:12 +08:00"
+    },
+    {
+      "id": 25,
+      "author": "Codex（AI 交叉測試）",
+      "track": "ai-vision",
+      "task_id": "T-003",
+      "summary": "[main@8166540] T-003 交叉測試。指定 pill_detector.onnx 通過 SHA-256 校驗。實拍 6/6，含兩顆半錠，無漏框、重複框或誤框。組員已目視確認。無程式異動。",
+      "changed_files": [],
+      "test_result": "Ryzen 5 7535HS，暖機 3 次後各測 10 次純推論。預設 4 執行緒平均 86.43 ms（10/10 低於 100 ms），自動 78.21 ms，6 執行緒 84.28 ms。mAP50 93.2% 取自訓練紀錄，未重跑驗證集。",
+      "next_steps": "建議其他組員在不同裝置複測 CPU 耗時，保留硬體與執行緒設定。",
+      "blockers": "先前藥板樣本預設 4 執行緒三輪平均 104–135 ms，效能穩定性待觀察。",
+      "created_at": "2026-12-29 19:33 +08:00"
+    },
+    {
+      "id": 24,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@8166540] 全端藥品改用中文短名＋白話用途並新增長輩自訂稱呼功能（v2.0.3）",
+      "changed_files": [
+        "App/app/build.gradle",
+        "App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryAdapter.java",
+        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
+        "App/app/src/main/java/com/example/smartmed/MedCardAdapter.java",
+        "App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",
+        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/model/MedItem.java",
+        "App/app/src/main/java/com/example/smartmed/model/PrescriptionCreateRequest.java",
+        "App/app/src/main/java/com/example/smartmed/model/TodaySchedule.java",
+        "App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java",
+        "App/app/src/main/java/com/example/smartmed/widget/SmartMedWidgetFormatter.java",
+        "App/app/src/main/res/layout/dialog_edit_med.xml",
+        "App/app/src/main/res/layout/item_history_card.xml",
+        "App/app/src/test/java/com/example/smartmed/MedDisplayNameTest.java",
+        "README.md",
+        "docs/api.md",
+        "docs/app-testing-guide.md",
+        "server/clinical/display_names.py",
+        "server/db.py",
+        "server/demo_seed.py",
+        "server/main.py",
+        "server/schemas.py",
+        "server/vision/pill_verify.py",
+        "server/web/app.js",
+        "server/web/index.html",
+        "tests/test_boost_features.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 23:53 +08:00"
+    },
+    {
+      "id": 23,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@8ebb0e4] 精簡黑白看診用藥總表、新增過期藥單測試支援（v2.0.2）與 App 測試手冊",
+      "changed_files": [
+        "App/app/build.gradle",
+        "App/app/src/main/java/com/example/smartmed/CaregiverDashboardActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryActivity.java",
+        "App/app/src/main/java/com/example/smartmed/HistoryAdapter.java",
+        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
+        "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",
+        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/model/PrescriptionCreateRequest.java",
+        "App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java",
+        "App/app/src/main/java/com/example/smartmed/util/PrescriptionDateHelper.java",
+        "App/app/src/main/res/layout/activity_scan_result.xml",
+        "App/app/src/main/res/layout/item_history_card.xml",
+        "App/app/src/test/java/com/example/smartmed/PrescriptionDateHelperTest.java",
+        "README.md",
+        "docs/api.md",
+        "docs/app-testing-guide.md",
+        "server/main.py",
+        "server/web/app.js",
+        "server/web/styles.css",
+        "tests/test_boost_features.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 23:41 +08:00"
+    },
+    {
+      "id": 22,
+      "author": "yulaing530-hue",
+      "track": "backend-data",
+      "task_id": "",
+      "summary": "[main@a1c2aed] fix(feedback): 修復錯誤回報通知並串接 Cloudflare Hub D1 永久保存與已修正勾選（Hub v2.3.0）",
+      "changed_files": [
+        "hub/index.html",
+        "server/main.py",
+        "server/notifications.py",
+        "tests/test_feedback_and_personas.py",
+        "workers/smartmed-hub/src/index.js",
+        "workers/smartmed-hub/test/worker.test.mjs"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 15:15 +08:00"
+    },
+    {
+      "id": 21,
+      "author": "yulaing530-hue",
+      "track": "web-clinical",
+      "task_id": "",
+      "summary": "[main@f87d4b9] fix(pwa): 放行 server/web/icon-*.png 入版控，確保 CI 與乾淨 clone 皆含 PWA 圖示",
+      "changed_files": [
+        ".gitignore",
+        "server/web/icon-192.png",
+        "server/web/icon-512.png"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 14:53 +08:00"
+    },
+    {
+      "id": 20,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@666826f] feat(caregiver): 實作 App 內嵌家屬照護總覽（含 A4 原生列印）與 Web PWA 桌面安裝（v2.0.1）",
+      "changed_files": [
+        ".dockerignore",
+        "App/app/build.gradle",
+        "App/app/src/main/AndroidManifest.xml",
+        "App/app/src/main/java/com/example/smartmed/CaregiverDashboardActivity.java",
+        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
+        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java",
+        "App/app/src/main/res/layout/activity_caregiver_dashboard.xml",
+        "App/app/src/main/res/layout/activity_settings_family.xml",
+        "App/app/src/test/java/com/example/smartmed/CrashAndBetaToolsTest.java",
+        "server/web/app.js",
+        "server/web/index.html",
+        "server/web/manifest.webmanifest",
+        "server/web/sw.js",
+        "tests/test_feedback_and_personas.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 14:52 +08:00"
+    },
+    {
+      "id": 19,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@d6d1848] feat(beta): 上線 Cloud Run 永久 HTTPS、新增測試帳號切換與 App 錯誤／閃退回報系統",
+      "changed_files": [
+        ".dockerignore",
+        "App/app/src/main/AndroidManifest.xml",
+        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
+        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java",
+        "App/app/src/main/java/com/example/smartmed/SmartMedApplication.java",
+        "App/app/src/main/java/com/example/smartmed/config/AppPrefs.java",
+        "App/app/src/main/java/com/example/smartmed/model/BugReportRequest.java",
+        "App/app/src/main/java/com/example/smartmed/model/BugReportResponse.java",
+        "App/app/src/main/java/com/example/smartmed/model/LoadPersonaResponse.java",
+        "App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java",
+        "App/app/src/main/java/com/example/smartmed/util/CrashReportStore.java",
+        "App/app/src/main/res/layout/activity_settings_family.xml",
+        "App/app/src/test/java/com/example/smartmed/AppPrefsContractTest.java",
+        "App/app/src/test/java/com/example/smartmed/CrashAndBetaToolsTest.java",
+        "docs/api.md",
+        "server/db.py",
+        "server/demo_seed.py",
+        "server/main.py",
+        "server/notifications.py",
+        "server/schemas.py",
+        "tests/test_feedback_and_personas.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 13:54 +08:00"
+    },
+    {
+      "id": 18,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@bfaf677] chore(hub): 同步最新資料表快照（23 張表、33 支 API、65 項測試）",
+      "changed_files": [
+        "AGENTS.md",
+        "hub/index.html",
+        "hub/llms-full.txt",
+        "hub/llms-track/ai-vision.txt",
+        "hub/llms-track/android-app.txt",
+        "hub/llms-track/backend-data.txt",
+        "hub/llms-track/web-clinical.txt",
+        "hub/llms.txt",
+        "hub/project-state.json",
+        "hub/sync-prompt.md"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2026-12-28 12:23 +08:00"
+    },
     {
       "id": 17,
       "author": "yulaing530-hue",
@@ -2126,431 +2466,248 @@
       "next_steps": "1. 啟動 T-013 Android 長輩端 v2 API 全流程與藥丸核對頁；2. 完成 T-014 5 層消融評測與正式 HTTPS 部署連線文件；3. 待組員驗收 T-003～T-005、T-008～T-012",
       "blockers": "",
       "created_at": "2026-12-27 21:17 +08:00"
-    },
-    {
-      "id": 6,
-      "author": "yulaing530-hue",
-      "track": "all",
-      "task_id": "",
-      "summary": "[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette",
-      "changed_files": [
-        "App/app/src/main/res/drawable/ic_launcher_background.xml",
-        "App/app/src/main/res/drawable/ic_launcher_foreground.xml",
-        "App/app/src/main/res/mipmap-hdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-mdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp",
-        "DESIGN.md",
-        "assets/brand/smartmed-favicon.svg",
-        "assets/brand/smartmed-mark.svg",
-        "prototype/index.html",
-        "server/web/index.html",
-        "workers/smartmed-hub/src/index.js",
-        "workers/smartmed-hub/test/worker.test.mjs"
-      ],
-      "test_result": "",
-      "next_steps": "",
-      "blockers": "",
-      "created_at": "2026-12-27 21:18 +08:00"
-    },
-    {
-      "id": 5,
-      "author": "yulaing530-hue",
-      "track": "all",
-      "task_id": "",
-      "summary": "[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar",
-      "changed_files": [
-        "App/app/src/main/res/drawable/ic_launcher_background.xml",
-        "App/app/src/main/res/drawable/ic_launcher_foreground.xml",
-        "App/app/src/main/res/mipmap-hdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-mdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp",
-        "DESIGN.md",
-        "assets/brand/smartmed-favicon.svg",
-        "assets/brand/smartmed-mark.svg",
-        "prototype/index.html",
-        "server/web/index.html",
-        "workers/smartmed-hub/src/index.js"
-      ],
-      "test_result": "",
-      "next_steps": "",
-      "blockers": "",
-      "created_at": "2026-12-26 01:19 +08:00"
-    },
-    {
-      "id": 4,
-      "author": "yulaing530-hue",
-      "track": "all",
-      "task_id": "",
-      "summary": "[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar",
-      "changed_files": [
-        "App/app/src/main/res/drawable/ic_launcher_background.xml",
-        "App/app/src/main/res/drawable/ic_launcher_foreground.xml",
-        "App/app/src/main/res/drawable/ic_launcher_monochrome.xml",
-        "App/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
-        "App/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
-        "App/app/src/main/res/mipmap-hdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-hdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-mdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-mdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-xhdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-xhdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.webp",
-        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp",
-        "App/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp",
-        "DESIGN.md",
-        "assets/brand/smartmed-favicon.svg",
-        "assets/brand/smartmed-mark-mono.svg",
-        "assets/brand/smartmed-mark.svg",
-        "prototype/index.html",
-        "server/web/index.html",
-        "server/web/styles.css",
-        "workers/smartmed-hub/src/index.js",
-        "workers/smartmed-hub/test/worker.test.mjs"
-      ],
-      "test_result": "",
-      "next_steps": "",
-      "blockers": "",
-      "created_at": "2026-12-26 00:47 +08:00"
-    },
-    {
-      "id": 3,
-      "author": "yulaing530-hue",
-      "track": "all",
-      "task_id": "",
-      "summary": "[main@a1fb8c6] fix(hub): filter git-event conflict alerts to other owners' in_progress tasks (v2.2.1)",
-      "changed_files": [
-        "workers/smartmed-hub/src/index.js",
-        "workers/smartmed-hub/test/worker.test.mjs"
-      ],
-      "test_result": "",
-      "next_steps": "",
-      "blockers": "",
-      "created_at": "2026-12-25 23:38 +08:00"
-    },
-    {
-      "id": 2,
-      "author": "yulaing530-hue",
-      "track": "android-app",
-      "task_id": "",
-      "summary": "[main@bac9c25] feat(hub,ci): enrich Discord alerts (v2.2.0), drop broken Pages job, and standardize on main",
-      "changed_files": [
-        ".dockerignore",
-        ".firebaserc",
-        ".github/workflows/deploy-hub.yml",
-        ".gitignore",
-        "AGENTS.md",
-        "App/.gitignore",
-        "App/.idea/.gitignore",
-        "App/.idea/.name",
-        "App/.idea/AndroidProjectSystem.xml",
-        "App/.idea/compiler.xml",
-        "App/.idea/deploymentTargetSelector.xml",
-        "App/.idea/deviceManager.xml",
-        "App/.idea/gradle.xml",
-        "App/.idea/misc.xml",
-        "App/.idea/runConfigurations.xml",
-        "App/.idea/vcs.xml",
-        "App/DESIGN.md",
-        "App/app/.gitignore",
-        "App/app/build.gradle",
-        "App/app/src/androidTest/java/com/example/smartmed/ExampleInstrumentedTest.java",
-        "App/app/src/main/AndroidManifest.xml",
-        "App/app/src/main/java/com/example/smartmed/AddPatientActivity.java",
-        "App/app/src/main/java/com/example/smartmed/BaseActivity.java",
-        "App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java",
-        "App/app/src/main/java/com/example/smartmed/HistoryActivity.java",
-        "App/app/src/main/java/com/example/smartmed/HistoryAdapter.java",
-        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
-        "App/app/src/main/java/com/example/smartmed/MedCardAdapter.java",
-        "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",
-        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java"
-      ],
-      "test_result": "",
-      "next_steps": "請注意與 T-005(Frank)、T-012(Frank)、T-013(Android 組員) 修改重疊檔案，編輯前先協調。",
-      "blockers": "",
-      "created_at": "2026-12-25 23:33 +08:00"
-    },
-    {
-      "id": 1,
-      "author": "yulaing530-hue",
-      "track": "all",
-      "task_id": "",
-      "summary": "[frank@9ecf1f9] security(hub): upgrade web auth to HttpOnly signed cookie (v2.1.1)",
-      "changed_files": [
-        "AGENTS.md",
-        "hub/index.html",
-        "hub/llms-full.txt",
-        "hub/llms-track/ai-vision.txt",
-        "hub/llms-track/android-app.txt",
-        "hub/llms-track/backend-data.txt",
-        "hub/llms-track/web-clinical.txt",
-        "hub/llms.txt",
-        "hub/project-state.json",
-        "hub/sync-prompt.md",
-        "workers/smartmed-hub/src/index.js",
-        "workers/smartmed-hub/test/worker.test.mjs"
-      ],
-      "test_result": "",
-      "next_steps": "請注意與 T-005(Frank) 修改重疊檔案，編輯前先協調。",
-      "blockers": "",
-      "created_at": "2026-12-25 23:21 +08:00"
     }
   ],
   "activity_logs": [
     {
-      "id": 58,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@02acef8] docs(architecture): 同步系統架構圖至 SmartMed 2.0 最新現況（33 支 API、23 張表、雙端正式版與 CI/Hub）（1 檔）",
-      "created_at": "2026-12-28 12:22 +08:00"
-    },
-    {
-      "id": 57,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-28 12:22 +08:00"
-    },
-    {
-      "id": 56,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@0e93fcb] test(qr): 補齊 QR 解碼多尺度白邊重試，消除 CI 偶發尋角失敗（1 檔）",
-      "created_at": "2026-12-28 01:12 +08:00"
-    },
-    {
-      "id": 55,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-28 01:12 +08:00"
-    },
-    {
-      "id": 54,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@3e01382] feat(hub): Discord 推送與 PR 通知自動附上中文改動白話摘要與中文變更規模（2 檔）",
-      "created_at": "2026-12-28 01:09 +08:00"
-    },
-    {
-      "id": 53,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-28 01:09 +08:00"
-    },
-    {
-      "id": 52,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@d535168] feat(smartmed): add clinical A4 print summary, caregiver webhooks, QR pairing, Android widget/boot recovery, and 2.0.0 deployment hardening（30 檔）",
-      "created_at": "2026-12-28 01:01 +08:00"
-    },
-    {
-      "id": 51,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-28 01:01 +08:00"
-    },
-    {
-      "id": 50,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@462285d] fix(ocr,security,ci): add dose-conservation days check, token purge, and GitHub Actions CI（14 檔）",
-      "created_at": "2026-12-27 23:51 +08:00"
-    },
-    {
-      "id": 49,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-27 23:50 +08:00"
-    },
-    {
-      "id": 48,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@d968aac] feat(eval,docs): add 5-layer ablation/conformal harness and v2 API/HTTPS deployment docs (T-014)（17 檔）",
-      "created_at": "2026-12-27 23:33 +08:00"
-    },
-    {
-      "id": 47,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-27 23:33 +08:00"
-    },
-    {
-      "id": 46,
-      "actor": "Frank",
-      "action": "task_update",
-      "target_id": "T-014",
-      "detail": "T-014 狀態更新為 pending_review（Stage 4 全數開發完成，48/48 Python 測試＋5 層消融自檢通過，待人工驗收）",
-      "created_at": "2026-12-27 23:32 +08:00"
-    },
-    {
-      "id": 45,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@c57e1d4] feat(app): integrate v2 APIs, PillVerifyActivity, API 36 notifications, and UX polish (T-013)（30 檔）",
-      "created_at": "2026-12-27 23:29 +08:00"
-    },
-    {
-      "id": 44,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-27 23:29 +08:00"
-    },
-    {
-      "id": 43,
-      "actor": "Frank",
-      "action": "task_update",
-      "target_id": "T-013",
-      "detail": "T-013 狀態更新為 pending_review（Android v2 全流程＋API 36 安全通知完成，28/28 JVM 測試＋45/45 Python 測試全過，保留於工作區待驗收）",
-      "created_at": "2026-12-27 22:27 +08:00"
-    },
-    {
-      "id": 42,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@d12ec84] chore(hub): sync AGENTS.md and hub state files（11 檔）",
-      "created_at": "2026-12-27 21:54 +08:00"
-    },
-    {
-      "id": 41,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-27 21:54 +08:00"
-    },
-    {
-      "id": 40,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@7a407af] style(brand): switch G5-B logo to C3 ink-outline high-contrast palette（19 檔）",
-      "created_at": "2026-12-27 21:18 +08:00"
-    },
-    {
-      "id": 39,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-27 21:18 +08:00"
-    },
-    {
-      "id": 38,
+      "id": 100,
       "actor": "王品翔",
-      "action": "human_confirm",
-      "target_id": "T-001",
-      "detail": "人工確認完成（2026-12-26 21:48）",
-      "created_at": "2026-12-26 21:48 +08:00"
+      "action": "request_changes",
+      "target_id": "T-013",
+      "detail": "退回修改：程式碼檢查發現：危急的過敏藥只在首頁紅條顯示。需修正：1. 吃藥通知不可寫成「該吃藥」並直接列出過敏藥，要改成「先不要吃，先問藥師」；通知只列前 3 種藥，過敏藥不可被省略。2. 語音朗讀要先唸警告。3. 首頁本餐應服、時段卡片、拍照核對頁、桌面小工具都要標示。4. 一鍵標記已服藥前，若含過敏藥要先跳出確認。判斷方式可參考網頁 PR #5 的 findCriticalAlert。",
+      "created_at": "2026-12-29 22:07 +08:00"
     },
     {
-      "id": 37,
+      "id": 99,
+      "actor": "413630715",
+      "action": "pr_event",
+      "target_id": "PR #6",
+      "detail": "[PR #6 merged] fix(kb): 藥證未確定時不顯示特定廠牌中文名（4 檔）",
+      "created_at": "2026-12-29 22:03 +08:00"
+    },
+    {
+      "id": 98,
+      "actor": "413630715",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@8d3f166] Merge pull request #6 from yulaing530-hue/fix/unconfirmed-drug-name（4 檔）",
+      "created_at": "2026-12-29 22:03 +08:00"
+    },
+    {
+      "id": 97,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2026-12-29 22:03 +08:00"
+    },
+    {
+      "id": 96,
+      "actor": "413630715",
+      "action": "pr_event",
+      "target_id": "PR #6",
+      "detail": "[PR #6 opened] fix(kb): 藥證未確定時不顯示特定廠牌中文名（4 檔）",
+      "created_at": "2026-12-29 22:02 +08:00"
+    },
+    {
+      "id": 95,
+      "actor": "413630715",
+      "action": "git_push",
+      "target_id": "fix/unconfirmed-drug-name",
+      "detail": "[fix/unconfirmed-drug-name@2f067c6] fix(kb): 藥證未確定時不顯示特定廠牌中文名（4 檔）",
+      "created_at": "2026-12-29 22:01 +08:00"
+    },
+    {
+      "id": 94,
       "actor": "王品翔",
       "action": "update_task",
-      "target_id": "T-001",
-      "detail": "狀態 → 待人工確認｜備註：[退回修改 - 王品翔] 範例資料混進正式資料庫。80 筆範例中，有的藥證字號對到別的藥（如 037563 範例是普拿疼，正式是 SAFELON 乳膏），匯入時沒清掉舊成分，乳膏會多出 PARACETAMOL。另有 20 筆範例仍留在庫中，正式資料可能沒有。匯入正式資料前應先清除範例藥品與成分。｜已完成 8 執行緒並行下載，kb_integrity_ok=True。\n---------------------------------\n12/26 王品翔重建驗證：藥證 66,594 筆（有效 22,411 筆）、外觀 6,486 筆、DDInter 63,111 筆，",
-      "created_at": "2026-12-26 21:48 +08:00"
+      "target_id": "T-012",
+      "detail": "狀態 → 待人工確認｜備註：12/29:退回的三個問題已由 PR #5 修正，73 項測試通過。｜[退回修改 - 王品翔] 版面、即時更新、用語都符合標準。需修正：1. 對盤尼西林過敏的展示案例，晚餐仍照常列出阿莫西林膠囊，沒有警告。請在四時段抽屜標紅，並寫「先問藥師」。2. 安全提醒寫 AMOXICILLIN，抽屜寫「阿莫西林膠囊」，名稱請統一，家屬才知道是同一顆。3. 模擬通知寫「中午應吃 3 顆」，午餐實際列出 4 種藥。｜已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構、藥箱封存、診所慣用外觀記憶、手動輸入藥單草稿、自訂過敏",
+      "created_at": "2026-12-29 21:52 +08:00"
     },
     {
-      "id": 36,
-      "actor": "yulaing530-hue",
+      "id": 93,
+      "actor": "413630715",
       "action": "git_push",
       "target_id": "main",
-      "detail": "[main@502672b] style(brand): boost G5-B logo contrast to C1 palette and update Discord avatar（18 檔）",
-      "created_at": "2026-12-26 01:19 +08:00"
+      "detail": "[main@5e826f9] Merge pull request #5 from yulaing530-hue/fix/web-allergy-warning（5 檔） · ⚠️ 與 T-012 撞檔",
+      "created_at": "2026-12-29 21:42 +08:00"
     },
     {
-      "id": 35,
+      "id": 92,
       "actor": "sync_hub.py",
       "action": "sync_snapshot",
       "target_id": "HUB",
       "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-26 01:19 +08:00"
+      "created_at": "2026-12-29 21:42 +08:00"
     },
     {
-      "id": 34,
+      "id": 91,
+      "actor": "413630715",
+      "action": "pr_event",
+      "target_id": "PR #5",
+      "detail": "[PR #5 merged] fix(web): 四時段抽屜標示過敏藥，統一警告藥名與模擬顆數（5 檔） · ⚠️ 與 T-012 撞檔",
+      "created_at": "2026-12-29 21:42 +08:00"
+    },
+    {
+      "id": 90,
+      "actor": "413630715",
+      "action": "pr_event",
+      "target_id": "PR #5",
+      "detail": "[PR #5 opened] fix(web): 四時段抽屜標示過敏藥，統一警告藥名與模擬顆數（5 檔） · ⚠️ 與 T-012 撞檔",
+      "created_at": "2026-12-29 21:37 +08:00"
+    },
+    {
+      "id": 89,
+      "actor": "413630715",
+      "action": "git_push",
+      "target_id": "fix/web-allergy-warning",
+      "detail": "[fix/web-allergy-warning@6da2300] fix(web): 四時段抽屜標示過敏藥，統一警告藥名與模擬顆數（5 檔） · ⚠️ 與 T-012 撞檔",
+      "created_at": "2026-12-29 21:36 +08:00"
+    },
+    {
+      "id": 88,
+      "actor": "413630715",
+      "action": "git_push",
+      "target_id": "fix/web-allergy-warning",
+      "detail": "[fix/web-allergy-warning@8166540] 全端藥品改用中文短名＋白話用途並新增長輩自訂稱呼功能（v2.0.3）（29 檔） · ⚠️ 與 T-004/T-008/T-012 撞檔",
+      "created_at": "2026-12-29 21:31 +08:00"
+    },
+    {
+      "id": 87,
+      "actor": "王品翔",
+      "action": "request_changes",
+      "target_id": "T-010",
+      "detail": "退回修改：3 張實拍（共 10 顆）：找到 9 顆，漏 1 顆，多抓 9 個。花桌巾和排裝空格被當成藥丸，與硬負樣本誤判率 0% 的紀錄不符。藥袋內的白色、黃色藥丸被判成棕色或藍色。",
+      "created_at": "2026-12-29 21:08 +08:00"
+    },
+    {
+      "id": 86,
+      "actor": "王品翔",
+      "action": "request_changes",
+      "target_id": "T-012",
+      "detail": "退回修改：版面、即時更新、用語都符合標準。需修正：1. 對盤尼西林過敏的展示案例，晚餐仍照常列出阿莫西林膠囊，沒有警告。請在四時段抽屜標紅，並寫「先問藥師」。2. 安全提醒寫 AMOXICILLIN，抽屜寫「阿莫西林膠囊」，名稱請統一，家屬才知道是同一顆。3. 模擬通知寫「中午應吃 3 顆」，午餐實際列出 4 種藥。",
+      "created_at": "2026-12-29 20:53 +08:00"
+    },
+    {
+      "id": 85,
+      "actor": "鄭光洲",
+      "action": "post_handoff",
+      "target_id": "T-004",
+      "detail": "[main@8166540] T-004 AI 交叉測試未通過，已退回 Frank。合成藍錠對單一白錠候選，相似度 0.300，單顆 RED 但整體 MATCH。模擬刻字回應誤採信字串 \"false\"。OpenCV 備援另有反光誤框。",
+      "created_at": "2026-12-29 20:46 +08:00"
+    },
+    {
+      "id": 84,
+      "actor": "鄭光洲",
+      "action": "request_changes",
+      "target_id": "T-004",
+      "detail": "退回修改：請 Frank 修正三項問題並補回歸測試。① 合成藍錠對白錠參考圖，相似度 0.300，單顆 RED 但整體 MATCH，請與 T-008 一併排查。② 模擬刻字回應 readable 為字串 \"false\" 時，程式誤採信刻字，單顆從 RED 變 GREEN。③ 六顆實拍照在 OpenCV 備援下將藥包反光誤判為第七顆。修正後請重新送驗。",
+      "created_at": "2026-12-29 20:45 +08:00"
+    },
+    {
+      "id": 83,
+      "actor": "鄭光洲",
+      "action": "post_handoff",
+      "target_id": "T-008",
+      "detail": "[main@8166540] T-008 AI 交叉測試未通過，已退回 Frank。合成圓錠預期兩白一黃，實際一白一藍一黃、兩白一藍、三白，OpenCV 與 YOLO11s 均誤回 MATCH。藍錠未列入藥箱。",
+      "created_at": "2026-12-29 20:12 +08:00"
+    },
+    {
+      "id": 82,
+      "actor": "鄭光洲",
+      "action": "request_changes",
+      "target_id": "T-008",
+      "detail": "退回修改：請 Frank 修正同顆數錯藥誤放行。離線合成測試預期兩白一黃，輸入一白一藍一黃、兩白一藍或三白，OpenCV 與 YOLO11s 均回傳 MATCH。請在外觀明顯衝突時拒絕強配，標記未知與缺藥或要求複核，補齊三組回歸測試後再送驗。",
+      "created_at": "2026-12-29 20:11 +08:00"
+    },
+    {
+      "id": 81,
+      "actor": "鄭光洲",
+      "action": "human_confirm",
+      "target_id": "T-003",
+      "detail": "人工確認完成（2026-12-29 20:04）",
+      "created_at": "2026-12-29 20:04 +08:00"
+    },
+    {
+      "id": 80,
+      "actor": "組員",
+      "action": "update_task",
+      "target_id": "T-003",
+      "detail": "備註：mAP50=93.2%，6 顆藥包 CPU 推論 68.7ms。\n[Codex 交叉測試 @8166540] 組員已目視確認實拍 6/6，無漏框、重複框或誤框。Ryzen 5 7535HS 預設 4 執行緒暖機後平均 86.43 ms，10/10 低於 100 ms。先前藥板測試曾超時，建議跨裝置複測。mAP50 沿用訓練紀錄。",
+      "created_at": "2026-12-29 19:33 +08:00"
+    },
+    {
+      "id": 79,
+      "actor": "Codex（AI 交叉測試）",
+      "action": "post_handoff",
+      "target_id": "T-003",
+      "detail": "[main@8166540] T-003 交叉測試。指定 pill_detector.onnx 通過 SHA-256 校驗。實拍 6/6，含兩顆半錠，無漏框、重複框或誤框。組員已目視確認。無程式異動。",
+      "created_at": "2026-12-29 19:33 +08:00"
+    },
+    {
+      "id": 78,
+      "actor": "林宥良",
+      "action": "update_task",
+      "target_id": "T-005",
+      "detail": "更新任務內容",
+      "created_at": "2026-12-29 18:54 +08:00"
+    },
+    {
+      "id": 77,
+      "actor": "林宥良",
+      "action": "human_confirm",
+      "target_id": "T-005",
+      "detail": "人工確認完成（2026-12-29 18:54）",
+      "created_at": "2026-12-29 18:54 +08:00"
+    },
+    {
+      "id": 76,
       "actor": "yulaing530-hue",
       "action": "git_push",
       "target_id": "main",
-      "detail": "[main@898f518] feat(brand): finalize G5-B logo across Android, Web, and Discord hub avatar（24 檔）",
-      "created_at": "2026-12-26 00:47 +08:00"
+      "detail": "[main@8166540] 全端藥品改用中文短名＋白話用途並新增長輩自訂稱呼功能（v2.0.3）（29 檔）",
+      "created_at": "2026-12-28 23:53 +08:00"
     },
     {
-      "id": 33,
+      "id": 75,
       "actor": "sync_hub.py",
       "action": "sync_snapshot",
       "target_id": "HUB",
       "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-26 00:47 +08:00"
+      "created_at": "2026-12-28 23:53 +08:00"
     },
     {
-      "id": 32,
+      "id": 74,
       "actor": "yulaing530-hue",
       "action": "git_push",
       "target_id": "main",
-      "detail": "[main@a1fb8c6] fix(hub): filter git-event conflict alerts to other owners' in_progress tasks (v2.2.1)（2 檔）",
-      "created_at": "2026-12-25 23:39 +08:00"
+      "detail": "[main@8ebb0e4] 精簡黑白看診用藥總表、新增過期藥單測試支援（v2.0.2）與 App 測試手冊（20 檔）",
+      "created_at": "2026-12-28 23:41 +08:00"
     },
     {
-      "id": 31,
+      "id": 73,
       "actor": "sync_hub.py",
       "action": "sync_snapshot",
       "target_id": "HUB",
       "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-25 23:38 +08:00"
+      "created_at": "2026-12-28 23:41 +08:00"
     },
     {
-      "id": 30,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@bac9c25] feat(hub,ci): enrich Discord alerts (v2.2.0), drop broken Pages job, and standardize on main（30 檔） · ⚠️ 與 T-005/T-012/T-013 撞檔",
-      "created_at": "2026-12-25 23:33 +08:00"
+      "id": 72,
+      "actor": "林宥良",
+      "action": "bug_resolved",
+      "target_id": "#1",
+      "detail": "已標記測試回報 #1 為已修正",
+      "created_at": "2026-12-28 15:20 +08:00"
     },
     {
-      "id": 29,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-25 23:33 +08:00"
+      "id": 71,
+      "actor": "林宥良",
+      "action": "bug_resolved",
+      "target_id": "#2",
+      "detail": "已標記測試回報 #2 為已修正",
+      "created_at": "2026-12-28 15:20 +08:00"
     }
   ],
   "file_conflicts": [
@@ -2563,7 +2720,7 @@
           "title": "串接三階段混合藥丸核對管線與放大比對證據",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "pending_review"
+          "status": "in_progress"
         },
         {
           "task_id": "T-009",
@@ -2577,7 +2734,7 @@
           "title": "訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "pending_review"
+          "status": "in_progress"
         }
       ]
     },
@@ -2590,7 +2747,7 @@
           "title": "串接三階段混合藥丸核對管線與放大比對證據",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "pending_review"
+          "status": "in_progress"
         },
         {
           "task_id": "T-009",
@@ -2604,7 +2761,7 @@
           "title": "訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "pending_review"
+          "status": "in_progress"
         }
       ]
     },
@@ -2617,14 +2774,14 @@
           "title": "串接三階段混合藥丸核對管線與放大比對證據",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "pending_review"
+          "status": "in_progress"
         },
         {
           "task_id": "T-008",
           "title": "修正多顆同藥 slot 與加入匈牙利最佳指派",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "pending_review"
+          "status": "in_progress"
         },
         {
           "task_id": "T-011",
@@ -2657,6 +2814,13 @@
       "type": "command",
       "value": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
       "desc": "支援 Cursor / Claude Code / Antigravity；提供 11 支查詢與交接工具、6 個資源與 3 個 Prompt（寫入需帶團隊口令）"
+    },
+    {
+      "category": "雲端與協作",
+      "title": "正式雲端 API 與家屬 Web 儀表板（Cloud Run HTTPS + PWA）",
+      "type": "link",
+      "url": "https://smartmed-api-319339701573.asia-east1.run.app/dashboard/",
+      "desc": "24/7 永久 HTTPS 後端（api:2.0.4）與家屬照護 PWA，支援手機加入主畫面與黑白極簡 A4 看診用藥總表列印"
     },
     {
       "category": "雲端與協作",
@@ -2750,6 +2914,20 @@
       "desc": "痛點分析、5 大亮點、分工契約與 3 分鐘雙螢幕 Demo 腳本"
     },
     {
+      "category": "測試與安裝",
+      "title": "Android 測試版 APK 下載（SmartMed v2.0.3 Beta）",
+      "type": "link",
+      "url": "https://drive.google.com/file/d/1EgyGIzRYkoZ57ExDmYTJ5tSb2K_VB-b6/view?usp=drivesdk",
+      "desc": "組員實機測試包（含中文短名＋自訂稱呼、過期藥單從今天重啟、內嵌家屬頁、王阿公／林奶奶測試帳號切換與一鍵錯誤回報至 Hub）"
+    },
+    {
+      "category": "規格與文件",
+      "title": "Android App 實機測試手冊",
+      "type": "path",
+      "value": "docs/app-testing-guide.md",
+      "desc": "給組員的 v2.0.3 測試帳號、過期藥單模擬、中文稱呼、看診總表列印與錯誤回報驗收清單"
+    },
+    {
       "category": "規格與文件",
       "title": "產品定位與視覺系統規範",
       "type": "path",
@@ -2762,7 +2940,7 @@
       "id": "ADR-01",
       "title": "雙 SQLite 資料庫分離",
       "status": "locked",
-      "summary": "靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。",
+      "summary": "靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（11 表）完全分離。",
       "reason": "更新 TFDA / DDInter 2.0 知識庫時不影響長輩用藥紀錄，且可附 SHA-256 驗證資料來源與新鮮度。"
     },
     {
@@ -2790,7 +2968,7 @@
       "id": "ADR-05",
       "title": "server/web/ 定位為測試原型模板",
       "status": "locked",
-      "summary": "目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。",
+      "summary": "server/web/ 已於 Stage 4 依 DESIGN.md 重構為正式版「藥房索引櫃」家屬 Web 儀表板與 PWA，取代早期測試原型。",
       "reason": "避免組員誤認現有原型為最終設計而綁死 UI 結構。"
     }
   ],
@@ -2807,7 +2985,7 @@
     "ONNX 模型檔（models/pill_detector_seg.onnx 38.7 MB、models/pill_embedder.onnx 84.7 MB）不進 Git，統一存放於 Google Drive SmartMed_Models（https://drive.google.com/drive/folders/1rD8ZAa-BQxGztoBNEqMMTIM71oldHtDY）；乾淨 clone 後請先執行 python tools/download_models.py（或用 --check / --manifest 查驗），缺模型時系統會自動退回 OpenCV 備援辨識。"
   ],
   "metrics": {
-    "route_count": 33,
+    "route_count": 39,
     "table_count": 23,
     "drugs_table_count": 12,
     "app_table_count": 11,
@@ -2816,16 +2994,16 @@
     "ddi_curated": 33,
     "ddi_external": 63111,
     "ddi_total": 63144,
-    "test_count": 65,
-    "android_activity_count": 9,
+    "test_count": 75,
+    "android_activity_count": 10,
     "yolo_map50": 93.2,
-    "tasks_done": 4,
-    "tasks_pending_review": 10,
-    "tasks_in_progress": 0,
+    "tasks_done": 6,
+    "tasks_pending_review": 4,
+    "tasks_in_progress": 4,
     "tasks_blocked": 0,
     "tasks_total": 14,
-    "tasks_pct": 29,
-    "handoffs_count": 17,
+    "tasks_pct": 43,
+    "handoffs_count": 25,
     "conflicts_count": 3
   }
 }

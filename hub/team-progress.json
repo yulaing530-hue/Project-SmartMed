@@ -2,7 +2,7 @@
   "project": {
     "name": "智藥管家 SmartMed 2.0",
     "tagline": "高齡者跨院用藥安全與雙端即時照護平台",
-    "stage": "Pill-Graph 2.0 Stage 4 進行中（家屬 Web 改版＋品牌視覺定稿，待人工驗收）",
+    "stage": "Pill-Graph 2.0 Stage 4 交叉驗收與 Beta 實測期（Cloud Run HTTPS + 家屬 PWA + Android v2.0.3 上線，6/14 已人工確認，4 項依組員回饋修正中）",
     "repo_url": "https://github.com/yulaing530-hue/Project-SmartMed",
     "pages_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
     "updated_by": "Frank / 自動同步"
@@ -18,7 +18,7 @@
       "id": "backend-data",
       "name": "後端 API 與資料庫",
       "owner": "後端與資料庫組員（B）",
-      "scope": "FastAPI 26 支端點、雙 SQLite 資料庫、TFDA + DDInter 2.0 知識庫、SSE"
+      "scope": "FastAPI 39 支端點、雙 SQLite 資料庫（23 表）、TFDA + DDInter 2.0 知識庫、Cloud Run HTTPS 與 SSE"
     },
     {
       "id": "web-clinical",
@@ -66,8 +66,8 @@
       "id": "stage-4",
       "title": "Pill-Graph 2.0 Stage 4：正式雙端 UI 與評測文件",
       "status": "in_progress",
-      "progress": 50,
-      "summary": "已完成正式版家屬 Web 儀表板「藥房索引櫃」（T-012 待人工驗收）與品牌標誌 G5-B 定稿（Android / Web / Hub Discord 頭像）；待續 Android v2 全流程（T-013）與 5 層消融／正式 HTTPS 部署連線文件（T-014）"
+      "progress": 80,
+      "summary": "已完成家屬 Web 正式版＋PWA（T-012 含 PR #5 過敏抽屜修正）、Android v2.0.3（內嵌家屬頁／中文短名與自訂稱呼／過期藥單重啟／測試帳號與錯誤回報）、Cloud Run 永久 HTTPS、5 層消融與測試手冊（T-014）；目前 6/14 已人工確認，正依組員交叉測試意見修正 T-004 / T-008 / T-010 / T-013"
     }
   ],
   "tasks": [
@@ -113,10 +113,10 @@
       "title": "Colab T4 訓練 YOLO11s 藥丸偵測並匯出 ONNX",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "pending_review",
-      "human_verified": false,
-      "verified_by": "",
-      "verified_at": "",
+      "status": "done",
+      "human_verified": true,
+      "verified_by": "鄭光洲",
+      "verified_at": "2026-12-29 20:04",
       "priority": "P0",
       "files": [
         "models/pill_detector.onnx",
@@ -124,14 +124,14 @@
         "notebooks/SmartMed_YOLO11_Pill_Train.ipynb"
       ],
       "acceptance": "mAP50 ≥ 90%，CPU 單張推論 < 100ms，實拍 6 顆藥包精準 6/6",
-      "notes": "mAP50=93.2%，6 顆藥包 CPU 推論 68.7ms。"
+      "notes": "mAP50=93.2%，6 顆藥包 CPU 推論 68.7ms。\n[Codex 交叉測試 @8166540] 組員已目視確認實拍 6/6，無漏框、重複框或誤框。Ryzen 5 7535HS 預設 4 執行緒暖機後平均 86.43 ms，10/10 低於 100 ms。先前藥板測試曾超時，建議跨裝置複測。mAP50 沿用訓練紀錄。"
     },
     {
       "id": "T-004",
       "title": "串接三階段混合藥丸核對管線與放大比對證據",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "pending_review",
+      "status": "in_progress",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -143,17 +143,17 @@
         "server/vision/imprint_vlm.py"
       ],
       "acceptance": "支援 YOLO11s ONNX + OpenCV fallback + DINOv2-small + 選配 Gemini 2.5 Flash 刻字核對",
-      "notes": "已附 per-pill 160x160 截圖與 TFDA 參考圖並排。"
+      "notes": "[退回修改 - 鄭光洲] 請 Frank 修正三項問題並補回歸測試。① 合成藍錠對白錠參考圖，相似度 0.300，單顆 RED 但整體 MATCH，請與 T-008 一併排查。② 模擬刻字回應 readable 為字串 \"false\" 時，程式誤採信刻字，單顆從 RED 變 GREEN。③ 六顆實拍照在 OpenCV 備援下將藥包反光誤判為第七顆。修正後請重新送驗。｜已附 per-pill 160x160 截圖與 TFDA 參考圖並排。"
     },
     {
       "id": "T-005",
       "title": "建立雲端團隊協作與 AI 同步中樞（Team & AI Sync Hub）",
       "track": "web-clinical",
       "owner": "Frank",
-      "status": "pending_review",
-      "human_verified": false,
-      "verified_by": "",
-      "verified_at": "",
+      "status": "done",
+      "human_verified": true,
+      "verified_by": "林宥良",
+      "verified_at": "2026-12-29 18:54",
       "priority": "P1",
       "files": [
         "hub/index.html",
@@ -203,7 +203,7 @@
       "title": "修正多顆同藥 slot 與加入匈牙利最佳指派",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "pending_review",
+      "status": "in_progress",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -213,7 +213,7 @@
         "server/requirements.txt"
       ],
       "acceptance": "dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot",
-      "notes": "已實作顆次級槽位展開、scipy linear_sum_assignment 全域指派、UNKNOWN_FOREIGN 與 missing_pills；補 scipy>=1.13.0。實拍 #5 淡藍 GB 半錠已於 Stage 3 相對色差修正判為 blue。待人工驗收。"
+      "notes": "[退回修改 - 鄭光洲] 請 Frank 修正同顆數錯藥誤放行。離線合成測試預期兩白一黃，輸入一白一藍一黃、兩白一藍或三白，OpenCV 與 YOLO11s 均回傳 MATCH。請在外觀明顯衝突時拒絕強配，標記未知與缺藥或要求複核，補齊三組回歸測試後再送驗。｜已實作顆次級槽位展開、scipy linear_sum_assignment 全域指派、UNKNOWN_FOREIGN 與 missing_pills；補 scipy>=1.13.0。實拍 #5 淡藍 GB 半錠已於 Stage 3 相對色差修正判為 blue。待人工驗收。"
     },
     {
       "id": "T-009",
@@ -237,7 +237,7 @@
       "title": "訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "pending_review",
+      "status": "in_progress",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -251,7 +251,7 @@
         "models/embedder_metrics.json"
       ],
       "acceptance": "改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規",
-      "notes": "已於本機 RTX 4070 8GB（.venv-cuda / torch 2.11.0+cu128）完成雙模型訓練並匯出 ONNX：YOLO11s-seg box_mAP50=0.9612, mask_mAP50=0.9501, precision=0.9425, recall=0.9640, hard_neg_fpr=0.0, cpu=138.37ms；DINOv2-LoRA (ePillID 816 train / 144 unseen val) Top-1 0.4157→0.7687 (+35.3%), Top-5 0.6870→0.9374, 白/中性藥 margin -0.0172→+0.0845, onnx_max_abs_diff=0.0, cpu=220.35ms。待人工驗收。"
+      "notes": "[退回修改 - 王品翔] 3 張實拍（共 10 顆）：找到 9 顆，漏 1 顆，多抓 9 個。花桌巾和排裝空格被當成藥丸，與硬負樣本誤判率 0% 的紀錄不符。藥袋內的白色、黃色藥丸被判成棕色或藍色。｜已於本機 RTX 4070 8GB（.venv-cuda / torch 2.11.0+cu128）完成雙模型訓練並匯出 ONNX：YOLO11s-seg box_mAP50=0.9612, mask_mAP50=0.9501, precision=0.9425, recall=0.9640, hard_neg_fpr=0.0, cpu=138.37ms；DINOv2-LoRA (ePillID 816 train / 144 unseen val) Top-1 0.4157→0.7687 (+35.3%), Top-5 0.6870→0.9374, 白/中性藥 margin -0.0172→"
     },
     {
       "id": "T-011",
@@ -292,14 +292,14 @@
         "DESIGN.md"
       ],
       "acceptance": "桌機 1440×900 與手機 390×844 零溢位、SSE 2 秒內更新、零工程術語",
-      "notes": "已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構、藥箱封存、診所慣用外觀記憶、手動輸入藥單草稿、自訂過敏、直撥聯絡、倒數 6 位數配對碼、問藥師話術複製、跨院時間軸、燈箱與正式上線穩定度強化；Edge CDP 13/13 E2E 與 1440×900 / 390×844 雙斷點驗證通過。待人工驗收。"
+      "notes": "12/29:退回的三個問題已由 PR #5 修正，73 項測試通過。｜[退回修改 - 王品翔] 版面、即時更新、用語都符合標準。需修正：1. 對盤尼西林過敏的展示案例，晚餐仍照常列出阿莫西林膠囊，沒有警告。請在四時段抽屜標紅，並寫「先問藥師」。2. 安全提醒寫 AMOXICILLIN，抽屜寫「阿莫西林膠囊」，名稱請統一，家屬才知道是同一顆。3. 模擬通知寫「中午應吃 3 顆」，午餐實際列出 4 種藥。｜已完成「藥房索引櫃」正式版家屬 Web 儀表板全面重構（seed:9b2de76bf3285d3f）：三頁架構、藥箱封存、診所慣用外觀記憶、手動輸入藥單草稿、自訂過敏、直撥聯絡、倒數 6 位數配對碼、問藥師話術複製、跨院時間軸、燈箱與正式上線穩定度強化；Edge CDP 13/13 E2E 與 1440×900 / 390×844 雙斷點驗證通過。待人工驗收。"
     },
     {
       "id": "T-013",
       "title": "Android 長輩端接通 v2 API 與藥丸核對流程",
       "track": "android-app",
       "owner": "Android 組員",
-      "status": "pending_review",
+      "status": "in_progress",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -309,7 +309,7 @@
         "App/app/src/main/java/com/example/smartmed/MainActivity.java"
       ],
       "acceptance": "保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知",
-      "notes": "已完成並推送至 origin/main（c57e1d4）：含 Android v2 全流程、PillVerifyActivity、API 36 通知、文案淨化，以及實機模擬器 E2E 發現之 2 項 UX 修正（409 過敏彈窗精簡限高捲動、核對完成自動捲動與收合重複按鈕）與首頁底部留白。assembleDebug + 28/28 JVM + 48/48 Python 測試全過，待人工驗收。"
+      "notes": "[退回修改 - 王品翔] 程式碼檢查發現：危急的過敏藥只在首頁紅條顯示。需修正：1. 吃藥通知不可寫成「該吃藥」並直接列出過敏藥，要改成「先不要吃，先問藥師」；通知只列前 3 種藥，過敏藥不可被省略。2. 語音朗讀要先唸警告。3. 首頁本餐應服、時段卡片、拍照核對頁、桌面小工具都要標示。4. 一鍵標記已服藥前，若含過敏藥要先跳出確認。判斷方式可參考網頁 PR #5 的 findCriticalAlert。｜已完成並推送至 origin/main（c57e1d4）：含 Android v2 全流程、PillVerifyActivity、API 36 通知、文案淨化，以及實機模擬器 E2E 發現之 2 項 UX 修正（409 過敏彈窗精簡限高捲動、核對完成自動捲動與收合重複按鈕）與首頁底部留白。assembleDebug + 28/28 JVM + 48/48 Python 測試全過，待人工驗"
     },
     {
       "id": "T-014",
@@ -347,6 +347,13 @@
       "type": "command",
       "value": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
       "desc": "支援 Cursor / Claude Code / Antigravity；提供 11 支查詢與交接工具、6 個資源與 3 個 Prompt（寫入需帶團隊口令）"
+    },
+    {
+      "category": "雲端與協作",
+      "title": "正式雲端 API 與家屬 Web 儀表板（Cloud Run HTTPS + PWA）",
+      "type": "link",
+      "url": "https://smartmed-api-319339701573.asia-east1.run.app/dashboard/",
+      "desc": "24/7 永久 HTTPS 後端（api:2.0.4）與家屬照護 PWA，支援手機加入主畫面與黑白極簡 A4 看診用藥總表列印"
     },
     {
       "category": "雲端與協作",
@@ -440,6 +447,20 @@
       "desc": "痛點分析、5 大亮點、分工契約與 3 分鐘雙螢幕 Demo 腳本"
     },
     {
+      "category": "測試與安裝",
+      "title": "Android 測試版 APK 下載（SmartMed v2.0.3 Beta）",
+      "type": "link",
+      "url": "https://drive.google.com/file/d/1EgyGIzRYkoZ57ExDmYTJ5tSb2K_VB-b6/view?usp=drivesdk",
+      "desc": "組員實機測試包（含中文短名＋自訂稱呼、過期藥單從今天重啟、內嵌家屬頁、王阿公／林奶奶測試帳號切換與一鍵錯誤回報至 Hub）"
+    },
+    {
+      "category": "規格與文件",
+      "title": "Android App 實機測試手冊",
+      "type": "path",
+      "value": "docs/app-testing-guide.md",
+      "desc": "給組員的 v2.0.3 測試帳號、過期藥單模擬、中文稱呼、看診總表列印與錯誤回報驗收清單"
+    },
+    {
       "category": "規格與文件",
       "title": "產品定位與視覺系統規範",
       "type": "path",
@@ -452,7 +473,7 @@
       "id": "ADR-01",
       "title": "雙 SQLite 資料庫分離",
       "status": "locked",
-      "summary": "靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（9 表）完全分離。",
+      "summary": "靜態唯讀臨床庫 data/drugs.db（12 表）與運行時使用者庫 data/smartmed_app.db（11 表）完全分離。",
       "reason": "更新 TFDA / DDInter 2.0 知識庫時不影響長輩用藥紀錄，且可附 SHA-256 驗證資料來源與新鮮度。"
     },
     {
@@ -480,7 +501,7 @@
       "id": "ADR-05",
       "title": "server/web/ 定位為測試原型模板",
       "status": "locked",
-      "summary": "目前 server/web/ 僅作功能測試與 API 驗證，正式版家屬戰情室將於 Stage 4 依 DESIGN.md 重構。",
+      "summary": "server/web/ 已於 Stage 4 依 DESIGN.md 重構為正式版「藥房索引櫃」家屬 Web 儀表板與 PWA，取代早期測試原型。",
       "reason": "避免組員誤認現有原型為最終設計而綁死 UI 結構。"
     }
   ],
