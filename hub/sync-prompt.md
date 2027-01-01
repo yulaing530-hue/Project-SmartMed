@@ -1,6 +1,6 @@
 # 智藥管家 SmartMed 2.0 — 組員 AI 同步 Prompt 範本
 
-> 最後更新：2027-01-01 12:03 +08:00｜分支：`main` @ `097927d`
+> 最後更新：2027-01-01 20:25 +08:00｜分支：`main` @ `b85c37c`
 
 ### 全端總覽開工 Prompt
 
@@ -13,13 +13,13 @@
 
 目前負責軌道：全端總覽
 目前待辦任務：
-- [T-004] (P1 / 進行中) 串接三階段混合藥丸核對管線與放大比對證據｜檔案：server/vision/pill_verify.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, server/vision/imprint_vlm.py
-- [T-008] (P0 / 進行中) 修正多顆同藥 slot 與加入匈牙利最佳指派｜檔案：server/vision/pill_verify.py, server/requirements.txt
+- [T-004] (P1 / 待人工確認) 串接三階段混合藥丸核對管線與放大比對證據｜檔案：server/vision/pill_verify.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, server/vision/imprint_vlm.py
+- [T-008] (P0 / 待人工確認) 修正多顆同藥 slot 與加入匈牙利最佳指派｜檔案：server/vision/pill_verify.py, server/requirements.txt
 - [T-009] (P1 / 待人工確認) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）｜檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
-- [T-010] (P1 / 進行中) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）｜檔案：tools/train_yolo_seg.py, tools/train_dinov2_lora.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, models/training_metrics_seg.json, models/embedder_metrics.json
+- [T-010] (P1 / 待人工確認) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）｜檔案：tools/train_yolo_seg.py, tools/train_dinov2_lora.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, models/training_metrics_seg.json, models/embedder_metrics.json
 - [T-011] (P2 / 待人工確認) 實作 Conformal Guard、本地刻字 OCR 與多包融合｜檔案：server/vision/aruco_mat.py, server/vision/conformal_guard.py, server/vision/imprint_local.py, server/vision/multi_packet.py, server/vision/pill_verify.py, server/main.py, tests/test_smartmed_api.py
 - [T-012] (P1 / 待人工確認) 正式改版家屬 Web 戰情室（汰換測試原型）｜檔案：server/web/index.html, server/web/app.js, server/web/styles.css, DESIGN.md
-- [T-013] (P1 / 進行中) Android 長輩端接通 v2 API 與藥丸核對流程｜檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
+- [T-013] (P1 / 待人工確認) Android 長輩端接通 v2 API 與藥丸核對流程｜檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
 - [T-014] (P2 / 待人工確認) 5 層消融評測腳本與正式 HTTPS 部署連線文件｜檔案：server/vision/pill_verify.py, tools/eval_pill_verify.py, tests/test_eval_harness.py, docs/api.md, docs/deployment.md, README.md
 
 必須遵守的團隊規則：
@@ -48,10 +48,10 @@
 
 目前負責軌道：AI 與辨識核心
 目前待辦任務：
-- [T-004] (P1 / 進行中) 串接三階段混合藥丸核對管線與放大比對證據｜檔案：server/vision/pill_verify.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, server/vision/imprint_vlm.py
-- [T-008] (P0 / 進行中) 修正多顆同藥 slot 與加入匈牙利最佳指派｜檔案：server/vision/pill_verify.py, server/requirements.txt
+- [T-004] (P1 / 待人工確認) 串接三階段混合藥丸核對管線與放大比對證據｜檔案：server/vision/pill_verify.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, server/vision/imprint_vlm.py
+- [T-008] (P0 / 待人工確認) 修正多顆同藥 slot 與加入匈牙利最佳指派｜檔案：server/vision/pill_verify.py, server/requirements.txt
 - [T-009] (P1 / 待人工確認) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）｜檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
-- [T-010] (P1 / 進行中) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）｜檔案：tools/train_yolo_seg.py, tools/train_dinov2_lora.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, models/training_metrics_seg.json, models/embedder_metrics.json
+- [T-010] (P1 / 待人工確認) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）｜檔案：tools/train_yolo_seg.py, tools/train_dinov2_lora.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, models/training_metrics_seg.json, models/embedder_metrics.json
 - [T-011] (P2 / 待人工確認) 實作 Conformal Guard、本地刻字 OCR 與多包融合｜檔案：server/vision/aruco_mat.py, server/vision/conformal_guard.py, server/vision/imprint_local.py, server/vision/multi_packet.py, server/vision/pill_verify.py, server/main.py, tests/test_smartmed_api.py
 
 必須遵守的團隊規則：
@@ -137,7 +137,7 @@
 
 目前負責軌道：Android 長輩端 App
 目前待辦任務：
-- [T-013] (P1 / 進行中) Android 長輩端接通 v2 API 與藥丸核對流程｜檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
+- [T-013] (P1 / 待人工確認) Android 長輩端接通 v2 API 與藥丸核對流程｜檔案：App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java, App/app/src/main/java/com/example/smartmed/MainActivity.java
 
 必須遵守的團隊規則：
 - 雲端 Hub（Cloudflare D1 / 遠端 MCP）為任務狀態、人工驗收與交接的單一真相來源：開工先讀 https://smartmed-hub.yoyo-labs.workers.dev/mcp 或對應軌道 llms-track/<track>.txt；完工直接透過 MCP submit_task_update（限填 pending_review）與 post_handoff 回報，不再手改本機 hub/team-progress.json 當任務狀態真相。

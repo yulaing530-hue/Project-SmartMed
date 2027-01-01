@@ -1,7 +1,7 @@
 # 智藥管家 SmartMed 2.0 — 【家屬 Web 與臨床規則】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/web-clinical.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2027-01-01 12:03 +08:00 ｜ Git：main @ 097927d
+生成時間：2027-01-01 20:25 +08:00 ｜ Git：main @ b85c37c
 負責範圍：4 層臨床安全規則校對、正式家屬 Web 儀表板改版
 
 ## 1. 本軌道未完成任務（2 項｜已確認完成 1 項）
@@ -15,6 +15,7 @@
   - 備註：已完成 5 層消融開關與 eval_pill_verify.py（--ablation / --calibrate / Markdown / CSV 匯出）、docs/api.md（完整 28 支端點）、docs/deployment.md（Cloudflare Tunnel & Cloud Run HTTPS 穩定指南）與 README.md 更新；並已推送 T-013 UX 修正（c57e1d4）。離線 Python 測試 48/48 OK。
 
 ## 2. 相關 AI 交接紀錄
+- [2027-01-01 12:07 +08:00] yulaing530-hue：[main@b85c37c] 發布 Cloud Run api:2.0.5 與 Android v2.0.4 測試版 APK 並同步文件與 Hub
 - [2027-01-01 11:59 +08:00] yulaing530-hue：[main@097927d] 修復 T-004/T-008/T-010/T-013 退回項目：拒配錯藥、重訓抗花桌巾與排裝空格分割模型、修復藥袋判色與 Android 全端過敏藥警示（v2.0.4）
   - 下一步：請注意與 T-004(Frank)、T-008(Frank)、T-010(Frank)、T-013(Android 組員) 修改重疊檔案，編輯前先協調。
 - [2027-01-01 10:44 +08:00] yulaing530-hue：[main@abadce1] 更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單
@@ -25,7 +26,6 @@
 - [2026-12-28 23:53 +08:00] yulaing530-hue：[main@8166540] 全端藥品改用中文短名＋白話用途並新增長輩自訂稱呼功能（v2.0.3）
 - [2026-12-28 23:41 +08:00] yulaing530-hue：[main@8ebb0e4] 精簡黑白看診用藥總表、新增過期藥單測試支援（v2.0.2）與 App 測試手冊
 - [2026-12-28 14:53 +08:00] yulaing530-hue：[main@f87d4b9] fix(pwa): 放行 server/web/icon-*.png 入版控，確保 CI 與乾淨 clone 皆含 PWA 圖示
-- [2026-12-28 14:52 +08:00] yulaing530-hue：[main@666826f] feat(caregiver): 實作 App 內嵌家屬照護總覽（含 A4 原生列印）與 Web PWA 桌面安裝（v2.0.1）
 
 ## 3. 本軌道檔案碰撞警告
 - `server/vision/pill_verify.py`：T-004(Frank)、T-008(Frank)、T-011(Frank)、T-014(全組)

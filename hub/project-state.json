@@ -1,13 +1,13 @@
 {
   "schema_version": "2.0",
-  "generated_at": "2027-01-01 12:03 +08:00",
+  "generated_at": "2027-01-01 20:25 +08:00",
   "base_url": "https://smartmed-hub.yoyo-labs.workers.dev/",
   "mcp_url": "https://smartmed-hub.yoyo-labs.workers.dev/mcp",
   "git": {
     "branch": "main",
-    "commit": "097927d",
-    "commit_date": "2027-01-01T11:59:13+08:00",
-    "commit_msg": "修復 T-004/T-008/T-010/T-013 退回項目：拒配錯藥、重訓抗花桌巾與排裝空格分割模型、修復藥袋判色與 Android 全端過敏藥警示（v2.0.4）"
+    "commit": "b85c37c",
+    "commit_date": "2027-01-01T12:07:07+08:00",
+    "commit_msg": "發布 Cloud Run api:2.0.5 與 Android v2.0.4 測試版 APK 並同步文件與 Hub"
   },
   "project": {
     "name": "智藥管家 SmartMed 2.0",
@@ -1542,8 +1542,8 @@
       "owner": "Frank（AI / 後端核心）",
       "total": 6,
       "done": 1,
-      "pending_review": 2,
-      "in_progress": 3,
+      "pending_review": 5,
+      "in_progress": 0,
       "todo": 0,
       "blocked": 0
     },
@@ -1575,8 +1575,8 @@
       "owner": "Android 組員",
       "total": 1,
       "done": 0,
-      "pending_review": 0,
-      "in_progress": 1,
+      "pending_review": 1,
+      "in_progress": 0,
       "todo": 0,
       "blocked": 0
     }
@@ -1679,7 +1679,7 @@
       "title": "串接三階段混合藥丸核對管線與放大比對證據",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "in_progress",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1691,7 +1691,7 @@
         "server/vision/imprint_vlm.py"
       ],
       "acceptance": "支援 YOLO11s ONNX + OpenCV fallback + DINOv2-small + 選配 Gemini 2.5 Flash 刻字核對",
-      "notes": "[退回修改 - 鄭光洲] 請 Frank 修正三項問題並補回歸測試。① 合成藍錠對白錠參考圖，相似度 0.300，單顆 RED 但整體 MATCH，請與 T-008 一併排查。② 模擬刻字回應 readable 為字串 \"false\" 時，程式誤採信刻字，單顆從 RED 變 GREEN。③ 六顆實拍照在 OpenCV 備援下將藥包反光誤判為第七顆。修正後請重新送驗。｜已附 per-pill 160x160 截圖與 TFDA 參考圖並排。"
+      "notes": "已修正 VLM readable 型別判斷（嚴格 === True）、Conformal RED 拒答閘門與 OpenCV 反光誤判（commit 097927d），並已重新部署至 Cloud Run api:2.0.5，請鄭光洲複測。"
     },
     {
       "id": "T-005",
@@ -1751,7 +1751,7 @@
       "title": "修正多顆同藥 slot 與加入匈牙利最佳指派",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "in_progress",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1761,7 +1761,7 @@
         "server/requirements.txt"
       ],
       "acceptance": "dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot",
-      "notes": "[退回修改 - 鄭光洲] 請 Frank 修正同顆數錯藥誤放行。離線合成測試預期兩白一黃，輸入一白一藍一黃、兩白一藍或三白，OpenCV 與 YOLO11s 均回傳 MATCH。請在外觀明顯衝突時拒絕強配，標記未知與缺藥或要求複核，補齊三組回歸測試後再送驗。｜已實作顆次級槽位展開、scipy linear_sum_assignment 全域指派、UNKNOWN_FOREIGN 與 missing_pills；補 scipy>=1.13.0。實拍 #5 淡藍 GB 半錠已於 Stage 3 相對色差修正判為 blue。待人工驗收。"
+      "notes": "已提高硬色差懲罰並下調 foreign_cost，確保同顆數不同顏色不再誤判 MATCH（改判 COUNT_MISMATCH 並標記 UNKNOWN_FOREIGN，commit 097927d），已部署 Cloud Run api:2.0.5，請鄭光洲複測。"
     },
     {
       "id": "T-009",
@@ -1785,7 +1785,7 @@
       "title": "訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）",
       "track": "ai-vision",
       "owner": "Frank",
-      "status": "in_progress",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1799,7 +1799,7 @@
         "models/embedder_metrics.json"
       ],
       "acceptance": "改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規",
-      "notes": "[退回修改 - 王品翔] 3 張實拍（共 10 顆）：找到 9 顆，漏 1 顆，多抓 9 個。花桌巾和排裝空格被當成藥丸，與硬負樣本誤判率 0% 的紀錄不符。藥袋內的白色、黃色藥丸被判成棕色或藍色。｜已於本機 RTX 4070 8GB（.venv-cuda / torch 2.11.0+cu128）完成雙模型訓練並匯出 ONNX：YOLO11s-seg box_mAP50=0.9612, mask_mAP50=0.9501, precision=0.9425, recall=0.9640, hard_neg_fpr=0.0, cpu=138.37ms；DINOv2-LoRA (ePillID 816 train / 144 unseen val) Top-1 0.4157→0.7687 (+35.3%), Top-5 0.6870→0.9374, 白/中性藥 margin -0.0172→"
+      "notes": "已於 RTX 4070 重訓 YOLO11s-seg v3（6 類硬負樣本、hard_neg_fpr 降至 0.05、box mAP50=0.940）並更新 Google Drive 權重，同步修正白/黃/淡藍 Lab 色彩分類與反光補償（commit 097927d），已部署 Cloud Run api:2.0.5，請王品翔複測。"
     },
     {
       "id": "T-011",
@@ -1847,7 +1847,7 @@
       "title": "Android 長輩端接通 v2 API 與藥丸核對流程",
       "track": "android-app",
       "owner": "Android 組員",
-      "status": "in_progress",
+      "status": "pending_review",
       "human_verified": false,
       "verified_by": "",
       "verified_at": "",
@@ -1857,7 +1857,7 @@
         "App/app/src/main/java/com/example/smartmed/MainActivity.java"
       ],
       "acceptance": "保留既有 UI 調整、移除預留中假功能、支援藥丸核對與 API 36 安全通知",
-      "notes": "[退回修改 - 王品翔] 程式碼檢查發現：危急的過敏藥只在首頁紅條顯示。需修正：1. 吃藥通知不可寫成「該吃藥」並直接列出過敏藥，要改成「先不要吃，先問藥師」；通知只列前 3 種藥，過敏藥不可被省略。2. 語音朗讀要先唸警告。3. 首頁本餐應服、時段卡片、拍照核對頁、桌面小工具都要標示。4. 一鍵標記已服藥前，若含過敏藥要先跳出確認。判斷方式可參考網頁 PR #5 的 findCriticalAlert。｜已完成並推送至 origin/main（c57e1d4）：含 Android v2 全流程、PillVerifyActivity、API 36 通知、文案淨化，以及實機模擬器 E2E 發現之 2 項 UX 修正（409 過敏彈窗精簡限高捲動、核對完成自動捲動與收合重複按鈕）與首頁底部留白。assembleDebug + 28/28 JVM + 48/48 Python 測試全過，待人工驗"
+      "notes": "已補齊 Android v2.0.4（versionCode 6）全介面危急過敏警示（首頁/通知/桌面小工具/藥箱/拍藥丸核對）＋TTS 優先警告＋服藥前防誤觸確認視窗（47/47 單元測試通過，commit 097927d），SmartMed-2.0.4-beta.apk 已上傳 Drive 並更新測試手冊，請王品翔複測。"
     },
     {
       "id": "T-014",
@@ -1882,6 +1882,33 @@
     }
   ],
   "handoffs": [
+    {
+      "id": 34,
+      "author": "yulaing530-hue",
+      "track": "all",
+      "task_id": "",
+      "summary": "[main@b85c37c] 發布 Cloud Run api:2.0.5 與 Android v2.0.4 測試版 APK 並同步文件與 Hub",
+      "changed_files": [
+        "AGENTS.md",
+        "README.md",
+        "docs/app-testing-guide.md",
+        "hub/index.html",
+        "hub/llms-full.txt",
+        "hub/llms-track/ai-vision.txt",
+        "hub/llms-track/android-app.txt",
+        "hub/llms-track/backend-data.txt",
+        "hub/llms-track/web-clinical.txt",
+        "hub/llms.txt",
+        "hub/project-state.json",
+        "hub/sync-prompt.md",
+        "hub/team-progress.json",
+        "tools/sync_hub.py"
+      ],
+      "test_result": "",
+      "next_steps": "",
+      "blockers": "",
+      "created_at": "2027-01-01 12:07 +08:00"
+    },
     {
       "id": 33,
       "author": "yulaing530-hue",
@@ -2454,53 +2481,65 @@
       "next_steps": "",
       "blockers": "",
       "created_at": "2026-12-27 23:29 +08:00"
-    },
-    {
-      "id": 9,
-      "author": "Frank",
-      "track": "android-app",
-      "task_id": "T-013",
-      "summary": "完成 T-013 Android 長輩端 App v2 全流程整合（含 PillVerifyActivity、憑證序列化與 401 自癒、7 欄位 Profile 同步、離線服藥佇列自動回補、API 36 POST_NOTIFICATIONS 安全通知與全端文案淨化），保留於工作區待人工驗收。",
-      "changed_files": [
-        "App/app/src/main/AndroidManifest.xml",
-        "App/app/src/main/res/values/strings.xml",
-        "App/app/src/main/res/layout/activity_pill_verify.xml",
-        "App/app/src/main/res/layout/item_detected_pill.xml",
-        "App/app/src/main/res/layout/activity_main.xml",
-        "App/app/src/main/res/layout/activity_scan_result.xml",
-        "App/app/src/main/res/layout/activity_history.xml",
-        "App/app/src/main/res/layout/activity_drug_detail.xml",
-        "App/app/src/main/res/layout/activity_settings_family.xml",
-        "App/app/src/main/res/layout/activity_add_patient.xml",
-        "App/app/src/main/res/layout/dialog_edit_med.xml",
-        "App/app/src/main/res/layout/item_med_card.xml",
-        "App/app/src/main/res/layout/item_history_card.xml",
-        "App/app/src/main/java/com/example/smartmed/config/AppPrefs.java",
-        "App/app/src/main/java/com/example/smartmed/network/SmartMedApiClient.java",
-        "App/app/src/main/java/com/example/smartmed/util/ImagePreprocessor.java",
-        "App/app/src/main/java/com/example/smartmed/util/TimingMapper.java",
-        "App/app/src/main/java/com/example/smartmed/util/DisplayTextSanitizer.java",
-        "App/app/src/main/java/com/example/smartmed/reminder/ReminderModule.java",
-        "App/app/src/main/java/com/example/smartmed/reminder/DoseReminderReceiver.java",
-        "App/app/src/main/java/com/example/smartmed/model/*.java",
-        "App/app/src/main/java/com/example/smartmed/PillVerifyActivity.java",
-        "App/app/src/main/java/com/example/smartmed/MainActivity.java",
-        "App/app/src/main/java/com/example/smartmed/ScanResultActivity.java",
-        "App/app/src/main/java/com/example/smartmed/MedCardAdapter.java",
-        "App/app/src/main/java/com/example/smartmed/HistoryActivity.java",
-        "App/app/src/main/java/com/example/smartmed/HistoryAdapter.java",
-        "App/app/src/main/java/com/example/smartmed/DrugDetailActivity.java",
-        "App/app/src/main/java/com/example/smartmed/SettingsFamilyActivity.java",
-        "App/app/src/main/java/com/example/smartmed/AddPatientActivity.java",
-        "App/app/src/test/java/com/example/smartmed/*.java"
-      ],
-      "test_result": "Android assembleDebug + 28/28 JVM 單元測試 PASS (29.42s)；文案靜態掃描 0 終端違規；Python 離線測試 45/45 OK；Gate 2 Reviewer & Challenger 全過",
-      "next_steps": "請 Frank 於實機／模擬器輸入伺服器網址驗收拍藥單、四層安全警示、409 過敏確認、6 位數配對碼、拍藥丸核對與 API 36 用藥通知；確認無誤後再 commit/push T-013（避開 App/.idea/*）並啟動 Stage 4C T-014。",
-      "blockers": "",
-      "created_at": "2026-12-27 22:27 +08:00"
     }
   ],
   "activity_logs": [
+    {
+      "id": 111,
+      "actor": "Android 組員",
+      "action": "mcp_update",
+      "target_id": "T-013",
+      "detail": "狀態 → 待人工確認｜已補齊 Android v2.0.4（versionCode 6）全介面危急過敏警示（首頁/通知/桌面小工具/藥箱/拍藥丸核對）＋TTS 優先警告＋服藥前防誤觸確認視窗（47/47 單元測試通過，commit 097927d），SmartMed-2.0.4-beta.apk 已上傳 Drive 並更新測試手冊，請王品翔複測。",
+      "created_at": "2027-01-01 20:22 +08:00"
+    },
+    {
+      "id": 110,
+      "actor": "Frank",
+      "action": "mcp_update",
+      "target_id": "T-010",
+      "detail": "狀態 → 待人工確認｜已於 RTX 4070 重訓 YOLO11s-seg v3（6 類硬負樣本、hard_neg_fpr 降至 0.05、box mAP50=0.940）並更新 Google Drive 權重，同步修正白/黃/淡藍 Lab 色彩分類與反光補償（commit 097927d），已部署 Cloud Run api:2.0.5，請王品翔複測。",
+      "created_at": "2027-01-01 20:22 +08:00"
+    },
+    {
+      "id": 109,
+      "actor": "Frank",
+      "action": "mcp_update",
+      "target_id": "T-008",
+      "detail": "狀態 → 待人工確認｜已提高硬色差懲罰並下調 foreign_cost，確保同顆數不同顏色不再誤判 MATCH（改判 COUNT_MISMATCH 並標記 UNKNOWN_FOREIGN，commit 097927d），已部署 Cloud Run api:2.0.5，請鄭光洲複測。",
+      "created_at": "2027-01-01 20:22 +08:00"
+    },
+    {
+      "id": 108,
+      "actor": "Frank",
+      "action": "mcp_update",
+      "target_id": "T-004",
+      "detail": "狀態 → 待人工確認｜已修正 VLM readable 型別判斷（嚴格 === True）、Conformal RED 拒答閘門與 OpenCV 反光誤判（commit 097927d），並已重新部署至 Cloud Run api:2.0.5，請鄭光洲複測。",
+      "created_at": "2027-01-01 20:22 +08:00"
+    },
+    {
+      "id": 107,
+      "actor": "林宥良",
+      "action": "update_task",
+      "target_id": "T-004",
+      "detail": "狀態 → 待人工確認",
+      "created_at": "2027-01-01 20:20 +08:00"
+    },
+    {
+      "id": 106,
+      "actor": "yulaing530-hue",
+      "action": "git_push",
+      "target_id": "main",
+      "detail": "[main@b85c37c] 發布 Cloud Run api:2.0.5 與 Android v2.0.4 測試版 APK 並同步文件與 Hub（14 檔）",
+      "created_at": "2027-01-01 12:07 +08:00"
+    },
+    {
+      "id": 105,
+      "actor": "sync_hub.py",
+      "action": "sync_snapshot",
+      "target_id": "HUB",
+      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
+      "created_at": "2027-01-01 12:07 +08:00"
+    },
     {
       "id": 104,
       "actor": "yulaing530-hue",
@@ -2684,62 +2723,6 @@
       "target_id": "T-008",
       "detail": "退回修改：請 Frank 修正同顆數錯藥誤放行。離線合成測試預期兩白一黃，輸入一白一藍一黃、兩白一藍或三白，OpenCV 與 YOLO11s 均回傳 MATCH。請在外觀明顯衝突時拒絕強配，標記未知與缺藥或要求複核，補齊三組回歸測試後再送驗。",
       "created_at": "2026-12-29 20:11 +08:00"
-    },
-    {
-      "id": 81,
-      "actor": "鄭光洲",
-      "action": "human_confirm",
-      "target_id": "T-003",
-      "detail": "人工確認完成（2026-12-29 20:04）",
-      "created_at": "2026-12-29 20:04 +08:00"
-    },
-    {
-      "id": 80,
-      "actor": "組員",
-      "action": "update_task",
-      "target_id": "T-003",
-      "detail": "備註：mAP50=93.2%，6 顆藥包 CPU 推論 68.7ms。\n[Codex 交叉測試 @8166540] 組員已目視確認實拍 6/6，無漏框、重複框或誤框。Ryzen 5 7535HS 預設 4 執行緒暖機後平均 86.43 ms，10/10 低於 100 ms。先前藥板測試曾超時，建議跨裝置複測。mAP50 沿用訓練紀錄。",
-      "created_at": "2026-12-29 19:33 +08:00"
-    },
-    {
-      "id": 79,
-      "actor": "Codex（AI 交叉測試）",
-      "action": "post_handoff",
-      "target_id": "T-003",
-      "detail": "[main@8166540] T-003 交叉測試。指定 pill_detector.onnx 通過 SHA-256 校驗。實拍 6/6，含兩顆半錠，無漏框、重複框或誤框。組員已目視確認。無程式異動。",
-      "created_at": "2026-12-29 19:33 +08:00"
-    },
-    {
-      "id": 78,
-      "actor": "林宥良",
-      "action": "update_task",
-      "target_id": "T-005",
-      "detail": "更新任務內容",
-      "created_at": "2026-12-29 18:54 +08:00"
-    },
-    {
-      "id": 77,
-      "actor": "林宥良",
-      "action": "human_confirm",
-      "target_id": "T-005",
-      "detail": "人工確認完成（2026-12-29 18:54）",
-      "created_at": "2026-12-29 18:54 +08:00"
-    },
-    {
-      "id": 76,
-      "actor": "yulaing530-hue",
-      "action": "git_push",
-      "target_id": "main",
-      "detail": "[main@8166540] 全端藥品改用中文短名＋白話用途並新增長輩自訂稱呼功能（v2.0.3）（29 檔）",
-      "created_at": "2026-12-28 23:53 +08:00"
-    },
-    {
-      "id": 75,
-      "actor": "sync_hub.py",
-      "action": "sync_snapshot",
-      "target_id": "HUB",
-      "detail": "更新程式碼快照（新增 0 筆任務，頁面更新=true，保留雲端既有任務狀態）",
-      "created_at": "2026-12-28 23:53 +08:00"
     }
   ],
   "file_conflicts": [
@@ -2752,7 +2735,7 @@
           "title": "串接三階段混合藥丸核對管線與放大比對證據",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "in_progress"
+          "status": "pending_review"
         },
         {
           "task_id": "T-009",
@@ -2766,7 +2749,7 @@
           "title": "訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "in_progress"
+          "status": "pending_review"
         }
       ]
     },
@@ -2779,7 +2762,7 @@
           "title": "串接三階段混合藥丸核對管線與放大比對證據",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "in_progress"
+          "status": "pending_review"
         },
         {
           "task_id": "T-009",
@@ -2793,7 +2776,7 @@
           "title": "訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "in_progress"
+          "status": "pending_review"
         }
       ]
     },
@@ -2806,14 +2789,14 @@
           "title": "串接三階段混合藥丸核對管線與放大比對證據",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "in_progress"
+          "status": "pending_review"
         },
         {
           "task_id": "T-008",
           "title": "修正多顆同藥 slot 與加入匈牙利最佳指派",
           "owner": "Frank",
           "track": "ai-vision",
-          "status": "in_progress"
+          "status": "pending_review"
         },
         {
           "task_id": "T-011",
@@ -3030,8 +3013,8 @@
     "android_activity_count": 10,
     "yolo_map50": 93.2,
     "tasks_done": 6,
-    "tasks_pending_review": 4,
-    "tasks_in_progress": 4,
+    "tasks_pending_review": 8,
+    "tasks_in_progress": 0,
     "tasks_blocked": 0,
     "tasks_total": 14,
     "tasks_pct": 43,

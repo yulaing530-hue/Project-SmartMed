@@ -1,32 +1,33 @@
 # 智藥管家 SmartMed 2.0 — 【AI 與辨識核心】專屬 AI 精簡同步包
 
 來源：https://smartmed-hub.yoyo-labs.workers.dev/llms-track/ai-vision.txt ｜ 完整版：https://smartmed-hub.yoyo-labs.workers.dev/llms-full.txt ｜ MCP：https://smartmed-hub.yoyo-labs.workers.dev/mcp
-生成時間：2027-01-01 12:03 +08:00 ｜ Git：main @ 097927d
+生成時間：2027-01-01 20:25 +08:00 ｜ Git：main @ b85c37c
 負責範圍：2D 藥單 OCR、三階段藥丸外觀核對、YOLO11s / DINOv2 訓練與評測
 
 ## 1. 本軌道未完成任務（5 項｜已確認完成 1 項）
-- [T-004] (P1 / 進行中 / 負責：Frank) 串接三階段混合藥丸核對管線與放大比對證據
+- [T-004] (P1 / 待人工確認 / 負責：Frank) 串接三階段混合藥丸核對管線與放大比對證據
   - 檔案：server/vision/pill_verify.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, server/vision/imprint_vlm.py
   - 驗收：支援 YOLO11s ONNX + OpenCV fallback + DINOv2-small + 選配 Gemini 2.5 Flash 刻字核對
-  - 備註：[退回修改 - 鄭光洲] 請 Frank 修正三項問題並補回歸測試。① 合成藍錠對白錠參考圖，相似度 0.300，單顆 RED 但整體 MATCH，請與 T-008 一併排查。② 模擬刻字回應 readable 為字串 "false" 時，程式誤採信刻字，單顆從 RED 變 GREEN。③ 六顆實拍照在 OpenCV 備援下將藥包反光誤判為第七顆。修正後請重新送驗。｜已附 per-pill 160x160 截圖與 TFDA 參考圖並排。
-- [T-008] (P0 / 進行中 / 負責：Frank) 修正多顆同藥 slot 與加入匈牙利最佳指派
+  - 備註：已修正 VLM readable 型別判斷（嚴格 === True）、Conformal RED 拒答閘門與 OpenCV 反光誤判（commit 097927d），並已重新部署至 Cloud Run api:2.0.5，請鄭光洲複測。
+- [T-008] (P0 / 待人工確認 / 負責：Frank) 修正多顆同藥 slot 與加入匈牙利最佳指派
   - 檔案：server/vision/pill_verify.py, server/requirements.txt
   - 驗收：dose_per_time=2 會展開 2 個 slot；使用 scipy.optimize.linear_sum_assignment 處理 extra 與 unknown 虛擬 slot
-  - 備註：[退回修改 - 鄭光洲] 請 Frank 修正同顆數錯藥誤放行。離線合成測試預期兩白一黃，輸入一白一藍一黃、兩白一藍或三白，OpenCV 與 YOLO11s 均回傳 MATCH。請在外觀明顯衝突時拒絕強配，標記未知與缺藥或要求複核，補齊三組回歸測試後再送驗。｜已實作顆次級槽位展開、scipy linear_sum_assignment 全域指派、UNKNOWN_FOREIGN 與 missing_pills；補 scipy>=1.13.0。實拍 #5 淡藍 GB 半錠已於 Stage 3 相對色差修正判為 blue。待人工驗收。
+  - 備註：已提高硬色差懲罰並下調 foreign_cost，確保同顆數不同顏色不再誤判 MATCH（改判 COUNT_MISMATCH 並標記 UNKNOWN_FOREIGN，commit 097927d），已部署 Cloud Run api:2.0.5，請鄭光洲複測。
 - [T-009] (P1 / 待人工確認 / 負責：Frank) 藥丸參考圖與截圖雙域灰底正規化（RGB 128）
   - 檔案：server/vision/pill_embedder.py, server/vision/pill_detector_onnx.py
   - 驗收：自動裁除 TFDA 尺規、拆分正反面雙視角，以長軸比例取代 sqrt(area)
   - 備註：已完成 RGB(128) 雙域灰底正規化、TFDA 尺規剔除與正反雙視角快取（v2_gray_*.npy）、多許可證取最大相似度與 major_axis_px；實拍熱快取 12.94s，Mylanta 0.59 / Famotidine 0.561 / Scanol 0.535。待人工驗收。
-- [T-010] (P1 / 進行中 / 負責：Frank) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）
+- [T-010] (P1 / 待人工確認 / 負責：Frank) 訓練 YOLO11s-seg 與 DINOv2-LoRA（Sub-center ArcFace）
   - 檔案：tools/train_yolo_seg.py, tools/train_dinov2_lora.py, server/vision/pill_detector_onnx.py, server/vision/pill_embedder.py, models/training_metrics_seg.json, models/embedder_metrics.json
   - 驗收：改善膠囊雙色切分、特寫長錠與去陰影白底藥丸漏框，hard negatives 擋掉瓶蓋與尺規
-  - 備註：[退回修改 - 王品翔] 3 張實拍（共 10 顆）：找到 9 顆，漏 1 顆，多抓 9 個。花桌巾和排裝空格被當成藥丸，與硬負樣本誤判率 0% 的紀錄不符。藥袋內的白色、黃色藥丸被判成棕色或藍色。｜已於本機 RTX 4070 8GB（.venv-cuda / torch 2.11.0+cu128）完成雙模型訓練並匯出 ONNX：YOLO11s-seg box_mAP50=0.9612, mask_mAP50=0.9501, precision=0.9425, recall=0.9640, hard_neg_fpr=0.0, cpu=138.37ms；DINOv2-LoRA (ePillID 816 train / 144 unseen val) Top-1 0.4157→0.7687 (+35.3%), Top-5 0.6870→0.9374, 白/中性藥 margin -0.0172→
+  - 備註：已於 RTX 4070 重訓 YOLO11s-seg v3（6 類硬負樣本、hard_neg_fpr 降至 0.05、box mAP50=0.940）並更新 Google Drive 權重，同步修正白/黃/淡藍 Lab 色彩分類與反光補償（commit 097927d），已部署 Cloud Run api:2.0.5，請王品翔複測。
 - [T-011] (P2 / 待人工確認 / 負責：Frank) 實作 Conformal Guard、本地刻字 OCR 與多包融合
   - 檔案：server/vision/aruco_mat.py, server/vision/conformal_guard.py, server/vision/imprint_local.py, server/vision/multi_packet.py, server/vision/pill_verify.py, server/main.py, tests/test_smartmed_api.py
   - 驗收：False Pass ≤ 2%，雙胞胎白圓錠主動提示翻面確認刻字
   - 備註：已完成 4 大模組與 API 整合（GET /api/v2/pills/aruco-mat.png、POST /api/v2/pills/multi-packet-enroll）；imprint_local 採 2×2 拼圖單次 OCR＋中央 68% 內圈 rec-only，實拍 6 顆熱機總耗時 3038.7ms，#5 淡藍 GB 半錠判為 blue，#1/#6 觸發 flip=True，視覺去偏置修正 #3 落回 YELLOW。待人工驗收。
 
 ## 2. 相關 AI 交接紀錄
+- [2027-01-01 12:07 +08:00] yulaing530-hue：[main@b85c37c] 發布 Cloud Run api:2.0.5 與 Android v2.0.4 測試版 APK 並同步文件與 Hub
 - [2027-01-01 11:59 +08:00] yulaing530-hue：[main@097927d] 修復 T-004/T-008/T-010/T-013 退回項目：拒配錯藥、重訓抗花桌巾與排裝空格分割模型、修復藥袋判色與 Android 全端過敏藥警示（v2.0.4）
   - 下一步：請注意與 T-004(Frank)、T-008(Frank)、T-010(Frank)、T-013(Android 組員) 修改重疊檔案，編輯前先協調。
 - [2027-01-01 10:44 +08:00] yulaing530-hue：[main@abadce1] 更新團隊中樞進度、里程碑、正式網址與 APK v2.0.3 資源清單
@@ -40,7 +41,6 @@
   - 下一步：請 Frank 檢查 pill_verify.py 的配對與最終判定。明顯衝突時應拒絕配對、提示未知與缺藥或要求複核。補三組回歸測試並確認正確組合仍可通過後再送驗。
 - [2026-12-29 19:33 +08:00] Codex（AI 交叉測試）：[main@8166540] T-003 交叉測試。指定 pill_detector.onnx 通過 SHA-256 校驗。實拍 6/6，含兩顆半錠，無漏框、重複框或誤框。組員已目視確認。無程式異動。
   - 下一步：建議其他組員在不同裝置複測 CPU 耗時，保留硬體與執行緒設定。
-- [2026-12-28 23:53 +08:00] yulaing530-hue：[main@8166540] 全端藥品改用中文短名＋白話用途並新增長輩自訂稱呼功能（v2.0.3）
 
 ## 3. 本軌道檔案碰撞警告
 - `server/vision/pill_detector_onnx.py`：T-004(Frank)、T-009(Frank)、T-010(Frank)

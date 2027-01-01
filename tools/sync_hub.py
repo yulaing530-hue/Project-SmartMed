@@ -587,6 +587,8 @@ def merge_pulled_cloud_state(
     local_res = list(merged.get("resources", []))
     seen_res = {(r.get("title", ""), r.get("url") or r.get("value") or "") for r in local_res}
     for cr in cloud_state.get("resources", []) or []:
+        if cr.get("editable") is not True:
+            continue
         key = (cr.get("title", ""), cr.get("url") or cr.get("value") or "")
         if key not in seen_res and cr.get("title"):
             seen_res.add(key)
